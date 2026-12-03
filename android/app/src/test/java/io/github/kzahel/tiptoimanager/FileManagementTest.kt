@@ -83,4 +83,21 @@ class FileManagementTest {
         assertEquals(older.directory, store.latest("Book.gme", "d".repeat(64), older.identityKey)?.directory)
         assertEquals(older.directory, store.latest("Book.gme", "d".repeat(64), null, setOf(older.fingerprint))?.directory)
     }
+
+    @Test fun correctedCatalogEntryFindsItsOldBackupByFilenameAndAudioId() {
+        val root = temporary.newFolder()
+        val entry = CatalogEntry(193, "1", "https://cdn.ravensburger.de/db/applications/Fu%C3%9F.gme", "Fuß.gme", 40)
+        val oldName = "Fu�.gme"
+        fun save(folder: String, audioId: Int, time: Long): RemovalBackup {
+            val dir = File(root, folder).apply { mkdir() }
+            File(dir, "content.gme").writeBytes(byteArrayOf(1))
+            return RemovalBackup(dir, oldName, 1, audioId, null, "a".repeat(64), "b".repeat(64), time).also { it.saveManifest() }
+        }
+        val matching = save("matching", 193, 100)
+        save("other", 209, 200)
+        val store = RemovalBackups(root).apply { load() }
+        assertNull(store.latest(entry.filename))
+        assertEquals(matching, store.latest(entry.filename, catalogEntry = entry))
+        assertEquals(oldName, store.latest(entry.filename, catalogEntry = entry)?.filename)
+    }
 }

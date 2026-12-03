@@ -95,8 +95,11 @@ class RemovalBackups(val directory: File) {
             }.getOrNull()
         }?.sortedByDescending { it.savedAt }.orEmpty()
     }
-    fun latest(filename: String, fingerprint: String? = null, identityKey: String? = null, fingerprints: Set<String> = emptySet()): RemovalBackup? {
-        val matches = all.filter { it.filename.equals(filename, true) }
+    fun latest(filename: String, fingerprint: String? = null, identityKey: String? = null,
+               fingerprints: Set<String> = emptySet(), catalogEntry: CatalogEntry? = null): RemovalBackup? {
+        val matches = all.filter {
+            it.filename.equals(filename, true) || catalogEntry?.matchesFile(it.filename, it.audioId) == true
+        }
         return matches.firstOrNull { identityKey != null && it.identityKey == identityKey }
             ?: matches.firstOrNull { it.fingerprint == fingerprint || it.fingerprint in fingerprints } ?: matches.firstOrNull()
     }

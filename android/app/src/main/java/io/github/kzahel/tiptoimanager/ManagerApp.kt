@@ -107,7 +107,7 @@ class ManagerApp : Application() {
             backups.load()
             metadata.loadCached()
             val local = File(filesDir, "catalog.csv")
-            if (local.exists()) catalog = Catalog.parse(local.readText())
+            if (local.exists()) catalog = Catalog.parse(local.readBytes())
             status = if (catalog.isEmpty()) t(R.string.msg_refresh_the_catalog_to_browse_books) else t(R.string.msg_catalog_loaded_from_this_phone)
             discover()?.let { record(it, true); status = t(R.string.ui_connected_sentence, connectedName) }
         }
@@ -206,7 +206,7 @@ class ManagerApp : Application() {
         val partial = File(filesDir, "catalog.part")
         try {
             Downloads.fetch(Catalog.URL, partial)
-            val parsed = Catalog.parse(partial.readText())
+            val parsed = Catalog.parse(partial.readBytes())
             check(parsed.isNotEmpty()) { t(R.string.error_the_catalog_contained_no_supported_content) }
             check(partial.renameTo(File(filesDir, "catalog.csv"))) { t(R.string.error_could_not_save_the_catalog) }
             catalog = parsed
@@ -218,12 +218,21 @@ class ManagerApp : Application() {
 
     fun cache(entry: CatalogEntry): File = File(downloads, entry.cacheKey)
     fun cached(entry: CatalogEntry): Boolean = !demoMode && cache(entry).let { it.isFile && it.length() == entry.size }
-    fun backup(filename: String): RemovalBackup? = if (demoMode) null else backups.latest(filename, viewedProfile?.fingerprint, viewedProfile?.identity?.key, viewedProfile?.fingerprints.orEmpty())
+    fun backup(filename: String, entry: CatalogEntry? = null): RemovalBackup? = if (demoMode) null else
+        backups.latest(filename, viewedProfile?.fingerprint, viewedProfile?.identity?.key, viewedProfile?.fingerprints.orEmpty(), entry)
+
+    fun catalogEntry(filename: String, id: Int?): CatalogEntry? =
+        catalog.find { it.filename.equals(filename, true) } ?: catalog.find { it.matchesLegacyFile(filename, id) }
+
+    fun books(filename: String, id: Int?): List<BookInfo> {
+        if (id == null || id == 14999) return emptyList()
+        val metadataName = if ('\uFFFD' in filename) catalogEntry(filename, id)?.filename ?: filename else filename
+        return metadata.forFile(metadataName, id)
+    }
 
     fun book(filename: String, id: Int?): BookInfo? {
         if (demoMode) return DemoLibrary.book(filename)
-        if (id == 14999) return null // Shared support content is not an individual book.
-        val candidates = metadata.forFile(filename, id)
+        val candidates = books(filename, id)
         return candidates.firstOrNull()?.takeIf { candidates.map { book -> book.title }.distinct().size == 1 }
     }
 
@@ -338,7 +347,7 @@ class ManagerApp : Application() {
         val selected = destination(expectedProfileId)
         val fresh = storage.scan(selected.tree)
         check(fresh.fingerprint == selected.fingerprint) { t(R.string.error_the_connected_pen_changed_scan_again) }
-        check(fresh.files.none { it.name.equals(entry.filename, true) }) { t(R.string.error_this_filename_is_already_on_the_pen) }
+        check(fresh.files.none { entry.conflictsWithFile(it.name, it.id) }) { t(R.string.error_this_filename_is_already_on_the_pen) }
         check(fresh.free == null || fresh.free >= entry.size + 1_048_576) { t(R.string.error_the_pen_does_not_have_enough_free_space) }
         phoneAudio.temporary.mkdirs()
         val temporary = File(phoneAudio.temporary, entry.cacheKey)
@@ -389,7 +398,8 @@ class ManagerApp : Application() {
         localTitle = book(backup.filename, backup.audioId)?.title ?: backup.filename, target = viewedProfile?.name) {
         val selected = destination(expectedProfileId)
         try {
-            storage.restore(selected, backup) { stage, bytes -> progress(stage, bytes, backup.size) }
+            val entry = catalog.singleOrNull { it.conflictsWithFile(backup.filename, backup.audioId) && (backup.audioId == null || it.id == backup.audioId) }
+            storage.restore(selected, backup, entry) { stage, bytes -> progress(stage, bytes, backup.size) }
             status = t(R.string.msg_restored_and_read_back_verified_phone_backup_retained)
         } finally { rescanAfterWrite(selected.tree) }
     }

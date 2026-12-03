@@ -1,9 +1,9 @@
 <en-US>
-A new icon for Pen Library, with an orange pen, a farm scene and a USB symbol.
+Fixed filenames for new installs of some German audio files, including Mein großer Adventskalender.
 </en-US>
 <de-DE>
-Neues App-Symbol für Pen Library mit orangefarbenem Stift, Bauernhof und USB-Zeichen.
+Dateinamen bei der Neuinstallation einiger deutscher Audiodateien korrigiert, unter anderem bei „Mein großer Adventskalender“.
 </de-DE>
 <fr-FR>
-Nouvelle icône pour Pen Library avec un stylet orange, une ferme et un symbole USB.
+Correction des noms de fichiers lors de l’installation de certains contenus audio en allemand, dont « Mein großer Adventskalender ».
 </fr-FR>

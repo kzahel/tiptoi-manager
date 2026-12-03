@@ -533,7 +533,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun selectionRow(entry: CatalogEntry, profileId: String?) {
-        body.addView(bookRow(app.title(entry), if (profileId == null) t(R.string.ui_family_selection) else t(R.string.ui_individual_selection), onPen(entry.filename), app.book(entry.filename, entry.id)) {
+        body.addView(bookRow(app.title(entry), if (profileId == null) t(R.string.ui_family_selection) else t(R.string.ui_individual_selection), onPen(entry), app.book(entry.filename, entry.id)) {
             AlertDialog.Builder(this).setTitle(app.title(entry)).setItems(arrayOf(t(R.string.ui_view_book), t(R.string.ui_remove_from_selection))) { _, which ->
                 if (which == 0) openBook(entry, entry.filename) else app.selectContent(entry, profileId, false)
             }.setNegativeButton(t(R.string.ui_cancel), null).show()
@@ -555,7 +555,12 @@ class MainActivity : ComponentActivity() {
             if (plan.conflicts > 0) { body.addView(text(t(R.string.ui_conflicting_filenames_need_review_no_existing_file_will_be_overwritt), 14, 0xFF9B2A22.toInt())); gap(body, 12) }
             plan.items.forEach { item ->
                 val status = when (item.state) {
-                    PlanState.PRESENT -> t(R.string.ui_already_present_filename_size_and_audio_id_match)
+                    PlanState.PRESENT -> when {
+                        profile.files.any { it.name.equals(item.entry.filename, true) } ->
+                            t(R.string.ui_already_present_filename_size_and_audio_id_match)
+                        connected -> t(R.string.ui_on_your_pen)
+                        else -> t(R.string.ui_in_saved_inventory)
+                    }
                     PlanState.CONFLICT -> t(R.string.ui_filename_conflict)
                     PlanState.ADD -> if (app.cached(item.entry)) t(R.string.ui_ready_offline) else t(R.string.ui_download_needed)
                 }
@@ -628,7 +633,7 @@ class MainActivity : ComponentActivity() {
                     val subtitle = if (penSort == PenSort.OLDEST || penSort == PenSort.NEWEST)
                         "${date(file.modifiedAt)} · ${size(file.size)}" else size(file.size)
                     body.addView(bookRow(titleFor(file.name), subtitle, true, app.book(file.name, file.id)) {
-                    openBook(app.catalog.find { it.filename.equals(file.name, true) }, file.name)
+                    openBook(app.catalogEntry(file.name, file.id), file.name)
                 }) }
             } else {
                 if (screen == Screen.DOWNLOADS) {
@@ -640,12 +645,12 @@ class MainActivity : ComponentActivity() {
                 val entries = app.catalog.filter { entry ->
                     val info = app.book(entry.filename, entry.id)
                     val searchable = listOf(entry.title, info?.title, info?.series).filterNotNull().joinToString(" ")
-                    (screen != Screen.DOWNLOADS || app.cached(entry) || app.backup(entry.filename) != null) && (matches(searchable, entry.id) ||
+                    (screen != Screen.DOWNLOADS || app.cached(entry) || app.backup(entry.filename, entry) != null) && (matches(searchable, entry.id) ||
                         (query.isNotEmpty() && app.metadata.forEntry(entry).any { book -> book.article == query ||
                             app.metadata.page(book.article)?.isbn?.replace("-", "") == query.replace("-", "") }))
                 }.sortedBy { app.title(it).lowercase(Locale.ROOT) }
                 val orphanBackups = if (screen == Screen.DOWNLOADS) app.backups.latestCopies().filter { backup ->
-                    app.catalog.none { it.filename.equals(backup.filename, true) } && matches(titleFor(backup.filename), backup.audioId)
+                    app.catalogEntry(backup.filename, backup.audioId) == null && matches(titleFor(backup.filename), backup.audioId)
                 } else emptyList()
                 val count = entries.size + orphanBackups.size
                 body.addView(text(q(if (screen == Screen.DOWNLOADS) R.plurals.saved_files else R.plurals.catalog_items, count), 13, muted)); gap(body, 12)
@@ -663,9 +668,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 entries.take(80).forEach { entry ->
-                    val present = onPen(entry.filename)
+                    val present = onPen(entry)
                     val info = app.book(entry.filename, entry.id)
-                    val subtitle = listOfNotNull(if (present) if (app.viewedPen != null) t(R.string.ui_on_named_pen, app.viewedProfile?.name) else t(R.string.ui_last_seen_on_1_s, app.viewedProfile?.name) else if (app.backup(entry.filename) != null) t(R.string.ui_pen_backup) else if (app.cached(entry)) t(R.string.ui_downloaded) else null,
+                    val subtitle = listOfNotNull(if (present) if (app.viewedPen != null) t(R.string.ui_on_named_pen, app.viewedProfile?.name) else t(R.string.ui_last_seen_on_1_s, app.viewedProfile?.name) else if (app.backup(entry.filename, entry) != null) t(R.string.ui_pen_backup) else if (app.cached(entry)) t(R.string.ui_downloaded) else null,
                         info?.series ?: size(entry.size)).joinToString(" · ")
                     body.addView(bookRow(app.title(entry), subtitle, present, info) { openBook(entry, entry.filename) })
                 }
@@ -690,19 +695,29 @@ class MainActivity : ComponentActivity() {
     private fun selectedEntry(): CatalogEntry? = app.catalog.find { it.cacheKey == selectedKey }
         ?: app.catalog.find { it.filename.equals(selectedFile, true) }
 
+    private fun selectedPenFile(entry: CatalogEntry?): SavedPenFile? =
+        app.visibleFiles.find { it.name.equals(selectedFile, true) }
+            ?: entry?.let {
+                app.visibleFiles.find { file -> file.name.equals(it.filename, true) }
+                    ?: app.visibleFiles.find { file -> it.matchesLegacyFile(file.name, file.id) }
+            }
+
+    private fun selectedBackup(entry: CatalogEntry?): RemovalBackup? =
+        (entry?.filename ?: selectedFile)?.let { app.backup(it, entry) }
+
     private fun selectedBooks(): List<BookInfo> {
         if (app.demoMode) return listOfNotNull(selectedFile?.let(DemoLibrary::book))
         val entry = selectedEntry()
-        val id = entry?.id ?: app.visibleFiles.find { it.name.equals(selectedFile, true) }?.id ?: selectedFile?.let { app.backup(it)?.audioId }
-        if (id == 14999) return emptyList()
-        return selectedFile?.let { app.metadata.forFile(it, id) }.orEmpty()
+        val filename = selectedFile ?: return emptyList()
+        val id = entry?.id ?: selectedPenFile(entry)?.id ?: app.backup(filename)?.audioId
+        return app.books(entry?.filename ?: filename, id)
     }
 
     private fun bookScreen() {
         val entry = selectedEntry()
-        val filename = entry?.filename ?: selectedFile ?: return
-        val file = app.visibleFiles.find { it.name.equals(filename, true) }
-        val backup = app.backup(filename)
+        val file = selectedPenFile(entry)
+        val filename = file?.name ?: entry?.filename ?: selectedFile ?: return
+        val backup = selectedBackup(entry)
         val cached = entry?.let(app::cached) == true
         val present = file != null
         val connected = app.viewedPen != null
@@ -769,8 +784,9 @@ class MainActivity : ComponentActivity() {
 
     private fun fileInfoMessage(): String {
         val entry = selectedEntry()
-        val file = app.visibleFiles.find { it.name.equals(selectedFile, true) }
-        val backup = selectedFile?.let { app.backup(it) }
+        val file = selectedPenFile(entry)
+        val filename = file?.name ?: entry?.filename ?: selectedFile
+        val backup = selectedBackup(entry)
         val editions = selectedBooks()
         val fields = mutableListOf<String>()
         if (editions.size > 1) fields.add(p(R.plurals.ui_1_d_publisher_products_share_this_audio_the_pen_does_not_identify_yo, editions.size, editions.size))
@@ -780,7 +796,7 @@ class MainActivity : ComponentActivity() {
                 page?.isbn?.let { t(R.string.ui_isbn, it) } ?: if (book.article in app.pendingPublisherPages) t(R.string.ui_loading_isbn) else t(R.string.ui_isbn_not_available),
                 page?.pages?.let { p(R.plurals.ui_pages, it, it) }).joinToString("\n"))
         }
-        fields.addAll(listOfNotNull(selectedFile, (entry?.id ?: file?.id)?.let { t(R.string.ui_audio_id_1_s, it) },
+        fields.addAll(listOfNotNull(filename, (entry?.id ?: file?.id)?.let { t(R.string.ui_audio_id_1_s, it) },
             entry?.version?.let { t(R.string.ui_audio_version_1_s, it) }, file?.let { t(R.string.ui_pen_file_modified_1_s, date(it.modifiedAt)) },
             backup?.let { t(R.string.ui_phone_backup_saved_1_s_original_pen_file_modified_2_s, date(it.savedAt), date(it.sourceDate)) }, file?.problem?.let { t(R.string.msg_unreadable_header) }))
         if (file != null || backup != null) fields.add(t(R.string.ui_file_dates_are_reported_by_storage_they_may_reflect_a_copy_or_publis))
@@ -893,7 +909,7 @@ class MainActivity : ComponentActivity() {
                     true
                 }
             }
-            if (entry?.let(app::cached) == true || selectedFile?.let { app.backup(it) } != null) {
+            if (entry?.let(app::cached) == true || selectedBackup(entry) != null) {
                 menu.add(t(R.string.ui_manage_phone_copies)).setOnMenuItemClickListener { managePhoneCopies(); true }
             }
             menu.add(t(R.string.ui_phone_storage)).setOnMenuItemClickListener { navigate(Screen.PHONE_STORAGE); true }
@@ -902,11 +918,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun managePhoneCopies() {
-        val filename = selectedFile ?: return
         val entry = selectedEntry()
         val choices = mutableListOf<Pair<String, () -> Unit>>()
         if (entry?.let(app::cached) == true) choices.add(t(R.string.ui_delete_phone_download) to { confirmDeleteDownload(app.cache(entry)) })
-        if (app.backup(filename) != null) choices.add(t(R.string.ui_delete_pen_backups) to { confirmDeleteBackups(filename) })
+        selectedBackup(entry)?.let { backup ->
+            choices.add(t(R.string.ui_delete_pen_backups) to { confirmDeleteBackups(backup.filename) })
+        }
         AlertDialog.Builder(this).setTitle(t(R.string.ui_phone_copies)).setItems(choices.map { it.first }.toTypedArray()) { _, which ->
             choices[which].second()
         }.setNegativeButton(t(R.string.ui_cancel), null).show()
@@ -1118,10 +1135,11 @@ class MainActivity : ComponentActivity() {
     private fun row() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private fun gap(parent: LinearLayout, height: Int) { parent.addView(View(this), LinearLayout.LayoutParams(1, dp(height))) }
     private fun onPen(filename: String) = app.visibleFiles.any { it.name.equals(filename, true) }
+    private fun onPen(entry: CatalogEntry) = app.visibleFiles.any { entry.matchesFile(it.name, it.id) }
     private fun titleFor(filename: String): String {
-        val entry = app.catalog.find { it.filename.equals(filename, true) }
-        if (entry != null) return app.title(entry)
+        app.catalogEntry(filename, null)?.let { return app.title(it) }
         val id = app.visibleFiles.find { it.name.equals(filename, true) }?.id ?: app.backup(filename)?.audioId
+        app.catalogEntry(filename, id)?.let { return app.title(it) }
         return app.book(filename, id)?.title ?: filename.removeSuffix(".gme").replace('_', ' ')
     }
     private fun hideKeyboard() { (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(root.windowToken, 0); root.clearFocus() }

@@ -116,7 +116,7 @@ class PenProfiles(private val file: File) {
         all = pens; family = selected
     }
     private fun entries(array: JSONArray): List<CatalogEntry> = array.objects().map {
-        CatalogEntry(it.getInt("id"), it.getString("version"), it.getString("url"), it.getString("filename"), it.getLong("size")).also { entry ->
+        CatalogEntry(it.getInt("id"), it.getString("version"), it.getString("url"), it.getString("filename"), it.getLong("size")).repairSavedFilename().also { entry ->
             require(Catalog.safeFilename(entry.filename) && Catalog.allowedUrl(entry.url) && entry.size in 28..2_000_000_000L && entry.id in 1..14999)
         }
     }
@@ -150,6 +150,7 @@ data class PenPlan(val profileId: String, val identityKey: String, val fingerpri
         fun create(profile: PenProfile, targets: List<CatalogEntry>): PenPlan {
             val items = targets.map { entry ->
                 val existing = profile.files.find { it.name.equals(entry.filename, true) }
+                    ?: profile.files.find { entry.conflictsWithFile(it.name, it.id) }
                 val conflictingSelection = targets.any { it.filename.equals(entry.filename, true) && it.cacheKey != entry.cacheKey }
                 PlanItem(entry, when {
                     conflictingSelection -> PlanState.CONFLICT

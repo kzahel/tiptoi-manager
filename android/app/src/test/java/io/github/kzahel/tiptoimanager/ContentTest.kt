@@ -63,6 +63,30 @@ class ContentTest {
         assertEquals("One, quoted.gme", entries.first().filename)
         assertNotEquals(entries[0].cacheKey, entries[1].cacheKey)
     }
+    @Test fun catalogDecodesBothCalendarEditionsFromPublisherBytes() {
+        val csv = """
+            193,20210527,https://cdn.ravensburger.de/db/applications/Mein%20gro%C3%9Fer%20Adventskalender.gme,Mein großer Adventskalender,38852448
+            209,20220415,https://cdn.ravensburger.de/db/applications/Mein_gro%C3%9Fer_Adventskalender_RL.gme,Mein_großer_Adventskalender_RL,39359840
+        """.trimIndent()
+        val bytes = csv.toByteArray(Charsets.ISO_8859_1)
+        val entries = Catalog.parse(bytes)
+        assertEquals(Catalog.parse(csv.toByteArray(Charsets.UTF_8)), entries)
+        assertEquals(listOf(193, 209), entries.map { it.id })
+        assertEquals(listOf("Mein großer Adventskalender.gme", "Mein_großer_Adventskalender_RL.gme"), entries.map { it.filename })
+        val before = Catalog.parse(bytes.toString(Charsets.UTF_8))
+        assertEquals(before.map { it.filename }, entries.map { it.legacyFilename })
+        assertEquals(before.map { it.cacheKey }, entries.map { it.cacheKey })
+    }
+
+    @Test fun legacyNamesRequireTheSameAudioIdAndAConsistentCdnFilename() {
+        val entry = CatalogEntry(193, "1", "https://cdn.ravensburger.de/db/applications/Fu%C3%9F.gme", "Fuß.gme", 40)
+        assertTrue(entry.matchesFile("Fu�.gme", 193))
+        assertFalse(entry.matchesFile("Fu�.gme", 209))
+        val different = entry.copy(url = "https://cdn.ravensburger.de/db/applications/Different.gme")
+        assertFalse(different.matchesFile("Fu�.gme", 193))
+        assertEquals("Fu�.gme", different.copy(filename = "Fu�.gme").repairSavedFilename().filename)
+    }
+
     @Test fun rejectsCredentialsAndInsecureRedirectTargets() {
         assertFalse(Catalog.allowedUrl("http://cdn.ravensburger.de/a"))
         assertFalse(Catalog.allowedUrl("https://token@cdn.ravensburger.de/a"))

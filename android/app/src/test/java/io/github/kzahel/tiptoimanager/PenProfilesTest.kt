@@ -76,6 +76,31 @@ class PenProfilesTest {
         assertEquals(2, versions.conflicts)
     }
 
+    @Test fun oldSelectionsUseCorrectedNamesWithoutAddingDuplicatePenFiles() {
+        val file = File(temporary.newFolder(), "pens.json")
+        val original = PenProfiles(file).apply { load() }
+        val old = CatalogEntry(209, "20220415", "https://cdn.ravensburger.de/db/applications/Mein_gro%C3%9Fer_Adventskalender_RL.gme",
+            "Mein_gro�er_Adventskalender_RL.gme", 39359840)
+        val installed = SavedPenFile(old.filename, old.size, old.id, null, null)
+        val profile = observe(original, "AB123456", listOf(installed))
+        original.setTargets(old, setOf(profile.id), true)
+
+        val loaded = PenProfiles(file).apply { load() }
+        val saved = loaded.all.single()
+        val target = loaded.targets(saved).single()
+        assertEquals("Mein_großer_Adventskalender_RL.gme", target.filename)
+        assertEquals(old.cacheKey, target.cacheKey)
+        assertEquals(loaded.family.single(), saved.additions.single())
+        assertEquals(installed, saved.files.single())
+        assertEquals(PlanState.PRESENT, PenPlan.create(saved, listOf(target)).items.single().state)
+        val wrongSize = saved.copy(files = listOf(installed.copy(size = old.size - 1)))
+        assertEquals(PlanState.CONFLICT, PenPlan.create(wrongSize, listOf(target)).items.single().state)
+        val unreadable = saved.copy(files = listOf(installed.copy(id = null, problem = "unreadable_header")))
+        assertEquals(PlanState.CONFLICT, PenPlan.create(unreadable, listOf(target)).items.single().state)
+        val unrelated = saved.copy(files = listOf(installed.copy(id = 193)))
+        assertEquals(PlanState.ADD, PenPlan.create(unrelated, listOf(target)).items.single().state)
+    }
+
     @Test fun stalePlansCannotTargetAnotherPenOrAnUpdatedSession() {
         val store = store(); val one = observe(store, "AB123456"); val two = observe(store, "CD654321")
         val plan = PenPlan.create(one, listOf(entry("A.gme")))

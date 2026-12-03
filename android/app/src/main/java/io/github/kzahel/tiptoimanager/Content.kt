@@ -4,6 +4,8 @@ import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.URI
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
 import java.security.MessageDigest
 import javax.net.ssl.HttpsURLConnection
 
@@ -11,6 +13,31 @@ data class CatalogEntry(val id: Int, val version: String, val url: String, val f
     val title: String get() = filename.removeSuffix(".gme").replace('_', ' ')
         .replace(Regex("(?<=[a-zäöü])(?=[A-ZÄÖÜ])"), " ")
     val cacheKey: String get() = sha256("$url|$version|$size".toByteArray()) + ".gme"
+
+    // Only recognize an old spelling when the CDN URL corroborates the decoded filename.
+    val legacyFilename: String? get() = legacySpelling(filename)?.takeIf { filename == urlFilename() }
+
+    fun matchesLegacyFile(name: String, audioId: Int?): Boolean =
+        audioId == id && '\uFFFD' in name && legacyFilename.equals(name, true)
+
+    fun matchesFile(name: String, audioId: Int?): Boolean =
+        filename.equals(name, true) || matchesLegacyFile(name, audioId)
+
+    fun conflictsWithFile(name: String, audioId: Int?): Boolean = matchesFile(name, audioId ?: id)
+
+    fun repairSavedFilename(): CatalogEntry {
+        if ('\uFFFD' !in filename) return this
+        val decoded = urlFilename() ?: return this
+        return if (legacySpelling(decoded) == filename && Catalog.safeFilename(decoded)) copy(filename = decoded) else this
+    }
+
+    private fun urlFilename(): String? = runCatching { URI(url).path.substringAfterLast('/') }.getOrNull()
+
+    private fun legacySpelling(name: String): String? {
+        val latin1 = Charsets.ISO_8859_1
+        if (name.all { it.code < 128 } || !latin1.newEncoder().canEncode(name)) return null
+        return name.toByteArray(latin1).toString(Charsets.UTF_8).takeIf { '\uFFFD' in it }
+    }
 }
 
 fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
@@ -50,6 +77,16 @@ object Catalog {
             row.add(field.toString().trimEnd('\r')); rows.add(row)
         }
         return rows
+    }
+
+    fun parse(bytes: ByteArray): List<CatalogEntry> {
+        // The public CSV currently uses Latin-1 filenames. Preserve valid UTF-8 if the feed switches.
+        val text = try {
+            Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
+        } catch (_: CharacterCodingException) {
+            bytes.toString(Charsets.ISO_8859_1)
+        }
+        return parse(text)
     }
 
     fun parse(text: String): List<CatalogEntry> = rows(text).mapNotNull { row ->

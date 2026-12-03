@@ -81,7 +81,8 @@ class PenStorage(private val resolver: ContentResolver) {
     fun install(snapshot: PenSnapshot, entry: CatalogEntry, cached: File, progress: (String, Long) -> Unit) {
         progress(t(R.string.msg_checking_cached_file), 0)
         val source = cached.inputStream().buffered().use { Gme.inspect(it, entry.size, entry.id) }
-        copyVerified(snapshot, entry.filename, cached, source.size, source.sha256, progress)
+        copyVerified(snapshot, entry.filename, cached, source.size, source.sha256, progress,
+            alternate = entry.legacyFilename?.let { it to entry.id })
     }
 
     fun installLocal(snapshot: PenSnapshot, filename: String, staged: File, source: GmeResult,
@@ -90,11 +91,14 @@ class PenStorage(private val resolver: ContentResolver) {
         copyVerified(snapshot, filename, staged, source.size, source.sha256, progress, uniqueProductId = source.id)
     }
 
-    fun restore(snapshot: PenSnapshot, backup: RemovalBackup, progress: (String, Long) -> Unit) {
+    fun restore(snapshot: PenSnapshot, backup: RemovalBackup, entry: CatalogEntry? = null, progress: (String, Long) -> Unit) {
         progress(t(R.string.msg_checking_backup), 0)
         val source = backup.file.inputStream().buffered().use { RawIntegrity.inspect(it, backup.size) }
         check(source.sha256 == backup.sha256) { t(R.string.error_the_phone_backup_changed_it_was_not_restored) }
-        copyVerified(snapshot, backup.filename, backup.file, backup.size, backup.sha256, progress)
+        val alternate = entry?.legacyFilename?.let { legacy ->
+            (if (legacy.equals(backup.filename, true)) entry.filename else legacy) to entry.id
+        }
+        copyVerified(snapshot, backup.filename, backup.file, backup.size, backup.sha256, progress, alternate = alternate)
     }
 
     /** A verified, durably saved phone copy is required before the delete call. */
@@ -168,11 +172,16 @@ class PenStorage(private val resolver: ContentResolver) {
     }
 
     private fun copyVerified(snapshot: PenSnapshot, filename: String, cached: File, size: Long,
-                             sha256: String, progress: (String, Long) -> Unit, uniqueProductId: Int? = null) {
+                             sha256: String, progress: (String, Long) -> Unit, uniqueProductId: Int? = null,
+                             alternate: Pair<String, Int>? = null) {
         require(Catalog.safeFilename(filename))
         val fresh = scan(snapshot.tree)
         check(fresh.fingerprint == snapshot.fingerprint) { t(R.string.error_the_connected_pen_changed_scan_it_again) }
-        check(fresh.files.none { it.name.equals(filename, true) }) { t(R.string.error_this_filename_is_already_on_the_pen_existing_files_are_preserved) }
+        fun matchesAlternate(file: PenFile): Boolean = alternate != null && file.name.equals(alternate.first, true) &&
+            (file.id == null || file.id == alternate.second)
+        check(fresh.files.none { it.name.equals(filename, true) || matchesAlternate(it) }) {
+            t(R.string.error_this_filename_is_already_on_the_pen_existing_files_are_preserved)
+        }
         if (uniqueProductId != null) checkUnusedProduct(fresh, uniqueProductId)
         check(fresh.free == null || fresh.free >= size + 1_048_576) { t(R.string.error_the_pen_does_not_have_enough_free_space) }
         val stageName = ".tiptoi-manager-${UUID.randomUUID()}.part"
@@ -199,8 +208,13 @@ class PenStorage(private val resolver: ContentResolver) {
             } ?: error(t(R.string.error_could_not_verify_the_transferred_file))
             check(checked.sha256 == sha256) { t(R.string.error_read_back_hash_differs_from_the_phone_copy) }
             if (uniqueProductId != null) checkUnusedProduct(scan(snapshot.tree), uniqueProductId)
-            check(fingerprint(documents(snapshot.tree)) == snapshot.fingerprint) { t(R.string.error_the_pen_changed_during_installation) }
-            check(documents(snapshot.tree).none { it.name.equals(filename, true) }) { t(R.string.error_the_destination_appeared_during_transfer_preserving_it) }
+            val currentDocuments = documents(snapshot.tree)
+            check(fingerprint(currentDocuments) == snapshot.fingerprint) { t(R.string.error_the_pen_changed_during_installation) }
+            val alternateExists = alternate != null && currentDocuments.any { it.name.equals(alternate.first, true) } &&
+                scan(snapshot.tree).files.any(::matchesAlternate)
+            check(currentDocuments.none { it.name.equals(filename, true) } && !alternateExists) {
+                t(R.string.error_the_destination_appeared_during_transfer_preserving_it)
+            }
             val final = Documents.renameDocument(resolver, target, filename)
                 ?: error(t(R.string.error_could_not_finalize_the_verified_file))
             staging = null
