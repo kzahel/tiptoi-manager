@@ -1,7 +1,24 @@
-# First-spike acceptance
+# Acceptance ledger
 
-Date: 2026-11-01. Evidence is limited to the operations listed here. Raw
-screenshots, inventories, phone endpoints and pen identity data stay private.
+Evidence is limited to the operations listed here. Raw screenshots,
+inventories, phone endpoints and pen identity data stay private.
+
+## Virtual USB SAF emulator suite — 2026-12-04 (M1 Slice 2)
+
+On an isolated headless Android 35 emulator (`x86_64`, `google_apis`), the
+debug and Android test APKs passed both `-e virtualUsbSuite true` and
+`-e demoReadOnly true` (`INSTRUMENTATION_CODE: -1`), exercising `SafPenVolume`,
+`PenStorage`, `PenProfiles`, and `RemovalBackups` against the in-process
+debug-only `FakePenDocumentsProvider` (scan, `fstatvfs` + roots fallback,
+verified install, overwrite/legacy-spelling refusal, local GME product-ID
+checks, staging/rename/corruption faults, backup-before-delete, swap during
+removal, and same-tree multi-pen swaps). Android denied an external `adb shell`
+query to the private provider, and `FakePenDocumentsProvider` / `.virtualpen`
+were verified absent from the merged release manifest, APK, and AAB.
+
+This is synthetic in-process SAF emulator evidence; cross-process provider
+transport, physical USB enumeration, cables/adapters, a second physical pen,
+and audio playback remain separate acceptance checks.
 
 ## Guided connection revision — after the initial Play submission
 

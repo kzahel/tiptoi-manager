@@ -62,16 +62,15 @@ contracts:
 
 ## Target Architecture (Planned: M1–M3)
 
-To support rapid UX iteration, dark mode, cover grids, and CI testing without
-physical hardware, M1–M3 will introduce four clean seams while keeping the
-pure domain logic intact:
+M1–M3 extend storage testing, app state, UI, and catalog support while
+keeping the pure domain logic intact.
 
-1. **Storage abstraction (`PenVolume`, landed) & virtual USB instrumentation (M1 Slice 2):**
-   `PenStorageCore` is decoupled via `PenVolume` + `LocalStorageOps`, with JVM
-   fault tests using `FakePenVolume`. A planned debug/test
-   `FakePenDocumentsProvider` will exercise `SafPenVolume` through the real
-   Android SAF stack in CI emulators. This seam also accommodates future
-   `libaums` or iOS equivalents.
+1. **Storage abstraction and virtual USB instrumentation (M1 Slices 1–2, landed).**
+   `PenStorageCore` uses `PenVolume` and `LocalStorageOps`, with JVM fault tests
+   using `FakePenVolume`. The private, debug-only `FakePenDocumentsProvider`
+   exercises `SafPenVolume` through Android SAF on CI emulators. Release
+   manifest checks verify the provider is excluded. Physical USB and playback
+   have separate acceptance checks. [Device smoke](topics/device-smoke.md)
 2. **Repositories & transfer queue — M1:**
    Replace the god-object `ManagerApp` state with reactive `StateFlow`
    repositories (pen session, catalog/metadata, profiles, phone storage) and a

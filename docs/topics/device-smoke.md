@@ -2,9 +2,9 @@
 
 `UsbSmokeInstrumentation` is in the separate Android test APK, not the manager
 APK. It invokes the real application's storage, catalog, cache and install
-operations without touching the foreground UI. Grant the pen folder normally
-through the manager first. Use an explicitly selected, authorized phone; tests
-do not discover or retarget another device.
+operations without touching the foreground UI. For physical-pen modes, grant
+the pen folder normally through the manager first and explicitly select the
+authorized phone.
 
 Build and install matching app/test APKs with the same signing configuration:
 
@@ -14,6 +14,30 @@ cd android
 adb -s YOUR_PHONE install -r app/build/outputs/apk/debug/app-debug.apk
 adb -s YOUR_PHONE install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 ```
+
+## Virtual USB SAF on an emulator
+
+Use the matching debug and Android test APKs on an Android 35 emulator:
+
+```sh
+adb -s YOUR_EMULATOR shell am instrument -w -r -e virtualUsbSuite true \
+  io.github.kzahel.tiptoimanager.debug.test/io.github.kzahel.tiptoimanager.UsbSmokeInstrumentation
+```
+
+The suite uses synthetic pen headers and GME data in the debug app's private
+cache. It exercises Android's document queries, file descriptors, free-space
+reporting, verified transfers, backups, profiles, and provider faults. It
+cleans up its fixtures after every run. No folder grant or catalog download is
+required. Preview and release CI run both this suite and `-e demoReadOnly true`
+and require `INSTRUMENTATION_CODE: -1` from each. Release manifest checks keep
+the debug provider out of the production app.
+
+These runs verify the SAF adapter and storage safety paths on Android using an
+in-process debug provider; cross-process Binder/permission transport, USB
+enumeration, cable and adapter compatibility, system picker grants for real
+pens, and playback require separate acceptance.
+
+## Physical pens
 
 Read-only inventory by default (no network or pen writes):
 

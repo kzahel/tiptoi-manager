@@ -1,13 +1,13 @@
 # M1: Hardening, Storage Seam & Virtual USB Testing
 
-Status: **Planned (Next)**. Target: establish rock-solid safety seams,
+Status: **In progress (Slices 1–2 landed)**. Target: establish rock-solid safety seams,
 automated virtual-USB test coverage, reliable background transfers, and
 catalog/cover research *before* migrating the UI in M3.
 
 Related: [`../architecture.md`](../architecture.md),
 [`../topics/usb-connection.md`](../topics/usb-connection.md),
 [`../topics/book-metadata.md`](../topics/book-metadata.md),
-[`../../gaps/no-virtual-usb-ci-testing.md`](../../gaps/no-virtual-usb-ci-testing.md),
+[`../topics/device-smoke.md`](../topics/device-smoke.md),
 [`../../gaps/transfers-require-foreground-and-no-queue.md`](../../gaps/transfers-require-foreground-and-no-queue.md).
 
 ## Goals
@@ -42,19 +42,17 @@ Related: [`../architecture.md`](../architecture.md),
 - **Gate:** `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`
   with comprehensive JVM storage-safety suite passing.
 
-### Slice 2 — CI-run Android `FakePenDocumentsProvider` (Virtual USB SAF Fixture)
-- Add a debug/androidTest-only `DocumentsProvider` backed by app-local
-  synthetic pen directories (never shipped in `release` APKs!).
-- Allow instrumentation tests to attach, swap, disconnect, or set free-space
-  limits on virtual pens exposed through Android's real `DocumentsContract` /
-  `ContentResolver` stack.
-- Add automated instrumentation tests exercising `SafPenVolume` + `PenStorage`
-  end-to-end: scan, install + read-back, refuse overwrite, remove with backup,
-  offline restore, multi-pen profile recognition, and disconnect handling.
-- Wire the instrumentation test suite into CI (emulator job) so regressions
-  fail PRs/main automatically.
-- **Gate:** Green instrumentation run on Android emulator + release APK
-  verified not to declare the debug `DocumentsProvider`.
+### Slice 2 — CI-run Android `FakePenDocumentsProvider` (Virtual USB SAF Fixture) *(Landed)*
+- A private debug-only `DocumentsProvider` exposes synthetic fixtures through
+  Android's real `DocumentsContract`, `ContentResolver`, and file descriptors.
+- The suite covers scans and free-space fallback, verified installs and
+  restores, refusal to overwrite, removal with verified backups, provider
+  faults, same-tree profile recognition and stale-write refusal, and detach.
+- Preview and release CI run the virtual SAF suite and demo write guards on
+  Android 35. Both workflows check the release merged manifest for isolation.
+- **Gate passed locally.** Both emulator runs returned `INSTRUMENTATION_CODE: -1`
+  and the release manifest excluded the provider. Cable compatibility and
+  playback require physical acceptance. [Device smoke](../topics/device-smoke.md)
 
 ### Slice 3 — State extraction & cancelable foreground TransferQueue
 - Pull pen session, catalog/metadata, profile, and phone-storage state out of
@@ -87,7 +85,6 @@ Related: [`../architecture.md`](../architecture.md),
 
 - All 4 slices verified with unit + emulator checks (and a read-only sanity
   check on a real pen before any Play release).
-- Close [`../../gaps/no-virtual-usb-ci-testing.md`](../../gaps/no-virtual-usb-ci-testing.md)
-  and [`../../gaps/transfers-require-foreground-and-no-queue.md`](../../gaps/transfers-require-foreground-and-no-queue.md).
+- Close [the foreground transfer and queue gap](../../gaps/transfers-require-foreground-and-no-queue.md).
 - Update [`../architecture.md`](../architecture.md) and archive this plan to
   `archive/`.

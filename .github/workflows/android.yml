@@ -97,9 +97,54 @@ jobs:
         if: always()
         run: rm -rf "${RUNNER_TEMP}/tiptoi-signing" "${RUNNER_TEMP}/tiptoi-catalog"
 
+  virtual-usb-emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6
+      - name: Build debug APKs and merge the release manifest
+        working-directory: android
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:processReleaseMainManifest --console=plain
+      - name: Verify the virtual pen is absent from the release manifest
+        run: |
+          manifest=android/app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
+          test -s "$manifest"
+          if grep -Eq 'FakePenDocumentsProvider|[.]virtualpen' "$manifest"; then
+            echo 'The release manifest declares the debug virtual pen provider.' >&2
+            exit 1
+          fi
+      - name: Run demo and virtual USB SAF instrumentation
+        shell: bash
+        run: |
+          sudo chmod a+rw /dev/kvm
+          sdkmanager 'emulator' 'system-images;android-35;google_apis;x86_64'
+          echo no | avdmanager create avd --name pen-library-ci --package 'system-images;android-35;google_apis;x86_64'
+          "$ANDROID_HOME/emulator/emulator" @pen-library-ci -port 5580 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'adb -s emulator-5580 emu kill || kill "$emulator_pid"; wait "$emulator_pid" || true' EXIT
+          timeout 90 adb -s emulator-5580 wait-for-device
+          # shellcheck disable=SC2016
+          timeout 240 bash -c 'until [[ $(adb -s emulator-5580 shell getprop sys.boot_completed | tr -d "\r") == 1 ]]; do sleep 2; done'
+          adb -s emulator-5580 install -r android/app/build/outputs/apk/debug/app-debug.apk
+          adb -s emulator-5580 install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb -s emulator-5580 shell am instrument -w -r -e demoReadOnly true \
+            io.github.kzahel.tiptoimanager.debug.test/io.github.kzahel.tiptoimanager.UsbSmokeInstrumentation | tee "$RUNNER_TEMP/demo-smoke.txt"
+          tr -d '\r' < "$RUNNER_TEMP/demo-smoke.txt" | grep -Fxq 'INSTRUMENTATION_CODE: -1'
+          adb -s emulator-5580 shell am instrument -w -r -e virtualUsbSuite true \
+            io.github.kzahel.tiptoimanager.debug.test/io.github.kzahel.tiptoimanager.UsbSmokeInstrumentation | tee "$RUNNER_TEMP/virtual-usb-smoke.txt"
+          tr -d '\r' < "$RUNNER_TEMP/virtual-usb-smoke.txt" | grep -Fxq 'INSTRUMENTATION_CODE: -1'
+
   publish:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: build
+    needs: [build, virtual-usb-emulator]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

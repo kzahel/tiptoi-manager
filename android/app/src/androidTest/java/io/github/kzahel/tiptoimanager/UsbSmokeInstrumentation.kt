@@ -18,6 +18,11 @@ class UsbSmokeInstrumentation : Instrumentation() {
     override fun onStart() {
         val results = Bundle()
         try {
+            if (arguments.getString("virtualUsbSuite") == "true") {
+                results.putString("stream", VirtualUsbSafSuite(targetContext).run())
+                finish(Activity.RESULT_OK, results)
+                return
+            }
             val app = targetContext.applicationContext as ManagerApp
             waitIdle(app)
             if (arguments.getString("connectionReadOnly") == "true") {

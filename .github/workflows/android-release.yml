@@ -90,7 +90,15 @@ jobs:
         run: |
           android/gradlew -p android :app:testDebugUnitTest :app:lintRelease :app:assembleRelease :app:bundleRelease :app:assembleDebug :app:assembleDebugAndroidTest --console=plain
           jarsigner -verify android/app/build/outputs/bundle/release/app-release.aab
-      - name: Exercise the read-only demo and capture German screens
+      - name: Verify the virtual pen is absent from the release manifest
+        run: |
+          manifest=android/app/build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml
+          test -s "$manifest"
+          if grep -Eq 'FakePenDocumentsProvider|[.]virtualpen' "$manifest"; then
+            echo 'The release manifest declares the debug virtual pen provider.' >&2
+            exit 1
+          fi
+      - name: Run demo and virtual USB SAF instrumentation and capture German screens
         run: |
           sudo chmod a+rw /dev/kvm
           sudo apt-get update -qq
@@ -110,7 +118,10 @@ jobs:
           adb -s emulator-5580 install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           adb -s emulator-5580 shell am instrument -w -r -e demoReadOnly true \
             io.github.kzahel.tiptoimanager.debug.test/io.github.kzahel.tiptoimanager.UsbSmokeInstrumentation | tee "$RUNNER_TEMP/demo-smoke.txt"
-          grep -q 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/demo-smoke.txt"
+          tr -d '\r' < "$RUNNER_TEMP/demo-smoke.txt" | grep -Fxq 'INSTRUMENTATION_CODE: -1'
+          adb -s emulator-5580 shell am instrument -w -r -e virtualUsbSuite true \
+            io.github.kzahel.tiptoimanager.debug.test/io.github.kzahel.tiptoimanager.UsbSmokeInstrumentation | tee "$RUNNER_TEMP/virtual-usb-smoke.txt"
+          tr -d '\r' < "$RUNNER_TEMP/virtual-usb-smoke.txt" | grep -Fxq 'INSTRUMENTATION_CODE: -1'
           adb -s emulator-5580 install -r android/app/build/outputs/apk/release/app-release.apk
           python3 scripts/store_screenshots.py --serial emulator-5580 --locale de-DE --output "$RUNNER_TEMP/screens" \
             --font /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf \
@@ -128,7 +139,7 @@ jobs:
             args+=(--version-code "$MANUAL_CODE")
           fi
           zip -q -r candidate/play-listing.zip store -x 'store/README.md'
-          zip -q -j candidate/emulator-evidence.zip "$RUNNER_TEMP/demo-smoke.txt" "$RUNNER_TEMP"/screens/de-DE/phone/*.png
+          zip -q -j candidate/emulator-evidence.zip "$RUNNER_TEMP/demo-smoke.txt" "$RUNNER_TEMP/virtual-usb-smoke.txt" "$RUNNER_TEMP"/screens/de-DE/phone/*.png
           python3 scripts/play_publish.py receipt "${args[@]}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
