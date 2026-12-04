@@ -566,7 +566,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun selectionRow(entry: CatalogEntry, profileId: String?) {
-        body.addView(bookRow(app.title(entry), if (profileId == null) t(R.string.ui_family_selection) else t(R.string.ui_individual_selection), onPen(entry), app.book(entry.filename, entry.id)) {
+        body.addView(bookRow(app.title(entry), if (profileId == null) t(R.string.ui_family_selection) else t(R.string.ui_individual_selection), onPen(entry), app.coverBook(entry.filename, entry.id)) {
             AlertDialog.Builder(this).setTitle(app.title(entry)).setItems(arrayOf(t(R.string.ui_view_book), t(R.string.ui_remove_from_selection))) { _, which ->
                 if (which == 0) openBook(entry, entry.filename) else app.selectContent(entry, profileId, false)
             }.setNegativeButton(t(R.string.ui_cancel), null).show()
@@ -597,7 +597,7 @@ class MainActivity : ComponentActivity() {
                     PlanState.CONFLICT -> t(R.string.ui_filename_conflict)
                     PlanState.ADD -> if (app.cached(item.entry)) t(R.string.ui_ready_offline) else t(R.string.ui_download_needed)
                 }
-                body.addView(bookRow(app.title(item.entry), status, item.state == PlanState.PRESENT, app.book(item.entry.filename, item.entry.id)) { openBook(item.entry, item.entry.filename) })
+                body.addView(bookRow(app.title(item.entry), status, item.state == PlanState.PRESENT, app.coverBook(item.entry.filename, item.entry.id)) { openBook(item.entry, item.entry.filename) })
             }
             if (plan.items.any { item -> app.catalog.any { it.id == item.entry.id && !it.filename.equals(item.entry.filename, true) } }) {
                 gap(body, 12); body.addView(text(t(R.string.ui_some_audio_shares_an_id_with_other_files_select_any_required_compani), 13, muted))
@@ -665,7 +665,7 @@ class MainActivity : ComponentActivity() {
                 files.forEach { file ->
                     val subtitle = if (penSort == PenSort.OLDEST || penSort == PenSort.NEWEST)
                         "${date(file.modifiedAt)} · ${size(file.size)}" else size(file.size)
-                    body.addView(bookRow(titleFor(file.name), subtitle, true, app.book(file.name, file.id)) {
+                    body.addView(bookRow(titleFor(file.name), subtitle, true, if (file.problem == null) app.coverBook(file.name, file.id) else null) {
                     openBook(app.catalogEntry(file.name, file.id), file.name)
                 }) }
             } else {
@@ -705,10 +705,10 @@ class MainActivity : ComponentActivity() {
                     val info = app.book(entry.filename, entry.id)
                     val subtitle = listOfNotNull(if (present) if (app.viewedPen != null) t(R.string.ui_on_named_pen, app.viewedProfile?.name) else t(R.string.ui_last_seen_on_1_s, app.viewedProfile?.name) else if (app.backup(entry.filename, entry) != null) t(R.string.ui_pen_backup) else if (app.cached(entry)) t(R.string.ui_downloaded) else null,
                         info?.series ?: size(entry.size)).joinToString(" · ")
-                    body.addView(bookRow(app.title(entry), subtitle, present, info) { openBook(entry, entry.filename) })
+                    body.addView(bookRow(app.title(entry), subtitle, present, app.coverBook(entry.filename, entry.id)) { openBook(entry, entry.filename) })
                 }
                 orphanBackups.forEach { backup -> body.addView(bookRow(titleFor(backup.filename), t(R.string.ui_pen_backup_1_s, size(backup.size)),
-                    onPen(backup.filename), app.book(backup.filename, backup.audioId)) { openBook(null, backup.filename) }) }
+                    onPen(backup.filename), app.coverBook(backup.filename, backup.audioId)) { openBook(null, backup.filename) }) }
                 if (entries.size > 80) { gap(body, 12); body.addView(text(t(R.string.ui_search_to_see_more_titles), 13, muted)) }
             }
         }
@@ -742,9 +742,17 @@ class MainActivity : ComponentActivity() {
         if (app.demoMode) return listOfNotNull(selectedFile?.let(DemoLibrary::book))
         val entry = selectedEntry()
         val filename = selectedFile ?: return emptyList()
-        val id = entry?.id ?: selectedPenFile(entry)?.id ?: app.backup(filename)?.audioId
-        return app.books(entry?.filename ?: filename, id)
+        val file = selectedPenFile(entry)
+        if (file?.problem != null) return emptyList()
+        return app.books(entry?.filename ?: filename, observedId(entry, file, selectedBackup(entry)))
     }
+
+    /**
+     * Audio ID for publisher metadata: an observed pen header or backup wins over the CSV entry, so
+     * [ManagerApp.books] can refuse a file whose header contradicts the catalog for that filename.
+     */
+    private fun observedId(entry: CatalogEntry?, file: SavedPenFile?, backup: RemovalBackup?): Int? =
+        file?.id ?: backup?.audioId ?: entry?.id
 
     private fun bookScreen() {
         val entry = selectedEntry()
@@ -755,19 +763,25 @@ class MainActivity : ComponentActivity() {
         val present = file != null
         val connected = app.viewedPen != null
         val liveFile = app.viewedPen?.files?.find { it.name.equals(filename, true) }
-        val book = app.book(filename, entry?.id ?: file?.id ?: backup?.audioId)
+        val audioId = observedId(entry, file, backup)
+        val readable = file?.problem == null
+        val book = if (readable) app.book(filename, audioId) else null
         book?.let { app.requestPublisherDetails(it) }
         val page = book?.let { app.metadata.page(it.article) }
+        val heading = book?.title ?: entry?.title ?: titleFor(filename)
+        // With disagreeing edition titles, show a representative cover but keep the filename title.
+        val artwork = book ?: if (readable) app.coverBook(filename, audioId) else null
         val cover = card(Color.WHITE)
         cover.gravity = Gravity.CENTER_HORIZONTAL
         cover.setPadding(dp(12), dp(12), dp(12), dp(12))
-        if (book != null) cover.addView(coverView(book, page?.coverUrl ?: book.coverUrl, 300), LinearLayout.LayoutParams(-1, dp(250)))
+        if (artwork != null) cover.addView(coverView(artwork, page?.coverUrl ?: artwork.coverUrl ?: artwork.thumbUrl, 300, heading),
+            LinearLayout.LayoutParams(-1, dp(250)))
         else {
             cover.setPadding(dp(24), dp(36), dp(24), dp(36))
             cover.addView(icon(UiIcon.BOOKS, green, 64))
         }
         body.addView(cover); gap(body, 24)
-        body.addView(text(book?.title ?: entry?.title ?: titleFor(filename), 26, ink, true))
+        body.addView(text(heading, 26, ink, true))
         book?.series?.let { gap(body, 8); body.addView(text(it, 15, muted)) }
         gap(body, 12)
         val age = book?.ageFrom?.let { from -> if (book.ageTo != null && book.ageTo != from) t(R.string.ui_age_range, from, book.ageTo) else t(R.string.ui_age_min, from) }
@@ -825,13 +839,13 @@ class MainActivity : ComponentActivity() {
         val editions = selectedBooks()
         val fields = mutableListOf<String>()
         if (editions.size > 1) fields.add(p(R.plurals.ui_1_d_publisher_products_share_this_audio_the_pen_does_not_identify_yo, editions.size, editions.size))
-        editions.take(5).forEach { book ->
+        editions.forEach { book ->
             val page = app.metadata.page(book.article)
             fields.add(listOfNotNull(book.title, t(R.string.ui_article, book.article),
                 page?.isbn?.let { t(R.string.ui_isbn, it) } ?: if (book.article in app.pendingPublisherPages) t(R.string.ui_loading_isbn) else t(R.string.ui_isbn_not_available),
                 page?.pages?.let { p(R.plurals.ui_pages, it, it) }).joinToString("\n"))
         }
-        fields.addAll(listOfNotNull(filename, (entry?.id ?: file?.id)?.let { t(R.string.ui_audio_id_1_s, it) },
+        fields.addAll(listOfNotNull(filename, observedId(entry, file, backup)?.let { t(R.string.ui_audio_id_1_s, it) },
             entry?.version?.let { t(R.string.ui_audio_version_1_s, it) }, file?.let { t(R.string.ui_pen_file_modified_1_s, date(it.modifiedAt)) },
             backup?.let { t(R.string.ui_phone_backup_saved_1_s_original_pen_file_modified_2_s, date(it.savedAt), date(it.sourceDate)) }, file?.problem?.let { t(R.string.msg_unreadable_header) }))
         if (file != null || backup != null) fields.add(t(R.string.ui_file_dates_are_reported_by_storage_they_may_reflect_a_copy_or_publis))
@@ -1130,20 +1144,22 @@ class MainActivity : ComponentActivity() {
         return line
     }
 
-    private fun bookRow(title: String, subtitle: String, installed: Boolean, book: BookInfo? = null, action: () -> Unit): LinearLayout {
+    /** [cover] supplies artwork only (see [ManagerApp.coverBook]); [title] stays the caller's choice. */
+    private fun bookRow(title: String, subtitle: String, installed: Boolean, cover: BookInfo? = null, action: () -> Unit): LinearLayout {
         val line = navRow(if (installed) UiIcon.CHECK else UiIcon.BOOKS, title, subtitle, action)
-        if (book != null) {
+        if (cover != null) {
             line.removeViewAt(0)
-            line.addView(coverView(book, book.thumbUrl, 180), 0, LinearLayout.LayoutParams(dp(50), dp(64)))
+            line.addView(coverView(cover, cover.thumbUrl, 180, title), 0, LinearLayout.LayoutParams(dp(50), dp(64)))
         }
         val labels = line.getChildAt(1) as LinearLayout
         (labels.getChildAt(0) as TextView).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; textSize = 16f }
         return line
     }
-    private fun coverView(book: BookInfo, url: String?, pixels: Int) = CoverView(this).apply {
+    /** [label] is the visible title, so TalkBack never announces a representative edition's title. */
+    private fun coverView(book: BookInfo, url: String?, pixels: Int, label: String) = CoverView(this).apply {
         setImageDrawable(IconDrawable(UiIcon.BOOKS, green))
         scaleType = ImageView.ScaleType.FIT_CENTER
-        contentDescription = t(R.string.ui_cover_of_1_s, book.title)
+        contentDescription = t(R.string.ui_cover_of_1_s, label)
         if (app.demoMode) setImageResource(DemoLibrary.cover(book.article))
         else app.covers.bind(this, url, pixels)
     }
@@ -1197,10 +1213,12 @@ class MainActivity : ComponentActivity() {
     private fun onPen(filename: String) = app.visibleFiles.any { it.name.equals(filename, true) }
     private fun onPen(entry: CatalogEntry) = app.visibleFiles.any { entry.matchesFile(it.name, it.id) }
     private fun titleFor(filename: String): String {
-        app.catalogEntry(filename, null)?.let { return app.title(it) }
-        val id = app.visibleFiles.find { it.name.equals(filename, true) }?.id ?: app.backup(filename)?.audioId
-        app.catalogEntry(filename, id)?.let { return app.title(it) }
-        return app.book(filename, id)?.title ?: filename.removeSuffix(".gme").replace('_', ' ')
+        val file = app.visibleFiles.find { it.name.equals(filename, true) }
+        val id = file?.id ?: app.backup(filename)?.audioId
+        val entry = app.catalogEntry(filename, id)
+        // Observed headers win: an unreadable or conflicting file keeps a filename-derived title.
+        if (file?.problem == null) app.book(filename, id ?: entry?.id)?.title?.let { return it }
+        return entry?.title ?: filename.removeSuffix(".gme").replace('_', ' ')
     }
     private fun hideKeyboard() { (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(root.windowToken, 0); root.clearFocus() }
     private fun showMessage(title: String, message: String) { AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton(t(R.string.ui_done), null).show() }

@@ -40,8 +40,10 @@ contracts:
    Shared support ID `14999` (`WissenManage.gme`) is protected from UI removal.
 3. **File identity ≠ product ID alone** ([research](topics/research.md), [book-metadata](topics/book-metadata.md)):
    Multiple official `.gme` files can intentionally share one audio product ID
-   (companion files, figures, Wissen & Quizzen). Inventory, metadata matching,
-   and sync decisions must key on **both** filename and audio ID.
+   (companion files, figures, Wissen & Quizzen). Inventory and sync decisions
+   must key on **both** filename and audio ID. Publisher metadata joins by
+   case-insensitive filename only, because the catalog's `gameFiles[].id` is a
+   backend record ID; the CSV and GME headers stay authoritative for audio IDs.
 4. **Pen identity & safety** ([multi-pen](topics/multi-pen.md)):
    Parse the 64-byte `.tiptoi.log` read-only. Hash the normalized serial for
    profile matching; never persist raw serials, never rewrite `.tiptoi.log`,
@@ -53,9 +55,9 @@ contracts:
    true least-recently-played (LRU) eviction without hardware evidence.
 6. **Strict network & privacy boundaries** ([book-metadata](topics/book-metadata.md)):
    `INTERNET` is used for direct HTTPS requests to allowlisted Ravensburger
-   hosts only (`cdn.ravensburger.de`, `ttapiv2.ravensburger.com`,
-   `oauth.ravensburger.com`, `www.ravensburger.de`, `ravensburger.cloud`). Auth
-   headers never follow redirects. Never send pen identity, inventory, or
+   hosts only (`cdn.ravensburger.de`, `api.tiptoi.ravensburger.com`,
+   `www.ravensburger.de`, `ravensburger.cloud`). The German catalog is
+   anonymous; any auth header never follows a redirect. Never send pen identity, inventory, or
    household selections over the network. Android requires
    `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_DATA_SYNC` for active transfers.
    `WAKE_LOCK` lets the service hold a bounded CPU wake lock while the queue is

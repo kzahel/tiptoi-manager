@@ -4,15 +4,45 @@ The download CSV remains authoritative for selectable audio URLs, filenames,
 sizes and versions. A separate, optional publisher catalog enriches those
 entries with proper titles, series, descriptions, ages and cover URLs. The
 app connects directly to Ravensburger; it has no project-hosted metadata API.
+German metadata comes from the anonymous catalog used by Ravensburger's
+official tiptoi Manager 5.3 ([D17](../decisions.md)).
 
 ## Matching and editions
 
-A publisher product is identified by an article number. Its `gameFiles` refer
-to audio IDs and filenames. Join on **both** filename and audio ID. An audio
-ID alone is not a unique book or file key. Multiple publisher editions may
-share audio and the app retains each matching product. When candidate titles
-disagree, the current app shows the filename-derived title and a generic icon.
-Shared support content is excluded from book metadata matching.
+A publisher product is identified by an article number. Its `gameFiles` list
+filenames (with a URL-basename fallback when `fileName` is blank, validated by
+`Catalog.safeFilename`). On `api.tiptoi.ravensburger.com`, `gameFiles[].id`
+is an opaque backend record ID, not the pen's GME audio product ID. The app
+keeps it only as `AudioReference.catalogFileId` and never compares it with
+audio IDs. Metadata joins CSV entries, pen files and backups to publisher
+products by **case-insensitive filename** only. `tiptoi2.csv` and verified
+GME headers remain the sole authority for audio IDs, shared-ID companions and
+transfer safety. Legacy replacement-character pen filenames are repaired to
+their catalog spelling before lookup. The support file (`WissenManage.gme`,
+ID `14999`) is excluded from metadata.
+
+For an installed pen file or phone backup, the observed header ID takes
+precedence over the CSV entry's ID. A file with an unreadable header gets no
+publisher metadata or cover. A file whose observed ID differs from the CSV
+entry for the same filename is treated as a conflict and also gets none. For
+example, a custom file can reuse a known book's filename, or a file with
+header ID `14999` can use a book filename. It keeps its filename-derived
+title.
+
+Multiple publisher editions may share one file and the app retains each
+matching product. Ordering is deterministic by numeric article number.
+
+- **One distinct title.** Title, series, description, age and the on-demand
+  ISBN lookup use the first image-bearing edition, or the first edition if
+  none has an image.
+- **Disagreeing titles.** `LibraryStore.book` returns nothing, so the app
+  shows the filename-derived title and no invented description.
+  `LibraryStore.coverBook` still supplies the first image-bearing edition as
+  representative artwork for Browse, Installed, Downloads, Selection, Plan and
+  Details. The cover's accessibility label uses the visible filename-derived
+  title, not the representative edition's title. The info button lists every
+  matching edition with the multiple-editions notice. Publisher-page details
+  are requested on demand for the first five editions.
 
 The info button lists publisher article numbers separately from audio IDs and
 versions. ISBNs and page counts are fetched on demand from the matching
@@ -23,13 +53,23 @@ pages; their audio remains usable. A multi-edition match is labeled explicitly.
 
 ## Network and local caches
 
-- Publisher catalog: `https://ttapiv2.ravensburger.com/api/v2/catalog/de_DE`.
-- Application authorization: `https://oauth.ravensburger.com/oauth/token`.
+- Publisher catalog: `https://api.tiptoi.ravensburger.com/api/v2/catalog/de_DE`
+  (anonymous `GET`, no authorization header, exact host and path allowlist,
+  20 MB response limit).
 - Product pages: `https://www.ravensburger.de/de-DE/pdp/ARTICLE`.
 - Images: HTTPS `/images/` URLs on `cdn.ravensburger.de` or `ravensburger.cloud`.
 
 Catalog refresh downloads the audio CSV and attempts metadata enrichment.
-Failure preserves cached metadata and the basic audio catalog. On startup,
+The parsed catalog is saved as `catalog.json`. Its `Last-Modified` value,
+endpoint and SHA-256 are saved atomically in `catalog-meta.json`. Refresh sends
+`If-Modified-Since` only when a cached catalog has loaded and `catalog.json`
+still exists with that exact SHA-256. A missing, truncated or altered file
+forces an unconditional fetch. HTTP `304 Not
+Modified` keeps the cached catalog without a download. A `200` response must
+parse with at least one product that has a usable game file before the cache
+is replaced. An empty `products` array, an invalid payload, an unsolicited
+`304` or a network failure preserves cached metadata and the basic audio
+catalog. Either success clears failed publisher-page attempts. On startup,
 metadata loads from local disk without a catalog request. Opening a book may
 fetch its missing or older-than-seven-days publisher-page details. A failed
 request retains cached data and is not repeatedly retried during rendering.
@@ -44,23 +84,24 @@ Unvisited artwork may still need a connection. Refresh clears failed-image
 attempts so a temporary network failure can be retried.
 
 No household inventory, pen identity or playback data is sent in these requests.
-OAuth tokens stay in memory. Authorization headers never follow redirects.
-Descriptions are parsed as plain text; downloaded HTML is not executed.
+The catalog request carries no credentials. `PublisherHttp` still refuses to
+follow a redirect for any authorized or form request, and every redirect hop
+must pass the same allowlist. Descriptions are parsed as plain text;
+downloaded HTML is not executed.
 
 ## Build configuration
 
-The catalog uses an application-client registration, not a personal account.
-Released previews are configured in CI. App users do not register or sign in.
-Client values are read from `TIPTOI_CATALOG_CLIENT_FILE`, or the ignored
-`android/local.properties` entry `catalogClientFile`. That file has properties
-`client.id` and `client.secret`; keep it outside Git. Publicly distributed
-application-client values are not confidential once included in an APK.
-They do not authorize book purchases, private accounts or pen inventories.
-
-Trusted main builds receive `CATALOG_CLIENT_ID` and `CATALOG_CLIENT_SECRET`
-through GitHub secrets. PRs receive neither. A developer build without that
-configuration still supports the CSV catalog, cached data and USB operations.
-The application-client flow was researched in the pinned MIT-licensed
+German metadata and covers need no build configuration. Play, preview, PR and
+local developer builds fetch them directly and anonymously. The earlier
+`ttapiv2.ravensburger.com` catalog required an application-client OAuth
+registration and now returns empty arrays. Its plumbing is retained only for
+compatibility: `TIPTOI_CATALOG_CLIENT_FILE`, the ignored `catalogClientFile`
+entry in `android/local.properties`, the `CATALOG_CLIENT_ID` and
+`CATALOG_CLIENT_SECRET` build fields and the CI secrets still build. The app
+no longer reads them, and `BookMetadataStore` accepts them only as unused
+defaulted constructor parameters. Regional catalogs that need the official
+client's application OAuth are out of scope until M3. The earlier client
+flow was researched in the pinned MIT-licensed
 [desktop manager](https://github.com/geeks-r-us/tiptoi-manager/blob/8c4abc1090f844934986198e821f6a6c4d7d353e/src/tiptoi_manager/infra/ravensburger_api.py);
 no reference checkout is a runtime or build input.
 
@@ -90,8 +131,8 @@ unmeasured. [CSV and locale endpoint evidence](research.md#catalog-and-locale-au
 
 The denominator is parsed CSV entries. A hit means the app selects an
 allowlisted catalog thumbnail URL, before any image request. A single
-distinct title can span several editions. For that case the current app
-takes the first candidate, even if only a later candidate has an image.
+distinct title can span several editions. For that case the app at the time
+took the first candidate, even if only a later candidate had an image.
 On-demand publisher-page images are outside the audit.
 
 | Coverage category | Observed result |
@@ -129,6 +170,37 @@ companion-file safety. See
 [official Manager 5.3 findings](research.md#official-tiptoi-manager-53-and-regional-catalogs-2026-12-04)
 for FR (81), IT (20), and NL (77) regional observations.
 
+### Anonymous catalog cover audit (2026-12-04)
+
+Today's live `tiptoi2.csv` and the anonymous `de_DE` feed were replayed on the
+JVM through the app's own `Catalog.parse`, `BookMetadataParser`,
+`LibraryStore.book` and `LibraryStore.coverBook`. Raw responses stayed in
+ignored `.local/`. The CSV parsed to **321** entries; the feed returned
+**340** products, of which **332** had a usable game file. The response sent
+`Last-Modified` and answered a conditional repeat with HTTP **304**.
+
+| Coverage category | Entries |
+| --- | --- |
+| Support file `WissenManage.gme` (`14999`), excluded | 1 |
+| One distinct title with an allowlisted thumbnail | **307** (1 of them, `Das_Geheimnis_der_Logik_Pyramide.gme`, spans 2 same-title editions) |
+| Disagreeing titles, representative cover shown | **10** (ACTIVE sets, Leselauschabenteuer, figure sets and special editions) |
+| Matched but no image | 0 |
+| No publisher product for the filename | **3**: `Abenteuer_Supermarkt.gme`, `Weltkarte.gme`, `Puzzle_Entdecker_Bauernhof_RL.gme` |
+
+That is **317 of 320** non-support entries (99.1%) with a catalog cover, up
+from 0 in the empty-feed replay. The previous filename-plus-JSON-ID join
+would have matched **0** entries. The `_RL` puzzle has only a differently
+named non-`_RL` sibling in the feed; it is not fuzzy-matched. Audio ID 248
+(`Suchen_und_Entdecken_Die_Jahreszeiten.gme`) resolves to the single article
+49230 used by the instrumentation check. These counts are an upstream
+observation, not a promised mapping. This JVM audit measured which allowlisted URL the app selects, while the
+earlier 2026-11-01 Pixel decoding evidence predates this migration. On
+2026-12-04, an isolated headless Android 35 emulator verified live anonymous
+catalog refresh, cover downloading & decoding (`-e metadataProductId 248`),
+cached-only offline reload (`-e metadataCachedOnly true`), and live Browse /
+Book details / File details UI rendering (screenshots kept privately in
+ignored `.local/`; see [acceptance](../acceptance.md#anonymous-de-catalog--live-cover-verification--2026-12-04)).
+
 ### M2 and M3 design
 
 - **M2 prototype.** Use original fixtures for one cover, a representative
@@ -136,10 +208,11 @@ for FR (81), IT (20), and NL (77) regional observations.
   a generic or local-photo fallback, and an unavailable catalog language.
   Let users explore the catalog-language selector independently of the UI
   language, including English and Italian UI with no matching download feed.
-- **M3 cover selection.** Keep filename plus audio ID as the identity and
-  preserve all exact matching articles. For artwork, prefer the selected
-  edition's cover, then an image-bearing exact match in the requested
-  catalog locale with a stable article-number tie-break. Keep the fallback
+- **M3 cover selection.** Keep the filename join for publisher metadata and
+  the CSV/GME audio ID for file identity, and preserve all exact matching
+  articles. The current representative cover already takes the first
+  image-bearing edition by article number. M3 adds an edition selector whose
+  choice takes precedence, and per-locale catalogs. Keep the fallback
   title and multiple-editions label when titles disagree. Tie ISBN, page count
   and descriptions to the edition selected in Details. Preserve generic
   artwork or an optional app-private local photo if there is no usable cover.

@@ -6,7 +6,7 @@ import org.jsoup.Jsoup
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.URI
-import java.util.Base64
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import javax.net.ssl.HttpsURLConnection
 
@@ -14,7 +14,12 @@ private fun JSONArray.objects(): List<JSONObject> = (0 until length()).mapNotNul
 private fun JSONObject.text(key: String): String? = optString(key).takeIf { it.isNotBlank() && it != "null" }
 private fun plain(value: String?): String = value?.let { Jsoup.parse(it).text().trim() }.orEmpty()
 
-data class AudioReference(val id: Int, val filename: String)
+/**
+ * A publisher `gameFiles` entry. [catalogFileId] is an opaque backend record ID on
+ * `api.tiptoi.ravensburger.com`, not the pen's GME audio product ID; the station CSV and
+ * GME headers stay authoritative for audio IDs. Metadata joins on [filename] only.
+ */
+data class AudioReference(val filename: String, val catalogFileId: String? = null)
 data class BookInfo(val article: String, val title: String, val series: String?, val description: String,
     val shortDescription: String, val ageFrom: Int?, val ageTo: Int?, val thumbUrl: String?, val coverUrl: String?,
     val audioFiles: List<AudioReference>) {
@@ -23,8 +28,11 @@ data class BookInfo(val article: String, val title: String, val series: String?,
 data class PublisherDetails(val isbn: String?, val pages: Int?, val coverUrl: String?, val fetchedAt: Long)
 
 object PublisherUrls {
-    const val TOKEN = "https://oauth.ravensburger.com/oauth/token"
-    const val CATALOG = "https://ttapiv2.ravensburger.com/api/v2/catalog/de_DE"
+    /** Anonymous German catalog used by the official tiptoi Manager 5.3; no OAuth is required. */
+    const val CATALOG = "https://api.tiptoi.ravensburger.com/api/v2/catalog/de_DE"
+    fun catalog(value: String): Boolean = valid(value) { uri ->
+        uri.host == "api.tiptoi.ravensburger.com" && uri.rawPath == "/api/v2/catalog/de_DE" && uri.rawQuery == null
+    }
     fun image(value: String): Boolean = valid(value) { uri ->
         uri.host in setOf("cdn.ravensburger.de", "ravensburger.cloud") && uri.path.startsWith("/images/")
     }
@@ -47,10 +55,10 @@ object BookMetadataParser {
             val article = product.text("id")?.takeIf { it.matches(Regex("[0-9]{1,8}")) } ?: return@mapNotNull null
             val title = plain(product.text("name")).takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val files = product.optJSONArray("gameFiles")?.objects().orEmpty().mapNotNull { file ->
-                val id = file.text("id")?.toIntOrNull() ?: return@mapNotNull null
-                val filename = file.text("fileName")?.takeIf(Catalog::safeFilename) ?: return@mapNotNull null
-                AudioReference(id, filename)
-            }.distinct()
+                val filename = (file.text("fileName") ?: file.text("url")?.let(::basename))
+                    ?.takeIf(Catalog::safeFilename) ?: return@mapNotNull null
+                AudioReference(filename, file.text("id")?.take(64))
+            }.distinctBy { it.filename.lowercase(Locale.ROOT) }
             if (files.isEmpty()) return@mapNotNull null
             val images = product.optJSONArray("images")?.objects().orEmpty().mapNotNull { item ->
                 item.text("url")?.takeIf(PublisherUrls::image)?.let { Pair(item.optString("dimension").toIntOrNull() ?: 0, it) }
@@ -62,9 +70,21 @@ object BookMetadataParser {
         }
     }
 
-    fun matching(books: List<BookInfo>, filename: String, id: Int): List<BookInfo> = books.filter { book ->
-        book.audioFiles.any { it.id == id && it.filename.equals(filename, true) }
+    /** Joins on case-insensitive filename; publisher `gameFiles[].id` is never an audio product ID. */
+    fun matching(books: List<BookInfo>, filename: String): List<BookInfo> = books.filter { book ->
+        book.audioFiles.any { it.filename.equals(filename, true) }
     }
+
+    /**
+     * Last path segment of [url], taken from the raw path so an encoded separator (`%2F`, `%5C`)
+     * cannot smuggle a different name through decoding. Callers still apply `Catalog.safeFilename`.
+     */
+    private fun basename(url: String): String? = runCatching {
+        val uri = URI(url)
+        val raw = uri.rawPath?.substringAfterLast('/')?.takeIf { it.isNotEmpty() } ?: return@runCatching null
+        if (raw.contains("%2f", true) || raw.contains("%5c", true)) return@runCatching null
+        URI("file:///$raw").path.removePrefix("/") // decodes only the already-isolated raw segment
+    }.getOrNull()
 
     fun parsePage(html: String, article: String, now: Long = System.currentTimeMillis()): PublisherDetails {
         val document = Jsoup.parse(html)
@@ -90,19 +110,38 @@ object BookMetadataParser {
     }
 }
 
+/** A publisher response; [notModified] is only possible for a conditional request. */
+class PublisherResponse(val notModified: Boolean, val body: ByteArray, val lastModified: String?)
+
+/** Fetches the publisher catalog, optionally conditionally. Injectable for tests. */
+fun interface CatalogFetcher {
+    fun fetch(url: String, ifModifiedSince: String?): PublisherResponse
+}
+
 /** Requests are direct to the publisher. Authentication never follows a redirect. */
 object PublisherHttp {
     const val AGENT = "PenLibrary/0.1 (+https://github.com/kzahel/tiptoi-manager)"
     fun get(url: String, limit: Int, allowed: (String) -> Boolean, authorization: String? = null,
-            form: String? = null): ByteArray {
+            form: String? = null): ByteArray = request(url, limit, allowed, authorization, form, null).body
+
+    /** `GET` with `If-Modified-Since`; returns [PublisherResponse.notModified] on HTTP 304. */
+    fun conditionalGet(url: String, limit: Int, allowed: (String) -> Boolean, ifModifiedSince: String?): PublisherResponse =
+        request(url, limit, allowed, null, null, ifModifiedSince?.takeIf(::validHttpDate))
+
+    internal fun validHttpDate(value: String): Boolean = value.length in 1..64 && value.all { it in ' '..'~' }
+
+    private fun request(url: String, limit: Int, allowed: (String) -> Boolean, authorization: String?,
+                        form: String?, ifModifiedSince: String?): PublisherResponse {
         var current = url
         repeat(5) {
             require(allowed(current)) { t(R.string.error_unexpected_publisher_address) }
             val connection = URI(current).toURL().openConnection() as HttpsURLConnection
             connection.instanceFollowRedirects = false
+            connection.useCaches = false
             connection.connectTimeout = 15_000; connection.readTimeout = 20_000
             connection.setRequestProperty("User-Agent", AGENT)
             if (authorization != null) connection.setRequestProperty("Authorization", authorization)
+            if (ifModifiedSince != null) connection.setRequestProperty("If-Modified-Since", ifModifiedSince)
             try {
                 if (form != null) {
                     connection.requestMethod = "POST"; connection.doOutput = true
@@ -110,10 +149,13 @@ object PublisherHttp {
                     connection.outputStream.use { output -> output.write(form.toByteArray(Charsets.UTF_8)) }
                 }
                 val code = connection.responseCode
+                val lastModified = connection.getHeaderField("Last-Modified")?.trim()?.takeIf(::validHttpDate)
                 if (code in listOf(301, 302, 303, 307, 308)) {
                     check(authorization == null && form == null) { t(R.string.error_publisher_authentication_redirected_unexpectedly) }
                     val next = connection.getHeaderField("Location") ?: error(t(R.string.error_missing_redirect_address))
                     current = URI(current).resolve(next).toString()
+                } else if (code == 304 && ifModifiedSince != null) {
+                    return PublisherResponse(true, ByteArray(0), lastModified)
                 } else {
                     check(code == 200) { t(R.string.error_publisher_data_unavailable_http_1_d, code) }
                     val output = ByteArrayOutputStream()
@@ -126,7 +168,7 @@ object PublisherHttp {
                             output.write(buffer, 0, n)
                         }
                     }
-                    return output.toByteArray()
+                    return PublisherResponse(false, output.toByteArray(), lastModified)
                 }
             } finally { connection.disconnect() }
         }
@@ -134,12 +176,24 @@ object PublisherHttp {
     }
 }
 
-class BookMetadataStore(private val directory: File, private val clientId: String, private val clientSecret: String) {
+/**
+ * German publisher metadata from the anonymous `de_DE` catalog. [clientId] and [clientSecret] are
+ * retained only for source compatibility with existing build configuration; no OAuth is used.
+ */
+class BookMetadataStore(
+    private val directory: File,
+    @Suppress("UNUSED_PARAMETER") clientId: String = "",
+    @Suppress("UNUSED_PARAMETER") clientSecret: String = "",
+    private val fetcher: CatalogFetcher = CatalogFetcher { url, since ->
+        PublisherHttp.conditionalGet(url, CATALOG_LIMIT, PublisherUrls::catalog, since)
+    },
+) {
     @Volatile var books: List<BookInfo> = emptyList()
         private set
     private val pages = ConcurrentHashMap<String, PublisherDetails>()
     val attemptedPages: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val catalogFile get() = File(directory, "catalog.json")
+    private val catalogMetaFile get() = File(directory, "catalog-meta.json")
 
     fun loadCached() {
         directory.mkdirs()
@@ -153,24 +207,50 @@ class BookMetadataStore(private val directory: File, private val clientId: Strin
         }
     }
 
+    /**
+     * Refreshes the catalog with `If-Modified-Since` when a validated cached copy exists. HTTP 304
+     * keeps the cache; an empty, invalid or failed response leaves cached metadata untouched.
+     */
     fun refresh() {
-        check(clientId.isNotBlank() && clientSecret.isNotBlank()) { t(R.string.error_this_build_has_no_publisher_catalog_configuration) }
-        val basic = Base64.getEncoder().encodeToString("$clientId:$clientSecret".toByteArray(Charsets.UTF_8))
-        val response = PublisherHttp.get(PublisherUrls.TOKEN, 64_000, { it == PublisherUrls.TOKEN },
-            "Basic $basic", "grant_type=client_credentials")
-        val token = JSONObject(response.toString(Charsets.UTF_8)).getString("access_token")
-        check(token.isNotBlank()) { t(R.string.error_publisher_catalog_authorization_was_unavailable) }
-        val data = PublisherHttp.get(PublisherUrls.CATALOG, 20_000_000, { it == PublisherUrls.CATALOG }, "Bearer $token")
-        val parsed = BookMetadataParser.parseCatalog(data.toString(Charsets.UTF_8))
+        directory.mkdirs()
+        // The validator only counts if catalog.json still holds exactly the bytes it was saved with.
+        val since = if (books.isNotEmpty() && catalogFile.isFile) cachedLastModified(sha256(catalogFile.readBytes())) else null
+        val response = fetcher.fetch(PublisherUrls.CATALOG, since)
+        if (response.notModified) {
+            check(since != null) { t(R.string.error_publisher_data_unavailable_http_1_d, 304) }
+            attemptedPages.clear()
+            return
+        }
+        check(response.body.size <= CATALOG_LIMIT) { t(R.string.error_publisher_response_was_too_large) }
+        val parsed = BookMetadataParser.parseCatalog(response.body.toString(Charsets.UTF_8))
         check(parsed.isNotEmpty()) { t(R.string.error_publisher_catalog_contained_no_matching_content) }
-        atomicWrite(catalogFile, data)
+        // Drop the old validator first so an interrupted save can only cause a full refetch.
+        catalogMetaFile.delete()
+        atomicWrite(catalogFile, response.body)
+        response.lastModified?.takeIf(PublisherHttp::validHttpDate)?.let { value ->
+            val meta = JSONObject().put("url", PublisherUrls.CATALOG).put("lastModified", value)
+                .put("sha256", sha256(response.body))
+            atomicWrite(catalogMetaFile, meta.toString().toByteArray(Charsets.UTF_8))
+        }
         books = parsed; attemptedPages.clear()
     }
 
-    fun forFile(filename: String, id: Int?): List<BookInfo> = if (id == null) emptyList() else BookMetadataParser.matching(books, filename, id)
+    private fun cachedLastModified(catalogSha256: String): String? = runCatching {
+        val meta = JSONObject(catalogMetaFile.readText())
+        meta.text("lastModified")?.takeIf {
+            meta.optString("url") == PublisherUrls.CATALOG && meta.optString("sha256") == catalogSha256 &&
+                PublisherHttp.validHttpDate(it)
+        }
+    }.getOrNull()
+
+    /** [id] is accepted for call-site compatibility; publisher metadata is joined by filename only. */
+    @Suppress("UNUSED_PARAMETER")
+    fun forFile(filename: String, id: Int?): List<BookInfo> = BookMetadataParser.matching(books, filename)
     fun forEntry(entry: CatalogEntry): List<BookInfo> = forFile(entry.filename, entry.id)
     fun page(article: String): PublisherDetails? = pages[article]
     fun pageFresh(article: String): Boolean = pages[article]?.let { System.currentTimeMillis() - it.fetchedAt < 7 * 86_400_000L } == true
+
+    companion object { const val CATALOG_LIMIT = 20_000_000 }
 
     fun fetchPage(book: BookInfo): PublisherDetails {
         val html = PublisherHttp.get(book.publisherUrl, 3_000_000, PublisherUrls::page).toString(Charsets.UTF_8)

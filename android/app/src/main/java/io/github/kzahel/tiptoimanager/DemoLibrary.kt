@@ -12,7 +12,7 @@ object DemoLibrary {
     private val names = listOf(R.string.demo_forest, R.string.demo_space, R.string.demo_music)
     fun book(filename: String): BookInfo? = entries.indexOfFirst { it.filename == filename }.takeIf { it >= 0 }?.let { index ->
         BookInfo("sample-$index", t(names[index]), t(R.string.demo_series), t(R.string.demo_description), "", 4, 8,
-            null, null, listOf(AudioReference(entries[index].id, filename)))
+            null, null, listOf(AudioReference(filename)))
     }
     fun cover(article: String): Int = when (article) {
         "sample-0" -> R.drawable.cover_forest

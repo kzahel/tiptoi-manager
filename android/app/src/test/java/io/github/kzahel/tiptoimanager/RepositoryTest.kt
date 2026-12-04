@@ -29,7 +29,10 @@ class RepositoryTest {
         val entry = library.catalog.single()
         assertEquals(entry, library.catalogEntry("book.GME", 53))
         assertEquals("Published title", library.title(entry))
+        // An observed header ID that contradicts the CSV entry for this filename is a conflict.
         assertNull(library.book(entry.filename, 54))
+        assertEquals("Published title", library.book(entry.filename, null)?.title)
+        assertNull(library.book("Missing.gme", 53))
 
         val book = library.books(entry.filename, 53).single()
         assertTrue(library.beginPublisherDetails(book))
@@ -46,6 +49,86 @@ class RepositoryTest {
         library.setDemo(false)
         assertEquals(listOf(entry), library.catalog)
         assertEquals(listOf(false, false, false, true, false), observations.map { it.demoMode })
+    }
+
+    private fun libraryWith(products: String, csv: String? = null): LibraryStore {
+        val metadataDir = temporary.newFolder()
+        File(metadataDir, "catalog.json").writeText("""{"products":[$products]}""")
+        val files = temporary.newFolder()
+        csv?.let { File(files, "catalog.csv").writeText(it) }
+        return LibraryStore(files, BookMetadataStore(metadataDir)).apply { load() }
+    }
+
+    private fun image(article: String) =
+        """"images":[{"dimension":"210","url":"https://ravensburger.cloud/images/produktseiten/210/$article.jpg"}]"""
+
+    @Test fun excludesSupportContentFromMetadata() {
+        val library = libraryWith("""
+            {"id":"1","name":"Manager",${image("1")},"gameFiles":[{"id":"900","fileName":"WissenManage.gme"}]},
+            {"id":"2","name":"Book",${image("2")},"gameFiles":[{"id":"901","fileName":"Book.gme"}]}""")
+        assertTrue(library.books("wissenmanage.GME", null).isEmpty())
+        assertNull(library.coverBook("WissenManage.gme", 1234))
+        assertTrue(library.books("Book.gme", 14999).isEmpty())
+        assertNull(library.coverBook("Book.gme", 14999))
+        assertEquals("Book", library.book("Book.gme", null)?.title)
+    }
+
+    @Test fun supportHeaderUnderABookFilenameGetsNoMetadata() {
+        val library = libraryWith("""{"id":"49230","name":"Die Jahreszeiten",${image("49230")},
+            "gameFiles":[{"id":"459","fileName":"Suchen_und_Entdecken_Die_Jahreszeiten.gme"}]}""",
+            "248,20250813,https://cdn.ravensburger.de/db/applications/Suchen_und_Entdecken_Die_Jahreszeiten.gme,Suchen_und_Entdecken_Die_Jahreszeiten,64")
+        val name = "Suchen_und_Entdecken_Die_Jahreszeiten.gme"
+        assertEquals("49230", library.book(name, 248)?.article)
+        // A pen file whose header reports the shared support ID must not borrow the book's metadata.
+        assertTrue(library.books(name, 14999).isEmpty())
+        assertNull(library.book(name, 14999))
+        assertNull(library.coverBook(name, 14999))
+    }
+
+    @Test fun observedAudioIdConflictingWithTheCatalogGetsNoMetadata() {
+        val library = libraryWith("""{"id":"10001","name":"Horse",${image("10001")},
+            "gameFiles":[{"id":"459","fileName":"Horse.gme"}]}""",
+            "53,1,https://cdn.ravensburger.de/db/applications/Horse.gme,Horse,64")
+        assertEquals("10001", library.coverBook("horse.gme", 53)?.article)
+        // A custom file reusing a known filename (header ID 777) is not the catalog book.
+        assertTrue(library.books("Horse.gme", 777).isEmpty())
+        assertNull(library.book("Horse.gme", 777))
+        assertNull(library.coverBook("Horse.gme", 777))
+        assertEquals("Horse", library.title(library.catalog.single()))
+        // Without a CSV entry there is nothing to contradict, so the filename join still applies.
+        val uncatalogued = libraryWith("""{"id":"10001","name":"Horse",${image("10001")},
+            "gameFiles":[{"id":"459","fileName":"Horse.gme"}]}""")
+        assertEquals("10001", uncatalogued.book("Horse.gme", 777)?.article)
+    }
+
+    @Test fun sameTitleEditionsPreferAnImageBearingEdition() {
+        val library = libraryWith("""
+            {"id":"30","name":"Seasons","gameFiles":[{"id":"1","fileName":"Seasons.gme"}]},
+            {"id":"200","name":"Seasons",${image("200")},"gameFiles":[{"id":"2","fileName":"Seasons.gme"}]},
+            {"id":"100","name":"Seasons",${image("100")},"gameFiles":[{"id":"3","fileName":"seasons.gme"}]}""")
+        assertEquals("100", library.book("Seasons.gme", 248)?.article)
+        assertEquals("100", library.coverBook("Seasons.gme", 248)?.article)
+        val coverless = libraryWith("""
+            {"id":"9","name":"Plain","gameFiles":[{"id":"1","fileName":"Plain.gme"}]},
+            {"id":"8","name":"Plain","gameFiles":[{"id":"2","fileName":"Plain.gme"}]}""")
+        assertEquals("8", coverless.book("Plain.gme", 1)?.article)
+        assertNull(coverless.book("Plain.gme", 1)?.thumbUrl)
+    }
+
+    @Test fun differentTitleEditionsShareOnlyARepresentativeCover() {
+        val library = libraryWith("""
+            {"id":"70","name":"Police station","gameFiles":[{"id":"1","fileName":"Base.gme"}]},
+            {"id":"500","name":"Fire station",${image("500")},"gameFiles":[{"id":"2","fileName":"Base.gme"}]},
+            {"id":"60","name":"Police set",${image("60")},"gameFiles":[{"id":"3","fileName":"Base.gme"}]}""")
+        assertEquals(3, library.books("Base.gme", 42).size)
+        assertNull(library.book("Base.gme", 42))
+        assertEquals("60", library.coverBook("Base.gme", 42)?.article)
+        val entry = CatalogEntry(42, "1", "https://cdn.ravensburger.de/db/applications/Base.gme", "Base.gme", 64)
+        assertEquals("Base", library.title(entry))
+        val coverless = libraryWith("""
+            {"id":"1","name":"One","gameFiles":[{"id":"1","fileName":"Shared.gme"}]},
+            {"id":"2","name":"Two","gameFiles":[{"id":"2","fileName":"Shared.gme"}]}""")
+        assertNull(coverless.coverBook("Shared.gme", 5))
     }
 
     @Test fun phoneStorageLoadsVerifiedBackupsAndPublishesUsageAndRetention() {

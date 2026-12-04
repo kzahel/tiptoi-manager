@@ -3,6 +3,27 @@
 Evidence is limited to the operations listed here. Raw screenshots,
 inventories, phone endpoints and pen identity data stay private.
 
+## Anonymous DE catalog & live cover verification — 2026-12-04
+
+On an isolated headless Android 35 emulator (`x86_64`, `google_apis`), the
+debug build (built without `CATALOG_CLIENT_ID` / `CATALOG_CLIENT_SECRET`)
+passed all four instrumentation modes (`INSTRUMENTATION_CODE: -1` each):
+- `-e metadataProductId 248`: fetched `tiptoi2.csv` + anonymous
+  `api.tiptoi.ravensburger.com/api/v2/catalog/de_DE`, matched audio ID 248 to
+  article 49230, validated ISBN `978-3-473-49230-5`, and downloaded & decoded
+  thumbnail and cover artwork.
+- `-e metadataProductId 248 -e metadataCachedOnly true`: loaded the cached
+  catalog, publisher details, ISBN, and decoded covers offline without network
+  requests.
+- `-e virtualUsbSuite true` and `-e demoReadOnly true`: passed cleanly with no
+  regressions.
+
+Live UI captures (kept privately in ignored `.local/`) confirmed real book
+covers rendering in **Browse books** (321 items, plus generic fallback for an
+unmatched title), large cover + title + series + age range on **Book details**
+for `Die Jahreszeiten`, and **Book & file details** showing article 49230,
+ISBN `978-3-473-49230-5`, 16 pages, and authoritative CSV Audio ID 248.
+
 ## M1 Slice 3 — foreground transfer queue
 
 An isolated headless Android 35 emulator passed both `virtualUsbSuite` and

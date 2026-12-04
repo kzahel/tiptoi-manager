@@ -64,17 +64,47 @@ class LibraryStore(private val directory: File, val metadata: BookMetadataStore)
         return entries.find { it.filename.equals(filename, true) } ?: entries.find { it.matchesLegacyFile(filename, id) }
     }
 
+    /**
+     * All publisher editions sharing this filename. [id] is the observed audio ID (pen header or
+     * backup) when known. Shared support content never matches, and neither does a file whose
+     * observed ID contradicts the CSV entry with that filename (for example a custom file reusing
+     * a known filename): the filename join would otherwise attach another book's metadata.
+     */
     fun books(filename: String, id: Int?): List<BookInfo> {
-        if (id == null || id == 14999) return emptyList()
-        val metadataName = if ('\uFFFD' in filename) catalogEntry(filename, id)?.filename ?: filename else filename
+        if (support(filename, id)) return emptyList()
+        val entry = catalogEntry(filename, id)
+        if (id != null && entry != null && entry.id != id) return emptyList()
+        val metadataName = if ('\uFFFD' in filename) entry?.filename ?: filename else filename
+        if (support(metadataName, entry?.id ?: id)) return emptyList()
         return metadata.forFile(metadataName, id)
     }
 
+    /** Title, series, description and age only when every matching edition agrees on the title. */
     fun book(filename: String, id: Int?): BookInfo? {
         if (state.value.demoMode) return DemoLibrary.book(filename)
         val candidates = books(filename, id)
-        return candidates.firstOrNull()?.takeIf { candidates.map { book -> book.title }.distinct().size == 1 }
+        if (candidates.map { it.title }.distinct().size != 1) return null
+        return representative(candidates)
+    }
+
+    /**
+     * Artwork for list rows and details. Uses [book] when unambiguous; otherwise the first
+     * image-bearing edition by article number, while titles stay filename-derived.
+     */
+    fun coverBook(filename: String, id: Int?): BookInfo? {
+        if (state.value.demoMode) return DemoLibrary.book(filename)
+        val candidates = books(filename, id)
+        if (candidates.map { it.title }.distinct().size == 1) return representative(candidates)
+        return ordered(candidates).firstOrNull(::hasCover)
     }
 
     fun title(entry: CatalogEntry): String = book(entry.filename, entry.id)?.title ?: entry.title
+
+    private companion object {
+        const val SUPPORT_ID = 14999
+        fun support(filename: String, id: Int?) = id == SUPPORT_ID || filename.equals("WissenManage.gme", true)
+        fun hasCover(book: BookInfo) = book.thumbUrl != null || book.coverUrl != null
+        fun ordered(books: List<BookInfo>) = books.sortedWith(compareBy({ it.article.toLongOrNull() ?: Long.MAX_VALUE }, { it.article }))
+        fun representative(books: List<BookInfo>) = ordered(books).let { sorted -> sorted.firstOrNull(::hasCover) ?: sorted.firstOrNull() }
+    }
 }

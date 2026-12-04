@@ -39,8 +39,9 @@ When a milestone in [`milestones/`](../milestones/) lands:
   persisted SAF grants, and read-only connection diagnostics.
 - [Navigation](navigation.md) — Current Android screen structure and
   responsibilities (being revisited in M2/M3).
-- [Book metadata and covers](book-metadata.md) — Publisher CSV + `ttapiv2`
-  catalog matching, ISBN/page parsing, cover caching, and client build config.
+- [Book metadata and covers](book-metadata.md) — Publisher CSV + anonymous
+  `api.tiptoi` catalog filename matching, conditional refresh, representative
+  edition covers, ISBN/page parsing and cover caching.
 - [Cleanup and restoration](cleanup.md) — Verified local backups before pen
   removal, offline restoration, file-modified date sorting, and shared-ID rules.
 - [Phone audio storage](phone-storage.md) — Keep-downloads vs. transfer-only

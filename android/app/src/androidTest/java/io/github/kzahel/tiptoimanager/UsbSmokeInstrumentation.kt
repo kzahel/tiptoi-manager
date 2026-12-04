@@ -122,7 +122,9 @@ class UsbSmokeInstrumentation : Instrumentation() {
                 val details = if (offline) app.metadata.page(book.article) ?: error("Publisher details are not cached.")
                     else app.metadata.fetchPage(book)
                 check(details.isbn != null && BookMetadataParser.validIsbn(details.isbn)) { "No validated publisher ISBN." }
-                for (url in listOfNotNull(book.thumbUrl, details.coverUrl ?: book.coverUrl).distinct()) {
+                val urls = listOfNotNull(book.thumbUrl, details.coverUrl ?: book.coverUrl).distinct()
+                check(urls.isNotEmpty()) { "No publisher cover URL was selected." }
+                for (url in urls) {
                     val cache = app.covers.file(url)
                     if (!offline) atomicWrite(cache, PublisherHttp.get(url, 5_000_000, PublisherUrls::image))
                     check(cache.exists()) { "Cover was not cached." }

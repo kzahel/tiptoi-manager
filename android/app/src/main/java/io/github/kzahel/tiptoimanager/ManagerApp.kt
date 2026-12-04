@@ -26,7 +26,7 @@ class ManagerApp : Application() {
     private val preferences by lazy { getSharedPreferences("manager", MODE_PRIVATE) }
     val penSession by lazy { PenSessionStore(PenProfiles(File(filesDir, "pens.json")), preferences) }
     val library by lazy {
-        LibraryStore(filesDir, BookMetadataStore(File(filesDir, "book-metadata"), BuildConfig.CATALOG_CLIENT_ID, BuildConfig.CATALOG_CLIENT_SECRET))
+        LibraryStore(filesDir, BookMetadataStore(File(filesDir, "book-metadata")))
     }
     val phoneStorage by lazy {
         val retention = runCatching { AudioRetention.valueOf(preferences.getString("audioRetention", "KEEP")!!) }
@@ -67,6 +67,7 @@ class ManagerApp : Application() {
     fun catalogEntry(filename: String, id: Int?) = library.catalogEntry(filename, id)
     fun books(filename: String, id: Int?) = library.books(filename, id)
     fun book(filename: String, id: Int?) = library.book(filename, id)
+    fun coverBook(filename: String, id: Int?) = library.coverBook(filename, id)
     fun title(entry: CatalogEntry) = library.title(entry)
 
     @Volatile private var working = false
