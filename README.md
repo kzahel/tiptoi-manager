@@ -1,98 +1,68 @@
 # Pen Library for tiptoi
 
-An independent, open-source Android manager for tiptoi pens: see what is on a
-pen, install books over USB, manage space, and keep a family's pens in sync.
+An independent, open-source, offline-first Android manager for tiptoi pens:
+inspect what is on a pen over USB, browse and download books without an
+account, manage space safely with verified backups, and keep a family's pens in
+sync.
 
 **[Available on Google Play](https://play.google.com/store/apps/details?id=io.github.kzahel.tiptoimanager).**
-USB inventory has been exercised on a real fourth-generation pen. Catalog search, offline downloads and verified,
-non-overwriting installs, manual removal with verified phone backups and offline
-restoration are implemented; see the [acceptance record](docs/acceptance.md)
-for what has actually been tested. Compatibility beyond the tested hardware still needs verification.
+Automated [preview APKs](https://github.com/kzahel/tiptoi-manager/releases) are
+published from `main` using a dedicated signing key and the separate package ID
+`io.github.kzahel.tiptoimanager.debug`.
 
-[Preview APKs](https://github.com/kzahel/tiptoi-manager/releases) are built and
-published automatically from `main`. Previews use a dedicated signing key and
-the application ID `io.github.kzahel.tiptoimanager.debug`.
-
-The app includes an English, German and French interface, a read-only demo
-library, and original store artwork. See the [German setup guide](https://kzahel.github.io/tiptoi-manager/de/)
-and the [Play release runbook](docs/play-publication.md).
+The app currently ships an English, German, and French interface (with Italian
+and multi-language catalogs on the roadmap), a read-only demo library, and a
+[German setup guide](https://kzahel.github.io/tiptoi-manager/de/). See the
+[acceptance record](docs/acceptance.md) for what has been physically verified.
 
 ## Motivation
 
-Adding a book should not require diagnosing a charging station's Wi-Fi,
-installing a desktop manager, or manually finding and copying files through
-several mobile apps. Families with multiple pens should be able to see what
-each one contains and make deliberate, understandable changes.
+Adding a book to a tiptoi pen should be as simple as plugging it into your
+phone and tapping OK—not spending hours fighting charging-station Wi-Fi,
+installing a desktop manager, or manually shuffling files between a mobile
+browser and a file manager.
 
-The fourth-generation pen exposes its content as USB mass storage. Standard
-book files can be downloaded from Ravensburger without a personal account.
-That makes a local Android USB manager practical without a charging station
-or a hosted application service.
+Fourth-generation tiptoi pens expose standard USB mass storage, and standard
+book files are downloadable from Ravensburger without a personal account. Pen
+Library keeps everything local on your phone: no accounts, no analytics, and no
+application server.
 
-## Vision
+## Current features (`v0.2.2`)
 
-- **Connected pen:** installed titles, versions, grouped files, free space and
-  clear transfer progress.
-- **Connection setup:** a plug-in/access/ready wizard, remembered folder grants
-  and a picker that starts at the attached drive on supported Android versions.
-- **Library:** browse a cached catalog, download selected titles, and retain
-  files on the phone for offline installation.
-- **My pens:** local nicknames and independent inventories, clearly labeled
-  with their last observation when disconnected.
-- **Sync:** apply a shared book selection to two or more pens, connecting them
-  one at a time and reusing the same local downloads.
-- **Cleanup:** pin favorites, explain space requirements, and suggest removals
-  using information the app actually knows.
+- **Guided USB connection:** plug-in / folder-access / ready wizard using
+  Android's Storage Access Framework (no root or all-files permission), with
+  remembered folder grants and serial-based pen recognition.
+- **Safe, non-overwriting transfers:** downloads verify GME headers, size, and
+  trailing checksums; USB installs stage temporary `.part` files, check full
+  read-back SHA-256, and never overwrite existing filenames.
+- **Verified removal & offline restore:** removing a book from a pen saves and
+  verifies a local phone backup first so titles can be restored offline later.
+- **Book catalog & covers:** direct Ravensburger CSV + publisher metadata and
+  cached covers, with graceful fallbacks when publisher metadata is absent or
+  ambiguous.
+- **Multi-pen profiles & selections:** local nicknames, saved last-observed
+  inventories when offline, shared family selections, per-pen additions, and
+  reviewed additive synchronization.
+- **Phone storage controls & custom `.gme` installs:** keep downloads for
+  offline reuse or use transfer-only mode, clean up phone audio selectively, or
+  install standalone custom `.gme` files (see [custom books](docs/topics/custom-books.md)
+  and [Moon Base](examples/moon-base/README.md)).
 
-No account, analytics, cloud backend, or remote pen inventory is needed.
-Networking is limited to explicit catalog/content downloads and, if later
-implemented, explicit update checks. Cached content and pen management should
-work offline.
+## Documentation & roadmap
 
-## First goal
-
-Prove that an Android phone can inspect a real
-pen, identify installed content and free space, and install one selected book
-with a verified result. Then add local caching, multiple-pen inventory and
-shared selections. Prefer a small, working vertical slice before a full UI.
-
-True least-recently-played cleanup is not established: there is no documented
-playback-history field to rely on. Installation and synchronization dates are
-different from playback dates. Also, product IDs are not unique file keys:
-some official content groups intentionally contain multiple files with one ID.
-
-## Start here
-
+- [Product plan and active milestones](docs/plan.md) — roadmap for hardening &
+  virtual-USB testing (M1), interactive UX mocks (M2), Jetpack Compose + dark
+  mode + covers + DE/FR/IT/EN (M3), and iOS (M4)
+- [Architecture and invariants](docs/architecture.md)
+- [Topic docs index](docs/topics/README.md) — USB connection, navigation,
+  book metadata, cleanup, phone storage, multi-pen, custom books, protocol
+  research, device smoke tests, CI distribution, and Play publication
+- [Decisions log](docs/decisions.md)
+- [Known gaps](gaps/README.md)
+- [Hardware acceptance record](docs/acceptance.md)
 - [Agent instructions](AGENTS.md)
-- [Product scope and implementation checkpoint](docs/vision.md)
-- [Protocol research and unresolved questions](docs/research.md)
-- [Reference repositories and licenses](docs/references.md)
-- [Android CI and publication direction](docs/distribution.md)
-- [Physical acceptance and remaining checks](docs/acceptance.md)
-- [Opt-in device smoke runner](docs/device-smoke.md)
-- [Navigation and screen responsibilities](docs/navigation.md)
-- [Publisher metadata, covers and offline caching](docs/book-metadata.md)
-- [Phone audio cleanup and retention](docs/phone-storage.md)
-- [Named pen profiles and shared selections](docs/multi-pen.md)
 
-## Reference checkouts
-
-`repos.yaml` pins upstream source references. Checkouts live in the ignored
-`references/` directory; they are not submodules, build inputs or bundled code.
-
-```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements-dev.txt
-.venv/bin/python scripts/references.py validate
-.venv/bin/python scripts/references.py sync
-.venv/bin/python scripts/references.py status
-```
-
-On Windows, use the corresponding Python executable inside the virtual
-environment. The helper also accepts `--only NAME` to select one reference.
-Existing dirty checkouts are preserved and cause synchronization to stop.
-
-## Build and try the spike
+## Build and test
 
 Use JDK 17 and an Android SDK with platform 36. From `android/`:
 
@@ -101,58 +71,20 @@ Use JDK 17 and an Android SDK with platform 36. From `android/`:
 adb -s YOUR_PHONE install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-1. Connect a pen to the phone with a data-capable cable or OTG adapter.
-2. Open My pens, choose the pen's top-level USB folder, and allow access.
-3. Use the hamburger menu to open Browse books and load the German catalog.
-4. Search for a title or product ID, open the book, and choose Download to phone.
-5. Open the saved book from Downloads and choose Install on pen. Keep the app
-   open until Transfers reports completion. Unplug and check playback with the book.
+Bootstrap, localization, and store-asset checks from the repository root:
 
-My pens recognizes previously connected pens and stores local names and inventories.
-Open a profile to rename it, inspect installed books or review storage. Offline
-profiles show last-observed data and cannot authorize a write to another pen.
-Use Choose pens on a book to select the family collection or individual pens,
-then Selected books on each profile to review and add missing files. Extra files
-are kept and conflicting filenames are refused. See [multi-pen profiles](docs/multi-pen.md).
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python scripts/references.py validate
+.venv/bin/python scripts/i18n.py check
+.venv/bin/python -m unittest discover -s scripts
+.venv/bin/python scripts/check_store.py
+```
 
-Pen details open separate Installed books and Storage screens. Book details show
-the available action; File details holds filenames and versions. Transfers
-shows the current or most recent transfer in this session.
-
-Installed books can be sorted by title, file-modified date (oldest/newest) or
-size (largest first). Open a book and choose **Remove from pen** to free space;
-the app verifies a local backup before deletion. **Downloads** includes these
-backups and offers **Restore to pen**, without a network request. Backups stay
-on the phone after restoration. Uninstalling the app or clearing its storage
-erases them; there is no automatic backup eviction. See [cleanup](docs/cleanup.md).
-
-For installed books, phone downloads are optional actions in the three-dot menu.
-With **Keep downloads** (the default), Download saves a phone copy for reuse.
-In **Phone storage**, choose **Transfer only** to download and install in one
-step, using temporary audio that is discarded after the transfer. Existing
-downloads are deleted only after a verified install or explicit cleanup.
-Pen-removal backups remain separate until you delete them.
-
-Use **Manage phone copies** on a book to delete its download or backups.
-**Phone storage** can clear downloads while keeping backups, or explicitly
-delete all phone audio including backups. Catalog details and covers stay
-cached separately. See [phone storage](docs/phone-storage.md).
-
-Use the [custom book runbook](docs/custom-books.md) to build and print
-[Moon Base](examples/moon-base/README.md) or make a read-aloud from your own
-recordings. With a pen connected, use **Downloads → Install a .gme file** to
-choose a standalone audio file and confirm the destination.
-
-The app never replaces existing filenames in this spike. It does not install
-firmware, automatically select companion files, or claim playback-based cleanup.
-Keep the app open during transfers; interruption recovery remains later work. Publisher covers, titles,
-descriptions and age ranges enrich the catalog. ISBNs and article numbers are
-behind the info button. Viewed artwork and details are cached locally, with
-filename/icon fallbacks when publisher metadata is absent or ambiguous.
-
-Android CI runs unit tests and lint, builds an APK and publishes experimental
-previews. Bootstrap CI also checks the reference manifest and Python helper.
-See [distribution](docs/distribution.md) for signing and update details.
+`repos.yaml` pins read-only upstream reference checkouts under the ignored
+`references/` directory (`scripts/references.py sync` / `status`). Reference
+checkouts are never build inputs or runtime dependencies.
 
 ## Independence and licensing
 

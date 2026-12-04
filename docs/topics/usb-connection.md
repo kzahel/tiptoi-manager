@@ -45,7 +45,7 @@ Force-stop the app before running to check startup rediscovery. The diagnostic
 checks a retained read/write grant, automatic recognition and a fresh readable
 identity/inventory. It never writes pen files or prints the pen serial. Omit
 `requireConnected` to inspect retained grants while disconnected; that result
-does not establish successful reconnection. See [acceptance](acceptance.md) for
+does not establish successful reconnection. See [acceptance](../acceptance.md) for
 actual physical versus synthetic-fixture evidence.
 
 References: [Android persistent document access](https://developer.android.com/training/data-storage/shared/documents-files#persist-permissions),

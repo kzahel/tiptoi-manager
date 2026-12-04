@@ -41,7 +41,7 @@ the emulator launcher in color and with themed icons enabled.
 
 1. Commit the intended app version, three localized notes, and reviewed listing
    assets to `main`. Check translations, unit tests, lint, and any physical
-   acceptance evidence in [acceptance](acceptance.md).
+   acceptance evidence in [acceptance](../acceptance.md).
 2. Tag that main commit `play-vMAJOR.MINOR.PATCH-CODE`, for example
    `play-v0.2.0-104`, and push the tag. The version name must match
    `android/app/build.gradle.kts`. Use an increasing Play version code.

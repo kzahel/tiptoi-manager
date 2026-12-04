@@ -76,4 +76,4 @@ snapshot and individual selection; family selections, audio downloads, backups
 and actual pen files remain. Reconnecting creates a new profile. Clearing Android
 app storage/uninstalling also erases profiles; Phone storage audio cleanup does not.
 
-See [acceptance](acceptance.md) for physical and synthetic test boundaries.
+See [acceptance](../acceptance.md) for physical and synthetic test boundaries.

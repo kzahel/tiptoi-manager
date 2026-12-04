@@ -61,10 +61,10 @@ Use a fresh output folder for each revision you want to keep.
   .local/moon-base-read-aloud
 ```
 
-To adapt this to a different book, copy the [example directory](../examples/moon-base/)
-so the [story script](../examples/moon-base/story.py) can still import its shared
+To adapt this to a different book, copy the [example directory](../../examples/moon-base/)
+so the [story script](../../examples/moon-base/story.py) can still import its shared
 audio helpers. Set `STEM` to the name you want for the output files and give
-the [YAML](../examples/moon-base/Moon_Base_Story.yaml) the same stem. Change the
+the [YAML](../../examples/moon-base/Moon_Base_Story.yaml) the same stem. Change the
 story title in `draw_story` and the chapter titles, text and action labels in
 `SCENES`. Replace or omit the drawings from `draw_scene`.
 

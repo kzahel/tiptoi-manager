@@ -38,7 +38,7 @@ Use `--output` to inspect new exports outside the tracked listing. CI attaches
 the checked-in listing and fresh German QA screenshots to the candidate.
 
 After reviewing and committing an update, push the tags documented in the
-[Play publication runbook](../docs/play-publication.md). CI uploads the
+[Play publication runbook](../docs/topics/play-publication.md). CI uploads the
 checked-in metadata, feature graphics and phone screenshots directly to Play.
 
 [Support](https://kzahel.github.io/tiptoi-manager/de/) · [Privacy](https://kzahel.github.io/tiptoi-manager/privacy/)

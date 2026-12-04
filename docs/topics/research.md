@@ -101,7 +101,7 @@ standalone title and installed it with final-file read-back verification.
 Direct libaums access was unnecessary for this observed phone/pen combination.
 It remains a fallback, not an adopted dependency or a compatibility claim.
 
-See the [acceptance record](acceptance.md) and [opt-in physical runner](device-smoke.md)
+See the [acceptance record](../acceptance.md) and [opt-in physical runner](device-smoke.md)
 for evidence and limits. Playback, a complete tap-driven UI test, another pen,
 and interruption/reconnect recovery still need separate checks.
 

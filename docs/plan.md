@@ -1,0 +1,91 @@
+# Pen Library Plan
+
+Updated: **2026-12-04**. Active and queued plans live in
+[`milestones/`](milestones/), finished plans in
+[`milestones/archive/`](milestones/archive/), architecture and invariants in
+[`architecture.md`](architecture.md), subsystem contracts in
+[`topics/`](topics/README.md), decisions in [`decisions.md`](decisions.md),
+and open defects/limitations in [`../gaps/`](../gaps/README.md).
+
+## Status
+
+| Track | Status | Docs |
+| --- | --- | --- |
+| **M0 Initial Android Spike & Play Launch (`v0.1.0`–`v0.2.2`)** | **Shipped** on Google Play (EN/DE/FR UI, DE catalog, SAF USB, backups, multi-pen) | [archive](milestones/archive/m0-initial-spike.md) · [acceptance](acceptance.md) · [play](topics/play-publication.md) |
+| **M1 Hardening, Storage Seam & Virtual USB Testing** | **Planned (Next)** — `PenVolume` abstraction, virtual USB fixtures, transfer queue, FR/IT catalog research | [m1](milestones/m1-hardening-and-virtual-usb.md) · [architecture](architecture.md) |
+| **M2 Interactive UX/UI Mocks & Design Baseline** | **Planned (Next)** — Tailscale-hosted tappable prototype for single-pen simplicity, covers, dark mode, multi-pen | [m2](milestones/m2-ux-mocks-and-baseline.md) · [navigation](topics/navigation.md) |
+| **M3 Modern Compose UI, Library Covers & DE/FR/IT/EN** | **Queued** (after M1 & approved M2 baseline) — Jetpack Compose + Material 3, dark mode, cover grid, IT + FR/IT catalogs | [m3](milestones/m3-compose-ui-covers-and-i18n.md) · [metadata](topics/book-metadata.md) |
+| **M4 iOS Hardware Spike & App** | **Queued** (gated on powered Lightning-to-USB-3 adapter hardware test) | [m4](milestones/m4-ios-spike-and-app.md) |
+| **Backlog** | **Deferred** — Guest/party quick-load, missing-book tap auto-load, custom print-out kits, `libaums` fallback | [backlog](milestones/backlog.md) · [custom books](topics/custom-books.md) |
+
+## 1. Motivation
+
+Pen Library started out of practical parent frustration: a tiptoi Wi-Fi
+charging station stopped syncing for months, and short bursts of troubleshooting
+between family life never fixed it. Getting it working eventually took hours of
+debugging—plugging the pen in and out and staring at status LEDs—just to load a
+few audio files that already sit publicly on Ravensburger's CDN.
+
+Adding a book to a pen should not require fighting station Wi-Fi, installing a
+desktop app, or juggling a mobile browser and a file manager. A fourth-generation
+pen exposes standard USB mass storage, which makes a direct, account-free phone
+utility practical.
+
+What started as a quick spike is now live on Google Play (`v0.2.2`) with real
+organic adoption across Germany, Switzerland, Austria, and France. That real
+usage means **stability and effortless basic flows come first**.
+
+## 2. Goals
+
+1. **"Plug in, tap OK, done" for the everyday parent.** Connecting a pen should
+   feel effortless: recognize the pen, clearly show what is installed and how
+   much space is free, and let a parent install a book (or sync missing books)
+   in one tap without navigating a maze of screens.
+2. **Rock-solid safety and reliability.** Never overwrite existing files,
+   verify every download and USB write with read-back checks, require a verified
+   phone backup before removing a pen file, and keep transfers reliable even
+   when switching apps.
+3. **Visual, browsable library.** Real book covers, cover-forward grid/list
+   browsing, series/age filters, clean fallback artwork for older/unmatched
+   titles, and no artificial 80-item list cap.
+4. **Multilingual support for DACH + France + Italy.** Polished English,
+   German, French, and Italian UI localization, plus multi-language catalog
+   support where Ravensburger feeds exist.
+5. **Clean multi-pen and future extensibility.** Keep shared family shelves and
+   per-pen additions easy for multi-pen households without complicating the
+   single-pen experience; keep clean seams for guest/party quick-load,
+   missing-book tap detection (if hardware-verified), and custom printable
+   books/games.
+6. **Testable without a physical pen on every commit.** Automated virtual-USB
+   unit and emulator tests so we can ship UI and architecture upgrades safely
+   to live Play users.
+7. **Eventual iOS support.** Validate real iOS Files/USB mounting on hardware
+   first, then bring the same local-first experience to iPhone/iPad.
+
+## 3. Non-goals (for now)
+
+- Accounts, analytics, cloud sync, or a project-hosted backend/metadata server.
+- Bundling copyrighted Ravensburger audio or artwork in Git or APKs.
+- Claiming true least-recently-played (LRU) eviction without hardware evidence
+  of playback history.
+- Automatic eviction of family books, firmware flashing, or cloning `.tiptoi.log`
+  between pens.
+- Paid legacy media licensing.
+
+## 4. Open questions & risks
+
+- **Missing-book tap state:** Does tapping an uninstalled book's start symbol
+  modify `system/download.log` or another USB-readable file? Needs a controlled
+  hardware experiment before promising automatic "load what my child just tapped"
+  prompts ([gap](../gaps/missing-book-tap-detection-unproven.md)).
+- **Non-German catalogs & cover coverage:** Which Ravensburger CSV and `ttapiv2`
+  locale endpoints exist for French and Italian, and how many CSV entries lack
+  metadata or have multi-edition conflicts?
+  ([gap](../gaps/catalog-german-only-and-cover-coverage.md)).
+- **Hardware matrix:** Only a fourth-generation pen on Pixel 7a has full
+  physical acceptance; a second pen, reboot recovery across devices, and
+  non-SAF phones (`libaums`) remain open
+  ([gap](../gaps/second-pen-and-other-hardware-unverified.md)).
+- **iOS USB power & bookmarks:** Lightning iPhones require a powered
+  Lightning-to-USB-3 Camera Adapter to avoid power-draw rejection, and external
+  USB security-scoped bookmarks may not persist across replugs.

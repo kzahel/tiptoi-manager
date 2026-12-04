@@ -6,7 +6,7 @@ screenshots, inventories, phone endpoints and pen identity data stay private.
 ## Guided connection revision — after the initial Play submission
 
 This revision adds the plug-in/access/ready wizard described in
-[USB connection](usb-connection.md). The initially submitted Play candidate
+[USB connection](topics/usb-connection.md). The initially submitted Play candidate
 102 predates this revision; source/preview changes do not update that bundle.
 
 On the physical Pixel, the existing development app was updated in place.
@@ -261,6 +261,6 @@ profiles are not evidence of compatibility with a second physical pen model.
   the destination file to the source.
 - The exact CI bundle reached Play internal testing and was submitted for
   production with the localized screenshots and descriptions. See
-  [publication evidence](play-publication.md#usb-setup-and-listing-update--26-november-2026).
+  [publication evidence](topics/play-publication.md#usb-setup-and-listing-update--26-november-2026).
 - These checks used an emulator, a synthetic folder and Play's API. Physical
   USB and playback were not retested for this release.

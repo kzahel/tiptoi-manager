@@ -1,6 +1,6 @@
 # Moon Base
 
-See the [custom book runbook](../../docs/custom-books.md) for setup, recording
+See the [custom book runbook](../../docs/topics/custom-books.md) for setup, recording
 your own narration, choosing book codes, printing and updating a pen.
 
 ## The Missing Signal
