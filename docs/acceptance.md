@@ -3,6 +3,24 @@
 Evidence is limited to the operations listed here. Raw screenshots,
 inventories, phone endpoints and pen identity data stay private.
 
+## 0.3.0 release checks — 2026-12-04
+
+- The source-matched CI preview updated in place on a physical Pixel 9. It
+  reconnected using its existing USB folder grant and a manual refresh saved a
+  fresh, nonempty inventory. No pen files were written.
+- The [signed release candidate build](https://github.com/kzahel/tiptoi-manager/actions/runs/47355105511)
+  passed Android unit tests, release lint, the read-only demo and virtual USB
+  SAF instrumentation on Android 35. It captured German screenshots and
+  verified the debug pen provider was absent from the release manifest.
+- A separate disposable Android 35 emulator exercised the user-confirmed local
+  file install into a synthetic pen folder. The notification showed activity
+  after the app moved to the background, and the app reported verified
+  completion after returning. The fixture was synthetic and playback was
+  outside the scope of this check.
+- The emulator also completed a user-started catalog audio download and
+  verified the file size, product ID and checksum. The [Play review video](https://github.com/kzahel/tiptoi-manager/releases/download/v0.3.0-rc108/pen-library-foreground-service-review.mp4)
+  shows how the user starts both kinds of transfer.
+
 ## Anonymous DE catalog & live cover verification — 2026-12-04
 
 On an isolated headless Android 35 emulator (`x86_64`, `google_apis`), the
