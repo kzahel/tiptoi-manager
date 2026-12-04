@@ -37,6 +37,70 @@ geeks-r-us manager documents application OAuth for this endpoint. That is
 different from a personal account or book-ownership entitlement. The public
 CSV/direct-file route is sufficient to investigate an account-free first spike.
 
+### Catalog and locale audit (2026-12-04)
+
+The public station CSV returned HTTP 200. Running Android's `Catalog.rows`
+and `Catalog.parse` on the 38,932-byte response counted **326 logical rows**
+and **321 supported GME entries**. Five version, header, firmware or blank
+records were excluded. The supported entries had **299 distinct audio IDs**
+and **321 distinct filename-plus-ID pairs**. Four IDs covered **26 files** in
+groups of 2, 3, 9 and 12. Another entry was the `14999` support file.
+[Public station CSV](https://cdn.ravensburger.de/db/tiptoi2.csv)
+
+The CSV uses Latin-1 and has five fields per supported row (audio ID, version,
+download URL, filename and size in bytes). There is no language column.
+The filenames are predominantly German and none had an explicit DE, FR, IT,
+NL or EN language suffix or locale marker. Filenames alone leave the actual
+audio language undetermined, including for language-learning products.
+Eight filenames have non-ASCII characters and all 321 exactly match the
+decoded basenames of their CDN URLs.
+
+The pinned MIT desktop manager uses
+`https://ttapiv2.ravensburger.com/api/v2/catalog/<locale>`, defaults to
+`de_DE`, documents `en_GB` as a CLI example and accepts a caller-supplied
+locale. Its other catalog mode scrapes the German publisher audio HTML index
+and linked product pages. The reference and reviewed publisher material
+provided no locale-specific CSV URLs to test. The public station CSV
+was the only CSV URL probed.
+[Pinned desktop manager](https://github.com/geeks-r-us/tiptoi-manager/tree/8c4abc1090f844934986198e821f6a6c4d7d353e)
+
+The desktop reference documents application OAuth. Posting
+`grant_type=client_credentials` with HTTP Basic application credentials to
+`https://oauth.ravensburger.com/oauth/token` returned HTTP 200 and an access
+token. Catalog checks sent it as a bearer token with redirects disabled.
+The checks covered DE, FR and IT, the documented EN example and NL for
+comparison. The anonymous and authenticated response bodies were identical
+for each locale.
+
+| Locale | Anonymous HTTP | Application OAuth HTTP | Observed response |
+| --- | --- | --- | --- |
+| `de_DE` | 200 | 200 | 0 products, 0 audios, 0 marketing tiles |
+| `fr_FR` | 200 | 200 | 0 products, 0 audios, 0 marketing tiles |
+| `it_IT` | 200 | 200 | 0 products, 0 audios, 0 marketing tiles |
+| `nl_NL` | 200 | 200 | 0 products, 0 audios, 0 marketing tiles |
+| `en_GB` | 404 | 404 | Unknown locale |
+
+The four HTTP 200 bodies were identical and contained `modifiedAt`,
+`products`, `audios` and `marketingTiles`. The upstream `modifiedAt` claimed
+2026-12-30, later than the check date. Populated regional catalogs remain
+unverified.
+
+The pinned API client reads product article `id`, `name`, images and
+`gameFiles[]` with audio `id`, `fileName` and direct download `url`. It
+can fall back to a URL basename for a missing filename. The empty live FR/IT
+responses exposed no file records to verify whether either feed supplies
+those fields or uses `cdn.ravensburger.de/db/applications/`. Separately,
+Ravensburger's indexed French manual lists audio links on
+`cdn.ravensburger.de` and `ravensburger.cloud`. Its Italian support
+documents website or Manager downloads. Direct requests from the research
+host to the French and Italian support pages received HTTP 403, so these
+pages provide leads for a follow-up download-source check.
+[French audio listings](https://www.ravensburger.fr/fr-FR/fichiers-audios-des-livres) ·
+[Italian support](https://www.ravensburger.it/it-IT/common_/service_/faqs)
+
+The parser replay and M2/M3 design are recorded in the
+[cover audit](book-metadata.md#m1-slice-4-coverage-audit-2026-12-04).
+
 ### GME headers and product groups
 
 The reverse-engineered format documents a little-endian product ID at offset

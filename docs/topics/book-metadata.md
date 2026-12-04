@@ -10,9 +10,9 @@ app connects directly to Ravensburger; it has no project-hosted metadata API.
 A publisher product is identified by an article number. Its `gameFiles` refer
 to audio IDs and filenames. Join on **both** filename and audio ID. An audio
 ID alone is not a unique book or file key. Multiple publisher editions may
-share audio; retain those products instead of silently deduplicating them.
-When candidates disagree on the title, keep the generic presentation rather
-than assigning an arbitrary cover. Shared support content is not a book.
+share audio and the app retains each matching product. When candidate titles
+disagree, the current app shows the filename-derived title and a generic icon.
+Shared support content is excluded from book metadata matching.
 
 The info button lists publisher article numbers separately from audio IDs and
 versions. ISBNs and page counts are fetched on demand from the matching
@@ -75,3 +75,63 @@ images without making network requests. The UI exposed covers, description,
 info fields and query restoration after Back. Raw responses and screenshots
 remain ignored; publisher artwork and descriptions are not bundled in Git or
 in the APK.
+
+### M1 Slice 4 coverage audit (2026-12-04)
+
+The app's `Catalog.parse` accepted 321 GME entries. The live `de_DE` response
+contained zero products even after successful application OAuth.
+`BookMetadataParser.parseCatalog` rejects an empty `products` array, so an
+empty refresh preserves any previously cached metadata. A JVM replay of the
+live response through the app's parser and `LibraryStore.book` with an empty
+cache selected **0 of 321 catalog covers (0%)**, or **0 of 320** when the
+`14999` support file is excluded. This measures the empty-feed fallback.
+Coverage and the edition recovery rate for a populated catalog remain
+unmeasured. [CSV and locale endpoint evidence](research.md#catalog-and-locale-audit-2026-12-04)
+
+The denominator is parsed CSV entries. A hit means the app selects an
+allowlisted catalog thumbnail URL, before any image request. A single
+distinct title can span several editions. For that case the current app
+takes the first candidate, even if only a later candidate has an image.
+On-demand publisher-page images are outside the audit.
+
+| Coverage category | Observed result |
+| --- | --- |
+| Exact filename and audio ID, one distinct title, selected candidate has a cover | **0** in the empty-cache replay. |
+| Multiple distinct titles, at least one candidate has a cover | **0** observed and **0** recoverable in the empty replay. Recovery with a populated feed is unknown. |
+| Filename spelling or encoding | All **321** CSV names matched their decoded CDN URL basenames exactly. **8** names had corroborated legacy Latin-1 spellings. The metadata join already ignores case, and the pen-inventory path repairs the known legacy replacement-character form. Cross-feed punctuation, Unicode normalization and encoding misses could not be measured. |
+| Shared ID or support file | **26** files across **4** shared-ID groups (9 figure files, 12 Wissen & Quizzen files and 5 police/fire base and companion files). Another **1** file uses support ID `14999` and is deliberately excluded by `LibraryStore.books`. These describe CSV file roles and may overlap other coverage categories in a populated audit. |
+| Absent from publisher metadata | All **320** non-support entries had no candidate in the empty replay. The response gives no evidence of which titles a populated feed omits or which titles are discontinued. |
+
+With a populated snapshot, record the current hit count first. For entries
+with multiple distinct titles, count those with at least one allowlisted
+thumbnail to measure the gain from a representative edition. Report
+same-title cases where only a later candidate has an image separately.
+For remaining entries, distinguish an exact match with no image, an ID present
+only under other filenames, and an ID absent altogether. Confirm known
+companion roles and claimed discontinuations against publisher evidence.
+
+### M2 and M3 design
+
+- **M2 prototype.** Use original fixtures for one cover, a representative
+  cover with a visible **Multiple editions** label and edition selector,
+  a generic or local-photo fallback, and an unavailable catalog language.
+  Let users explore the catalog-language selector independently of the UI
+  language, including English and Italian UI with no matching download feed.
+- **M3 cover selection.** Keep filename plus audio ID as the identity and
+  preserve all exact matching articles. For artwork, prefer the selected
+  edition's cover, then an image-bearing exact match in the requested
+  catalog locale with a stable article-number tie-break. Keep the fallback
+  title and multiple-editions label when titles disagree. Tie ISBN, page count
+  and descriptions to the edition selected in Details. Preserve generic
+  artwork or an optional app-private local photo if there is no usable cover.
+  Limit filename repair to corroborated legacy spellings or an unambiguous
+  same-ID normalized match backed by publisher evidence.
+- **M3 locale rollout.** Keep the public CSV as the German download baseline.
+  Cache metadata per requested locale and retain the last good snapshot on
+  empty or failed refresh. Enable FR/IT downloads once a populated publisher
+  source provides verifiable file identity, URL, size and version or a
+  validated replacement for those fields. Check the download host and path,
+  existing size and GME integrity gates, and locale-specific product-page
+  allowlists before rollout. Make the scope of each available feed visible
+  and preserve installed and cached content when the user switches
+  languages. English UI can ship independently of an English audio catalog.
