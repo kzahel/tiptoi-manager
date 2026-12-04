@@ -45,11 +45,13 @@ the emulator launcher in color and with themed icons enabled.
 2. Tag that main commit `play-vMAJOR.MINOR.PATCH-CODE`, for example
    `play-v0.2.0-104`, and push the tag. The version name must match
    `android/app/build.gradle.kts`. Use an increasing Play version code.
-   CI builds and verifies a signed AAB, runs the read-only demo on an emulator,
-   captures German screens, and publishes a versioned GitHub candidate with
-   checksums, source receipt and the listing archive. The same AAB goes to
-   the Play internal track.
-3. Check the internal track and the Android build. To submit to all production
+   CI builds and verifies a signed AAB, runs the read-only demo and virtual USB
+   checks on an emulator, captures German screens, and publishes a versioned
+   GitHub candidate with checksums, source receipt and the listing archive.
+   The same AAB goes to the Play internal track.
+3. Check the internal track and the Android build. For 0.3.0, record a
+   read-only inventory check on a real pen and verify the foreground service
+   declaration in Play Console before promoting. To submit to all production
    users, add and push `play-promote-vMAJOR.MINOR.PATCH-CODE` at the exact
    same commit. The publisher verifies the Play bundle's hash against the
    candidate and checks that the version is on internal, then submits

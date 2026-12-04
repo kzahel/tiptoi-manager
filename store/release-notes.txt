@@ -1,9 +1,9 @@
 <en-US>
-Fixed filenames for new installs of some German audio files, including Mein großer Adventskalender.
+Queue transfers, follow their progress in a notification if enabled, and cancel from the Transfers screen. Active transfers can continue while you use another app. Book details and covers in the German catalog load again where available.
 </en-US>
 <de-DE>
-Dateinamen bei der Neuinstallation einiger deutscher Audiodateien korrigiert, unter anderem bei „Mein großer Adventskalender“.
+Reihe Übertragungen in eine Warteschlange ein und brich sie bei Bedarf unter „Übertragungen“ ab. Wenn Benachrichtigungen aktiviert sind, siehst du dort den Fortschritt. Laufende Übertragungen können weiterlaufen, während du eine andere App nutzt. Buchdetails und Cover aus dem deutschen Katalog werden wieder angezeigt, wenn sie verfügbar sind.
 </de-DE>
 <fr-FR>
-Correction des noms de fichiers lors de l’installation de certains contenus audio en allemand, dont « Mein großer Adventskalender ».
+Mettez vos transferts en file d’attente et annulez-les depuis l’écran « Transferts ». Si les notifications sont activées, elles affichent la progression. Les transferts en cours peuvent continuer pendant que vous utilisez une autre application. Les fiches et couvertures des livres du catalogue allemand s’affichent à nouveau lorsqu’elles sont disponibles.
 </fr-FR>

@@ -169,7 +169,7 @@ jobs:
           import json
           from pathlib import Path
           r=json.loads(Path('candidate/source.json').read_text())
-          Path('notes.md').write_text('Pen Library '+r['versionName']+' release candidate.\n\nEnglish, German and French interface. USB pen management, verified transfers and removal backups, local phone storage controls and multiple pen profiles.\n\nRequires compatible USB mass storage and a data cable/adapter. Catalog audio is currently German. Keep the app open during transfers.\n\nSource: '+r['commit']+'\nCI: '+r['run']+'\n\nIndependent utility, not affiliated with Ravensburger. GitHub availability does not imply Google Play approval.\n')
+          Path('notes.md').write_text('Pen Library '+r['versionName']+' release candidate.\n\nEnglish, German and French interface. USB pen management, verified transfers and removal backups, local phone storage controls and multiple pen profiles.\n\nRequires compatible USB mass storage and a data cable/adapter. Catalog audio is currently German. Keep the pen connected until the transfer is verified.\n\nSource: '+r['commit']+'\nCI: '+r['run']+'\n\nIndependent utility, not affiliated with Ravensburger. GitHub availability does not imply Google Play approval.\n')
           PY
           VERSION=$(python3 -c 'import json;print(json.load(open("candidate/source.json"))["versionName"])')
           SOURCE=$(python3 -c 'import json;print(json.load(open("candidate/source.json"))["commit"])')

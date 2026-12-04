@@ -1,6 +1,6 @@
 # Architecture
 
-Status: **contract** for `v0.2.2` (current), with **target** seams marked
+Status: **contract** for `v0.3.0`, with **target** seams marked
 explicitly for later slices. Updated: **2026-12-04**.
 
 Pen Library is an offline-first, account-free Android USB manager for tiptoi
