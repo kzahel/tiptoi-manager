@@ -8,7 +8,7 @@ pens (`io.github.kzahel.tiptoimanager`, `.debug` for previews). All state—pen
 profiles, inventories, selections, cached catalogs, covers, downloads, and
 pen-removal backups—lives locally on the phone.
 
-## Current Android Structure (`v0.2.2`)
+## Android Structure
 
 All Kotlin sources currently live in one package under
 `android/app/src/main/java/io/github/kzahel/tiptoimanager/`:
@@ -16,7 +16,8 @@ All Kotlin sources currently live in one package under
 | Layer | Files | Responsibility |
 | --- | --- | --- |
 | **Pure domain & formats** | `Content.kt`, `BookMetadata.kt`, `FileManagement.kt`, `PenProfiles.kt`, `PhoneAudio.kt` | CSV parsing (UTF-8 / Latin-1 fallback), GME header & trailing checksum verification, SHA-256 streaming integrity, publisher JSON/HTML/ISBN parsing, URL allowlists, `.tiptoi.log` serial parsing, sync planning, backup manifests, retention/sort rules. |
-| **USB & SAF storage** | `PenStorage.kt`, `UsbConnection.kt` | Document-tree queries (`DocumentsContract`), `.tiptoi.log` identity & fingerprint reads, free-space inspection (`Os.fstatvfs` / root query), staged `.part` copy + read-back verification + atomic rename, verified backup-before-delete. |
+| **Pen storage safety** | `PenStorageCore.kt`, `PenVolume.kt` | JVM-testable identity, inventory, staged install/restore, and verified backup-before-delete. `PenVolume` and `LocalStorageOps` supply pen and phone storage operations. |
+| **USB & SAF adapters** | `PenStorage.kt`, `SafPenVolume.kt`, `UsbConnection.kt` | URI-based app API, USB discovery, SAF document-tree queries, `AndroidLocalStorageOps` (`StatFs` + `Os.fsync`), file-descriptor sync, and free-space inspection. |
 | **Covers & demo** | `CoverImages.kt`, `DemoLibrary.kt`, `UiText.kt`, `UiIcon.kt` | Bounded cover download/memory (12 MiB)/disk (64 MiB) cache, read-only demo dataset, in-app locale override, programmatic vector icons. |
 | **App coordinator** | `ManagerApp.kt` (443 lines) | `Application` subclass holding mutable state, single-thread worker, USB attach/detach broadcast receiver, 3-second polling watch, catalog/download/install/sync orchestration. |
 | **UI** | `MainActivity.kt` (1,151 lines) | Single `ComponentActivity` with programmatic `LinearLayout` / `ScrollView` / `DrawerLayout` screens and full-tree `root.removeAllViews()` re-renders. |
@@ -65,13 +66,12 @@ To support rapid UX iteration, dark mode, cover grids, and CI testing without
 physical hardware, M1–M3 will introduce four clean seams while keeping the
 pure domain logic intact:
 
-1. **Storage abstraction (`PenVolume`) — M1:**
-   Decouple `PenStorage` from `ContentResolver`/`DocumentsContract` via a
-   minimal `PenVolume` interface (list, openRead, createTemp, openWrite,
-   rename, delete, freeBytes). Production uses `SafPenVolume`; JVM tests use
-   `FakePenVolume` with fault injection; CI emulator tests use a debug/test
-   `FakePenDocumentsProvider` behind the real SAF stack. This same seam also
-   accommodates future `libaums` or iOS equivalents.
+1. **Storage abstraction (`PenVolume`, landed) & virtual USB instrumentation (M1 Slice 2):**
+   `PenStorageCore` is decoupled via `PenVolume` + `LocalStorageOps`, with JVM
+   fault tests using `FakePenVolume`. A planned debug/test
+   `FakePenDocumentsProvider` will exercise `SafPenVolume` through the real
+   Android SAF stack in CI emulators. This seam also accommodates future
+   `libaums` or iOS equivalents.
 2. **Repositories & transfer queue — M1:**
    Replace the god-object `ManagerApp` state with reactive `StateFlow`
    repositories (pen session, catalog/metadata, profiles, phone storage) and a

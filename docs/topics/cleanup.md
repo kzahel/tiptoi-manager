@@ -28,6 +28,10 @@ restoration. Uninstalling the app or clearing its storage erases them. There is
 no automatic eviction or export. Delete them explicitly from Manage phone copies
 on a book, or from Phone storage. A publisher phone download is a separate file.
 
+JVM storage tests use synthetic files to check backup retention during
+pen swaps, source content changes, and provider delete or confirmation
+failures. They also reload and restore a verified backup offline.
+
 ## Dates and sorting
 
 Installed books offers Title, File date · oldest first, File date · newest first,

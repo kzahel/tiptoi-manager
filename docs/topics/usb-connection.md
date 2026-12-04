@@ -30,6 +30,15 @@ The app never opens a raw USB interface, takes over the system's storage driver,
 or requests all-files access. The picker still controls the actual selected
 location; the suggested volume does not bypass consent or identity validation.
 
+## Storage adapters
+
+`PenStorage` exposes URI-based scans and transfers to the app. It delegates
+identity, inventory and transfer checks to `PenStorageCore`, which uses
+`PenVolume` with opaque tree and document IDs. `SafPenVolume` holds the
+Android document-provider operations and checks free space on the
+`.tiptoi.log` descriptor before querying the provider root. JVM tests run the
+same core with synthetic pens and injected storage faults.
+
 ## Read-only diagnostics
 
 On an explicitly selected authorized device, with the development and test APKs

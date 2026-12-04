@@ -23,10 +23,11 @@ Related: [`../architecture.md`](../architecture.md),
 
 ## Slices
 
-### Slice 1 — `PenVolume` storage abstraction & JVM `FakePenVolume`
+### Slice 1 — `PenVolume` storage abstraction & JVM `FakePenVolume` *(Landed)*
 - Extract a minimal `PenVolume` interface from `PenStorage.kt` (directory
   listing with modified dates/flags, input stream read, staged file creation,
-  output stream + `fsync`, rename, delete, free-space reporting).
+  `writeSynced` output + `fsync`, rename, delete, free-space reporting) plus
+  `LocalStorageOps`.
 - Implement `SafPenVolume` wrapping the existing `ContentResolver` /
   `DocumentsContract` / `Os.fstatvfs` behavior with zero behavior change.
 - Implement `FakePenVolume` in JVM tests with controllable virtual pens (valid
