@@ -12,7 +12,7 @@ and open defects/limitations in [`../gaps/`](../gaps/README.md).
 | Track | Status | Docs |
 | --- | --- | --- |
 | **M0 Initial Android Spike & Play Launch (`v0.1.0`–`v0.2.2`)** | **Shipped** on Google Play (EN/DE/FR UI, DE catalog, SAF USB, backups, multi-pen) | [archive](milestones/archive/m0-initial-spike.md) · [acceptance](acceptance.md) · [play](topics/play-publication.md) |
-| **M1 Hardening, Storage Seam & Virtual USB Testing** | **Planned (Next)** — `PenVolume` abstraction, virtual USB fixtures, transfer queue, FR/IT catalog research | [m1](milestones/m1-hardening-and-virtual-usb.md) · [architecture](architecture.md) |
+| **M1 Hardening, Storage Seam & Virtual USB Testing** | **Landed** (Slices 1–4 merged; 82 JVM tests, Android 35 virtual-USB SAF CI suite, foreground `TransferQueue`, FR/IT & cover audit) | [archive](milestones/archive/m1-hardening-and-virtual-usb.md) · [architecture](architecture.md) · [acceptance](acceptance.md) |
 | **M2 Interactive UX/UI Mocks & Design Baseline** | **Planned (Next)** — Tailscale-hosted tappable prototype for single-pen simplicity, covers, dark mode, multi-pen | [m2](milestones/m2-ux-mocks-and-baseline.md) · [navigation](topics/navigation.md) |
 | **M3 Modern Compose UI, Library Covers & DE/FR/IT/EN** | **Queued** (after M1 & approved M2 baseline) — Jetpack Compose + Material 3, dark mode, cover grid, IT + FR/IT catalogs | [m3](milestones/m3-compose-ui-covers-and-i18n.md) · [metadata](topics/book-metadata.md) |
 | **M4 iOS Hardware Spike & App** | **Queued** (gated on powered Lightning-to-USB-3 adapter hardware test) | [m4](milestones/m4-ios-spike-and-app.md) |
@@ -78,9 +78,12 @@ usage means **stability and effortless basic flows come first**.
   modify `system/download.log` or another USB-readable file? Needs a controlled
   hardware experiment before promising automatic "load what my child just tapped"
   prompts ([gap](../gaps/missing-book-tap-detection-unproven.md)).
-- **Non-German catalogs & cover coverage:** Which Ravensburger CSV and `ttapiv2`
-  locale endpoints exist for French and Italian, and how many CSV entries lack
-  metadata or have multi-edition conflicts?
+- **Non-German catalogs & cover coverage:** On 2026-12-04, the station CSV
+  returned 321 German-oriented GME entries (no FR/IT CSV feeds found), and
+  `ttapiv2` returned HTTP 200 with 0 products across DE/FR/IT/NL (`en_GB` 404)
+  despite valid OAuth. Existing caches remain preserved, but new installs get
+  no publisher covers while `ttapiv2` is empty; we need to watch whether
+  Ravensburger restores or replaces that feed before M3 cover rollout
   ([gap](../gaps/catalog-german-only-and-cover-coverage.md)).
 - **Hardware matrix:** Only a fourth-generation pen on Pixel 7a has full
   physical acceptance; a second pen, reboot recovery across devices, and

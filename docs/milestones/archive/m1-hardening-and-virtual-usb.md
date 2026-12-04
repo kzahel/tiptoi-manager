@@ -1,14 +1,13 @@
 # M1: Hardening, Storage Seam & Virtual USB Testing
 
-Status: **Slices 1–4 landed (retirement pending)**. Target: establish rock-solid safety seams,
-automated virtual-USB test coverage, reliable background transfers, and
-catalog/cover research *before* migrating the UI in M3.
+Status: **Landed & Archived (2026-12-04)**. All four slices landed on `main`
+and both the virtual-USB CI and foreground-transfer gaps are closed.
 
-Related: [`../architecture.md`](../architecture.md),
-[`../topics/usb-connection.md`](../topics/usb-connection.md),
-[`../topics/book-metadata.md`](../topics/book-metadata.md),
-[`../topics/device-smoke.md`](../topics/device-smoke.md),
-[`backlog.md`](backlog.md#engineering--hardware-compatibility).
+Related: [`../../architecture.md`](../../architecture.md),
+[`../../topics/usb-connection.md`](../../topics/usb-connection.md),
+[`../../topics/book-metadata.md`](../../topics/book-metadata.md),
+[`../../topics/device-smoke.md`](../../topics/device-smoke.md),
+[`../backlog.md`](../backlog.md#engineering--hardware-compatibility).
 
 ## Goals
 
@@ -52,7 +51,7 @@ Related: [`../architecture.md`](../architecture.md),
   Android 35. Both workflows check the release merged manifest for isolation.
 - **Gate passed locally.** Both emulator runs returned `INSTRUMENTATION_CODE: -1`
   and the release manifest excluded the provider. Cable compatibility and
-  playback require physical acceptance. [Device smoke](../topics/device-smoke.md)
+  playback require physical acceptance. [Device smoke](../../topics/device-smoke.md)
 
 ### Slice 3 — State extraction & cancelable foreground TransferQueue *(Landed)*
 - `PenSessionStore`, `LibraryStore` and `PhoneStorageStore` publish snapshots
@@ -67,23 +66,23 @@ Related: [`../architecture.md`](../architecture.md),
   with notification access disabled.
 - **Gate:** JVM ordering, failure isolation and cancellation tests, plus
   foreground-service and demo-write-guard smoke checks on Android 35.
-  [Acceptance](../acceptance.md#m1-slice-3--foreground-transfer-queue)
+  [Acceptance](../../acceptance.md#m1-slice-3--foreground-transfer-queue)
 
 ### Slice 4 — Catalog locales (FR/IT) & cover-coverage research spike *(Landed 2026-12-04)*
 - The pinned desktop reference and read-only endpoint checks established the
   app OAuth flow, locale responses and limits of the public station CSV.
-  [Catalog and locale audit](../topics/research.md#catalog-and-locale-audit-2026-12-04)
+  [Catalog and locale audit](../../topics/research.md#catalog-and-locale-audit-2026-12-04)
 - The app parsed **321** GME entries. The HTTP 200 metadata responses
   contained no products, so the JVM replay verified the empty-cache fallback.
   A populated snapshot is still needed to quantify cover hits and
   multi-edition recovery. The measured file groups and recommended M2/M3
   handling are recorded in the
-  [cover audit](../topics/book-metadata.md#m1-slice-4-coverage-audit-2026-12-04).
+  [cover audit](../../topics/book-metadata.md#m1-slice-4-coverage-audit-2026-12-04).
 
 ## Acceptance & Retirement
 
 - Slices 1–3 have unit and emulator checks. Slice 4 has read-only HTTP and
   JVM parser evidence. A read-only sanity check on a real pen is required
   before a Play release.
-- Update [`../architecture.md`](../architecture.md) and archive this plan to
+- Updated [`../../architecture.md`](../../architecture.md) and archived this plan to
   `archive/`.

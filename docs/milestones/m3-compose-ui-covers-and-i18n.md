@@ -4,7 +4,7 @@ Status: **Queued** (starts once M1 storage/queue foundations and the M2 UX
 baseline are approved).
 
 Related: [`../architecture.md`](../architecture.md),
-[`m1-hardening-and-virtual-usb.md`](m1-hardening-and-virtual-usb.md),
+[`archive/m1-hardening-and-virtual-usb.md`](archive/m1-hardening-and-virtual-usb.md),
 [`m2-ux-mocks-and-baseline.md`](m2-ux-mocks-and-baseline.md),
 [`../topics/book-metadata.md`](../topics/book-metadata.md),
 [`../../scripts/LOCALIZATION.md`](../../scripts/LOCALIZATION.md).
