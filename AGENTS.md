@@ -59,9 +59,32 @@ file owns rules and routing; detailed contracts live in the docs it points to.
 - Use the Machine Control CLI and Android platform guide when available; exact
   phone selectors and host paths stay in private inventory, not this repo.
   Prefer ADB/USB diagnostics before interactive host UI control.
-- Working directly on `main` is allowed. Keep commits scoped, update owning
-  topic docs / `gaps/` alongside code changes, and leave unrelated sibling
-  repositories unchanged.
+- Working directly on `main` is allowed for small, isolated changes. Keep
+  commits scoped, update owning topic docs / `gaps/` alongside code changes,
+  and leave unrelated sibling repositories unchanged.
+
+## Git worktrees
+
+- For multi-slice workstreams (or parallel milestones), start a sibling
+  worktree beside the primary checkout as `../tiptoi-manager-<slug>` (for
+  example, `../tiptoi-manager-m1-hardening` or `../tiptoi-manager-m2-mocks`) on
+  a dedicated branch off `main`.
+- Commit each verified slice inside the worktree, then merge each validated
+  slice into local `main` in the primary checkout so `main` stays green and
+  sibling workstreams stay current.
+- Android note: Gradle shares `~/.gradle` caches across worktrees, while each
+  worktree has its own `android/app/build/` and ignored `android/local.properties`
+  (copy or symlink `local.properties` locally if needed; never commit it).
+- When a workstream finishes, retire its worktree cleanly before handoff:
+  1. Verify all commits landed on `main` with
+     `git merge-base --is-ancestor <worktree-head> refs/heads/main`.
+  2. Stop any running processes (Gradle daemons, dev/mock servers) using that
+     worktree, and check for untracked or ignored files (such as `.local/`
+     artifacts) worth preserving—`git worktree remove` deletes ignored files
+     inside the worktree.
+  3. Remove the worktree from the primary checkout with
+     `git worktree remove <path>`, delete the merged branch, and verify with
+     `git worktree list`.
 
 ## Standard checks
 
