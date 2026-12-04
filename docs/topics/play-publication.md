@@ -37,6 +37,25 @@ the emulator launcher in color and with themed icons enabled.
 - [Internal upload and release checks](https://github.com/kzahel/tiptoi-manager/actions/runs/45880598065)
 - [Production and icon submission](https://github.com/kzahel/tiptoi-manager/actions/runs/45881855639)
 
+## Background transfers and German catalog update — 4 December 2026
+
+Google Play made 0.3.0 (108) available to internal testers and accepted the
+production submission of the same bundle with updated English, German and
+French listing text. The release adds queued transfers, progress notifications,
+cancellation and the anonymous German catalog for book details and covers.
+
+The first API edit for internal testing failed validation because Play needed
+the new foreground service declaration. Play Console accepted the signed
+candidate on the internal track and then exposed the `dataSync` form. The
+declaration covers user-initiated network downloads and local import/export.
+The promotion workflow matched Play's bundle checksum to the candidate before
+submitting production. Publishing overview showed the production release, the
+listing updates and the foreground service declaration in review together.
+
+- [Signed candidate and review video](https://github.com/kzahel/tiptoi-manager/releases/tag/v0.3.0-rc108)
+- [Physical pen and emulator checks](../acceptance.md#030-release-checks--2026-12-04)
+- [Production submission](https://github.com/kzahel/tiptoi-manager/actions/runs/47359711972)
+
 ## Release from Git
 
 1. Commit the intended app version, three localized notes, and reviewed listing
