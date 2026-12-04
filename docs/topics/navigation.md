@@ -18,7 +18,7 @@ then returns to My pens before leaving the app.
 | Book selections | Library | Family collection, individual additions and membership |
 | Review selection | Pen details / Book selections | Additions, existing matches and conflicts for the selected pen |
 | Book details | Any title row | Status, pen actions and management of phone copies |
-| Transfers | Activity / starting an operation | Current progress or the latest transfer in this session |
+| Transfers | Activity / starting an operation | Current progress, queued count, cancel action and latest outcome |
 | Help & about | Support | Setup steps, local-data explanation and licenses |
 
 Raw filenames, product IDs and catalog versions are available through the
@@ -27,9 +27,22 @@ search queries survive navigation and activity state restoration. Scans and
 catalog refreshes use a small busy indicator; completed status messages do not
 occupy every screen. Transfer errors remain available on the Transfers screen.
 
-Transfer presentation is in-memory session state, not a durable history,
-download queue, or background service. The underlying document-tree access,
-GME integrity checks and non-overwriting install policy remain in force.
-Installed files offer removal after confirmation; a verified local backup is
+Start another book transfer from its usual screen while the current one runs.
+Transfers execute in submission order. The Transfers screen shows the active
+item and the waiting count. Cancel stops the active item at the next cooperative
+check, and the next waiting item begins after cleanup. In a selection sync, books
+that finished before cancellation stay on the pen.
+
+The app keeps the screen awake while work is queued or running. Android's
+foreground service holds a bounded CPU wake lock for active transfers when
+switching apps or turning off the screen. On Android 13+, the first transfer
+started from the app can prompt for optional progress notifications. Transfers
+start immediately, and the notification permission can also be changed in system
+settings. Tapping the progress notification opens Transfers.
+If Android restricts a background service start, the queue continues while the
+app process is alive. Pending work and recent outcomes live in memory for this
+process. Keep the pen connected for pen transfers.
+
+Installed files offer removal after confirmation and a verified local backup is
 required before deletion. Optional phone downloads live in the book's three-dot
 menu. See [cleanup](cleanup.md) for file dates and backup behavior.

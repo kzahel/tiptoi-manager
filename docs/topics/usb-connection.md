@@ -59,4 +59,4 @@ actual physical versus synthetic-fixture evidence.
 
 References: [Android persistent document access](https://developer.android.com/training/data-storage/shared/documents-files#persist-permissions),
 [volume-specific picker](https://developer.android.com/reference/android/os/storage/StorageVolume#createOpenDocumentTreeIntent()),
-[USB device discovery](https://developer.android.com/develop/connectivity/usb/host#discover).
+[USB device discovery](https://developer.android.com/develop/connectivity/usb/host#discovering-d).

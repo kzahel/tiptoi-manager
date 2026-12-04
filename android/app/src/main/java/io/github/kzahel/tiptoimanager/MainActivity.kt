@@ -1,13 +1,16 @@
 package io.github.kzahel.tiptoimanager
 
+import android.Manifest
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -64,6 +67,7 @@ class MainActivity : ComponentActivity() {
     private var selectedKey: String? = null
     private var selectedFile: String? = null
     private var localPickerProfileId: String? = null
+    private val requestTransferNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
     private val chooseLocalFile = registerForActivityResult(object : ActivityResultContracts.OpenDocument() {
         override fun createIntent(context: Context, input: Array<String>): Intent = super.createIntent(context, input)
             .putExtra(DocumentsContract.EXTRA_INITIAL_URI,
@@ -73,13 +77,14 @@ class MainActivity : ComponentActivity() {
         localPickerProfileId = null
         if (uri != null && profileId != null) {
             val profile = app.viewedProfile
-            if (profile?.id != profileId || app.viewedPen == null) {
+            val pen = app.viewedPen
+            if (profile?.id != profileId || pen == null) {
                 showMessage(t(R.string.ui_install_gme), t(R.string.error_the_selected_pen_changed_review_the_destination_again))
             } else {
                 AlertDialog.Builder(this).setTitle(t(R.string.ui_install_gme_on_1_s, profile.name))
                     .setMessage(t(R.string.ui_local_gme_confirmation))
                     .setNegativeButton(t(R.string.ui_cancel), null).setPositiveButton(t(R.string.ui_install_on_pen)) { _, _ ->
-                        navigate(Screen.TRANSFERS); app.installLocal(uri, profileId)
+                        startTransfer { app.installLocal(uri, profileId, pen) }
                     }.show()
             }
         }
@@ -127,10 +132,11 @@ class MainActivity : ComponentActivity() {
             }
             Screen.entries.forEach { queries[it] = state.getString("query_${it.name}").orEmpty() }
         }
+        if (savedInstanceState == null && intent.action == TransferService.OPEN_TRANSFERS) screen = Screen.TRANSFERS
         drawer = DrawerLayout(this).apply { setScrimColor(0x660C251D) }
         root = column().apply { setBackgroundColor(pageColor) }
         root.setOnApplyWindowInsetsListener { view, insets ->
-            if (android.os.Build.VERSION.SDK_INT >= 30) {
+            if (Build.VERSION.SDK_INT >= 30) {
                 val bars = insets.getInsets(WindowInsets.Type.systemBars())
                 val keyboard = insets.getInsets(WindowInsets.Type.ime())
                 view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, keyboard.bottom))
@@ -150,10 +156,17 @@ class MainActivity : ComponentActivity() {
         render()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == TransferService.OPEN_TRANSFERS) navigate(Screen.TRANSFERS, false)
+    }
+
     override fun onResume() {
         super.onResume()
         app.changed = { if (!isFinishing && !isDestroyed) { connectionNavigation(); render() } }
         app.startConnectionWatch()
+        app.requestTransferService()
         usbState = UsbConnection.observe(this)
         connectionHandler.post(connectionPoll)
         app.progressed = { updateProgress() }
@@ -218,6 +231,23 @@ class MainActivity : ComponentActivity() {
         screen = destination
         drawer.closeDrawer(GravityCompat.START)
         render()
+    }
+
+    private fun startTransfer(enqueue: () -> Unit) {
+        val admitted = app.canQueueTransfer && !app.demoMode
+        navigate(Screen.TRANSFERS)
+        enqueue()
+        if (admitted && Build.VERSION.SDK_INT >= 33 && !app.transferNotificationsPrompted &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            app.transferNotificationsPrompted = true
+            requestTransferNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun navigateToProfile(profileId: String, destination: Screen) {
+        if (app.busy && profileId != app.selectedProfileId) return
+        app.selectProfile(profileId)
+        navigate(destination)
     }
 
     private fun createDrawer() {
@@ -326,7 +356,7 @@ class MainActivity : ComponentActivity() {
                 header.addView(iconButton(UiIcon.INFO, t(R.string.ui_file_details)) { fileDetails() })
                 if (selectedEntry() != null || selectedFile?.let { app.backup(it) } != null) {
                     val more = iconButton(UiIcon.MORE, t(R.string.ui_more_book_actions)) {}
-                    more.isEnabled = !app.busy
+                    more.isEnabled = app.canQueueTransfer
                     more.setOnClickListener { bookMenu(more) }
                     header.addView(more)
                 }
@@ -349,7 +379,10 @@ class MainActivity : ComponentActivity() {
             val connected = profile.identity.key == app.displayConnection?.identity?.key
             body.addView(navRow(UiIcon.PEN, profile.name, if (connected) p(R.plurals.ui_connected_1_d_audio_files, profile.files.size, profile.files.size)
                 else p(R.plurals.ui_last_seen_1_s_2_d_files, profile.files.size, dateTime(profile.lastSeen), profile.files.size)) {
-                app.selectProfile(profile.id); navigate(Screen.PEN)
+                navigateToProfile(profile.id, Screen.PEN)
+            }.apply {
+                isEnabled = !app.busy || profile.id == app.selectedProfileId
+                alpha = if (isEnabled) 1f else .45f
             })
         }
         gap(body, 16)
@@ -526,7 +559,7 @@ class MainActivity : ComponentActivity() {
                 app.setFamilyEnabled(profile.id, !profile.useFamily)
             })
             profile.additions.forEach { entry -> selectionRow(entry, profile.id) }
-            body.addView(action(t(R.string.ui_review_for_1_s, profile.name), false) { app.selectProfile(profile.id); navigate(Screen.PLAN) })
+            body.addView(action(t(R.string.ui_review_for_1_s, profile.name), false) { navigateToProfile(profile.id, Screen.PLAN) })
             gap(body, 20)
         }
         body.addView(action(t(R.string.ui_browse_books)) { navigate(Screen.BROWSE, false) })
@@ -573,9 +606,9 @@ class MainActivity : ComponentActivity() {
             else {
                 val fits = plan.additions.isEmpty() || (app.viewedPen?.free?.let { it >= plan.bytes + 1_048_576 } ?: true)
                 if (plan.additions.isEmpty() && plan.conflicts == 0) body.addView(chip(t(R.string.ui_all_selected_books_are_present), UiIcon.CHECK))
-                else body.addView(action(t(R.string.ui_add_selected_books)) { confirmSelection(plan, profile) }.apply {
-                    isEnabled = !app.busy && plan.additions.isNotEmpty() && plan.conflicts == 0 && fits && profile.identity.hasSerial
-                    alpha = if (isEnabled) 1f else .45f
+                else body.addView(transferAction(t(R.string.ui_add_selected_books),
+                    enabled = app.canQueueTransfer && plan.additions.isNotEmpty() && plan.conflicts == 0 && fits && profile.identity.hasSerial) {
+                    confirmSelection(plan, profile)
                 })
                 if (!fits) body.addView(action(t(R.string.ui_make_space_on_pen), false) { reviewOldest() })
                 if (!profile.identity.hasSerial) body.addView(text(t(R.string.ui_collection_sync_needs_a_recognized_pen_serial), 14, muted))
@@ -590,7 +623,7 @@ class MainActivity : ComponentActivity() {
             .setMessage(t(R.string.ui_1_d_files_2_s_3_d_downloads_needed_existing_pen_files_stay_in_place, plan.additions.size, size(plan.bytes), missingDownloads) +
                 if (app.audioRetention == AudioRetention.KEEP) t(R.string.ui_downloads_stay_on_this_phone_for_your_other_pens) else t(R.string.ui_transfer_only_audio_is_discarded_after_each_transfer))
             .setNegativeButton(t(R.string.ui_cancel), null).setPositiveButton(t(R.string.ui_add_books)) { _, _ ->
-                navigate(Screen.TRANSFERS); app.applySelection(plan)
+                startTransfer { app.applySelection(plan) }
             }.show()
     }
 
@@ -637,7 +670,7 @@ class MainActivity : ComponentActivity() {
                 }) }
             } else {
                 if (screen == Screen.DOWNLOADS) {
-                    if (!app.demoMode) body.addView(action(t(R.string.ui_install_gme), false) { pickLocalGme() }.apply { isEnabled = !app.busy })
+                    if (!app.demoMode) body.addView(transferAction(t(R.string.ui_install_gme), false) { pickLocalGme() })
                     body.addView(navRow(UiIcon.STORAGE, t(R.string.ui_phone_storage), size(app.audioUsage.total)) {
                         navigate(Screen.PHONE_STORAGE)
                     })
@@ -749,13 +782,15 @@ class MainActivity : ComponentActivity() {
         gap(body, 20)
         when (if (present && !connected) BookPrimaryAction.CONNECT else BookActions.primary(present, BookActions.removable(filename, file?.id), backup != null,
             cached, connected, entry != null, app.viewedPen?.free, bytes, app.audioRetention == AudioRetention.TRANSFER_ONLY)) {
-            BookPrimaryAction.REMOVE -> body.addView(action(t(R.string.ui_remove_from_pen), false) { liveFile?.let(::confirmRemove) }.apply {
+            BookPrimaryAction.REMOVE -> body.addView(transferAction(t(R.string.ui_remove_from_pen), false) { liveFile?.let(::confirmRemove) }.apply {
                 setTextColor(0xFF9B2A22.toInt())
             })
-            BookPrimaryAction.RESTORE -> body.addView(action(t(R.string.ui_restore_to_pen)) { backup?.let(::confirmRestore) })
-            BookPrimaryAction.INSTALL -> body.addView(action(t(R.string.ui_install_on_pen)) { entry?.let(::confirmInstall) })
-            BookPrimaryAction.DOWNLOAD -> body.addView(action(t(R.string.ui_download_to_phone)) { entry?.let { navigate(Screen.TRANSFERS); app.download(it) } })
-            BookPrimaryAction.DOWNLOAD_INSTALL -> body.addView(action(t(R.string.ui_download_install)) { entry?.let { confirmInstall(it, true) } })
+            BookPrimaryAction.RESTORE -> body.addView(transferAction(t(R.string.ui_restore_to_pen)) { backup?.let(::confirmRestore) })
+            BookPrimaryAction.INSTALL -> body.addView(transferAction(t(R.string.ui_install_on_pen)) { entry?.let(::confirmInstall) })
+            BookPrimaryAction.DOWNLOAD -> body.addView(transferAction(t(R.string.ui_download_to_phone)) {
+                entry?.let { startTransfer { app.download(it) } }
+            })
+            BookPrimaryAction.DOWNLOAD_INSTALL -> body.addView(transferAction(t(R.string.ui_download_install)) { entry?.let { confirmInstall(it, true) } })
             BookPrimaryAction.CONNECT -> body.addView(action(t(R.string.ui_connect_a_pen)) { navigate(Screen.PEN, false) })
             BookPrimaryAction.MAKE_SPACE -> body.addView(action(t(R.string.ui_make_space_on_pen)) { reviewOldest() })
             BookPrimaryAction.NONE -> if (present) body.addView(text(t(R.string.ui_shared_support_file), 14, muted))
@@ -811,24 +846,43 @@ class MainActivity : ComponentActivity() {
             return
         }
         val entry = app.catalog.find { it.cacheKey == transfer.bookKey }
-        val symbol = if (transfer.running) UiIcon.TRANSFER else if (transfer.failed) UiIcon.INFO else UiIcon.CHECK
-        val heading = if (transfer.running) t(R.string.ui_1_s_in_progress, taskText(transfer.action)) else if (transfer.failed) t(R.string.ui_task_failed, taskText(transfer.action)) else t(R.string.ui_task_complete, taskText(transfer.action))
+        val symbol = when {
+            transfer.running -> UiIcon.TRANSFER
+            transfer.failed || transfer.canceled -> UiIcon.INFO
+            else -> UiIcon.CHECK
+        }
+        val heading = when {
+            transfer.running -> t(R.string.ui_1_s_in_progress, taskText(transfer.action))
+            transfer.failed -> t(R.string.ui_task_failed, taskText(transfer.action))
+            transfer.canceled -> t(R.string.ui_transfer_canceled)
+            else -> t(R.string.ui_task_complete, taskText(transfer.action))
+        }
         val summary = card()
         summary.addView(icon(symbol, if (transfer.failed) 0xFF9B2A22.toInt() else green, 48)); gap(summary, 20)
         summary.addView(text(heading, 25, ink, true)); gap(summary, 12)
         summary.addView(text(entry?.let(app::title) ?: transfer.title, 17, ink))
         transfer.target?.let { gap(summary, 8); summary.addView(text(t(R.string.ui_to_1_s, it), 15, muted)) }
-        progressLabel = text(transfer.stage, 14, muted)
-        gap(summary, 16); summary.addView(progressLabel)
+        if (!transfer.canceled) {
+            progressLabel = text(transfer.stage, 14, muted)
+            gap(summary, 16); summary.addView(progressLabel)
+        }
         if (transfer.running) {
             progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
             summary.addView(progressBar, LinearLayout.LayoutParams(-1, dp(8)).apply { topMargin = dp(16) })
-            gap(summary, 14); summary.addView(text(t(R.string.ui_keep_the_app_open_and_the_pen_connected), 13, muted))
+            if (transfer.target != null) {
+                gap(summary, 14); summary.addView(text(t(R.string.ui_keep_the_pen_connected_until_done), 13, muted))
+            }
+            val queue = app.transferQueue.value
+            val waiting = if (queue.active == null) (queue.queued.size - 1).coerceAtLeast(0) else queue.queued.size
+            if (waiting > 0) {
+                gap(summary, 12); summary.addView(text(q(R.plurals.ui_queued_transfers, waiting), 14, muted))
+            }
+            summary.addView(action(t(R.string.ui_cancel), primary = false, enabled = true) { app.cancelActiveTransfer() })
         }
         body.addView(summary); gap(body, 24)
         if (!transfer.running) {
             if (transfer.filename == "@selection") body.addView(action(t(R.string.ui_review_selection)) { navigate(Screen.PLAN) })
-            else if (transfer.action != "Install local" || !transfer.failed) {
+            else if (transfer.action != "Install local" || (!transfer.failed && !transfer.canceled)) {
                 body.addView(action(t(R.string.ui_view_book)) { openBook(entry, transfer.filename) })
             }
         }
@@ -890,8 +944,9 @@ class MainActivity : ComponentActivity() {
                 if (downloadFirst) t(R.string.ui_downloads_temporarily_verifies_the_pen_copy_then_discards_the_phone) else
                     if (app.audioRetention == AudioRetention.TRANSFER_ONLY) t(R.string.ui_phone_download_deleted_after_a_verified_install) else "")
             .setNegativeButton(t(R.string.ui_cancel), null).setPositiveButton(t(R.string.ui_install)) { _, _ ->
-                navigate(Screen.TRANSFERS)
-                if (downloadFirst) app.downloadAndInstall(entry, profile.id) else app.install(entry, profile.id)
+                startTransfer {
+                    if (downloadFirst) app.downloadAndInstall(entry, profile.id, pen) else app.install(entry, profile.id, pen)
+                }
             }.show()
     }
 
@@ -904,12 +959,12 @@ class MainActivity : ComponentActivity() {
                     AlertDialog.Builder(this@MainActivity).setTitle(if (app.cached(entry)) t(R.string.ui_re_download_phone_copy_773303) else t(R.string.ui_download_phone_copy_9fea6b))
                         .setMessage(t(R.string.ui_1_s_2_s_saved_on_this_phone_for_offline_installation, app.title(entry), size(entry.size)))
                         .setNegativeButton(t(R.string.ui_cancel), null).setPositiveButton(t(R.string.ui_download)) { _, _ ->
-                            navigate(Screen.TRANSFERS); app.download(entry)
+                            startTransfer { app.download(entry) }
                         }.show()
                     true
                 }
             }
-            if (entry?.let(app::cached) == true || selectedBackup(entry) != null) {
+            if (!app.busy && (entry?.let(app::cached) == true || selectedBackup(entry) != null)) {
                 menu.add(t(R.string.ui_manage_phone_copies)).setOnMenuItemClickListener { managePhoneCopies(); true }
             }
             menu.add(t(R.string.ui_phone_storage)).setOnMenuItemClickListener { navigate(Screen.PHONE_STORAGE); true }
@@ -994,21 +1049,23 @@ class MainActivity : ComponentActivity() {
 
     private fun confirmRemove(file: PenFile) {
         val profile = app.viewedProfile ?: return
+        val pen = app.viewedPen ?: return
         val shared = app.visibleFiles.any { it.id == file.id && it.name != file.name } == true
         val warning = if (shared) t(R.string.ui_other_files_share_this_audio_id_and_will_stay_on_the_pen_related_con) else ""
         AlertDialog.Builder(this).setTitle(t(R.string.ui_remove_from_1_s, profile.name))
             .setMessage(t(R.string.ui_1_s_free_up_2_s_on_the_pen_a_verified_backup_will_be_kept_on_this_ph, titleFor(file.name), size(file.size), warning))
             .setNegativeButton(t(R.string.ui_cancel), null).setPositiveButton(t(R.string.ui_remove)) { _, _ ->
-                navigate(Screen.TRANSFERS); app.remove(file, profile.id)
+                startTransfer { app.remove(file, profile.id, pen) }
             }.show()
     }
 
     private fun confirmRestore(backup: RemovalBackup) {
         val profile = app.viewedProfile ?: return
+        val pen = app.viewedPen ?: return
         AlertDialog.Builder(this).setTitle(t(R.string.ui_restore_to_1_s, profile.name))
             .setMessage(t(R.string.ui_1_s_2_s_from_this_phone_s_backup_existing_filenames_are_preserved, titleFor(backup.filename), size(backup.size)))
             .setNegativeButton(t(R.string.ui_cancel), null).setPositiveButton(t(R.string.ui_restore)) { _, _ ->
-                navigate(Screen.TRANSFERS); app.restore(backup, profile.id)
+                startTransfer { app.restore(backup, profile.id, pen) }
             }.show()
     }
 
@@ -1024,7 +1081,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun pickLocalGme() {
-        if (app.busy || app.demoMode) return
+        if (!app.canQueueTransfer || app.demoMode) return
         val profile = app.viewedProfile
         if (profile == null || app.viewedPen == null) {
             startConnection(profile)
@@ -1101,13 +1158,16 @@ class MainActivity : ComponentActivity() {
         addView(icon(symbol, green, 17)); addView(text(label, 14, green, true), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(10) })
         layoutParams = LinearLayout.LayoutParams(-2, -2)
     }
-    private fun action(label: String, primary: Boolean = true, action: () -> Unit) = Button(this).apply {
+    private fun transferAction(label: String, primary: Boolean = true, enabled: Boolean = app.canQueueTransfer, action: () -> Unit) =
+        action(label, primary, enabled, action)
+
+    private fun action(label: String, primary: Boolean = true, enabled: Boolean = !app.busy, action: () -> Unit) = Button(this).apply {
         text = label; textSize = 16f; isAllCaps = false; setTextColor(if (primary) Color.WHITE else green)
         setTypeface(typeface, Typeface.BOLD); minHeight = dp(52)
         background = ripple(if (primary) green else pageColor, 14)
         stateListAnimator = null
         elevation = if (primary) dp(2).toFloat() else 0f
-        isEnabled = !app.busy; alpha = if (isEnabled) 1f else .45f
+        isEnabled = enabled; alpha = if (isEnabled) 1f else .45f
         setOnClickListener { action() }
         setPadding(dp(12), dp(12), dp(12), dp(12))
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(4) }

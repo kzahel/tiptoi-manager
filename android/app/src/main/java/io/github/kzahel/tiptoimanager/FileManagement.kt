@@ -45,14 +45,24 @@ object BookActions {
 data class FileDigest(val bytes: Long, val sha256: String)
 object RawIntegrity {
     fun inspect(input: InputStream, expectedSize: Long, progress: (Long) -> Unit = {}): FileDigest =
-        copy(input, null, expectedSize, progress)
-    fun copy(input: InputStream, output: OutputStream?, expectedSize: Long, progress: (Long) -> Unit = {}): FileDigest {
+        inspect(input, expectedSize, CancellationCheck.NONE, progress)
+
+    fun inspect(input: InputStream, expectedSize: Long, cancel: CancellationCheck, progress: (Long) -> Unit = {}): FileDigest =
+        copy(input, null, expectedSize, cancel, progress)
+
+    fun copy(input: InputStream, output: OutputStream?, expectedSize: Long, progress: (Long) -> Unit = {}): FileDigest =
+        copy(input, output, expectedSize, CancellationCheck.NONE, progress)
+
+    fun copy(input: InputStream, output: OutputStream?, expectedSize: Long, cancel: CancellationCheck,
+             progress: (Long) -> Unit = {}): FileDigest {
         require(expectedSize >= 0)
         val digest = MessageDigest.getInstance("SHA-256")
         val buffer = ByteArray(64 * 1024)
         var total = 0L
         while (true) {
+            cancel.checkCancelled()
             val count = input.read(buffer)
+            cancel.checkCancelled()
             if (count < 0) break
             total += count
             check(total <= expectedSize) { t(R.string.error_the_file_grew_or_its_size_is_unavailable_rescan_before_trying_again) }

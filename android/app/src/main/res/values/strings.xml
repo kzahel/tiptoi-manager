@@ -260,8 +260,6 @@
     <string name="msg_installed_and_verified_phone_cleanup_failed_use_phone_storage">"Installed and verified · phone cleanup failed; use Phone storage"</string>
     <!-- ManagerApp.kt:  if (audioRetention == AudioRetention.TRANSFER_ONLY) completionNote =  -->
     <string name="msg_installed_and_verified_phone_download_deleted">"Installed and verified · phone download deleted"</string>
-    <!-- ManagerApp.kt:          record(storage.scan(selected.tree))         completionNote =  -->
-    <string name="msg_installed_and_verified_temporary_phone_copy_deleted">"Installed and verified · temporary phone copy deleted"</string>
     <!-- ManagerApp.kt:          try { action() } catch (e: Exception) { error = e.message ?:  -->
     <string name="msg_operation_failed_reconnect_and_try_again">"Operation failed. Reconnect and try again."</string>
     <!-- PenStorage.kt:  }.map { Triple(it.name, it.size, it.id) }.toSet()) {                  -->
@@ -274,8 +272,6 @@
     <string name="msg_phone_downloads_deleted_pen_backups_kept">"Phone downloads deleted. Pen backups kept."</string>
     <!-- ManagerApp.kt: String?, val filename: String, val title: String, val stage: String =  -->
     <string name="msg_preparing">"Preparing"</string>
-    <!-- ManagerApp.kt: Removed from pen · phone backup kept"                         else -&gt;  -->
-    <string name="msg_read_back_verified">"Read-back verified"</string>
     <!-- PenStorage.kt:  {                 RawIntegrity.inspect(it, size) { bytes -&gt; progress( | PenStorage.kt: ; descriptor.fileDescriptor.sync()             }             progress( -->
     <string name="msg_reading_back_from_pen">"Reading back from pen"</string>
     <!-- PenStorage.kt:             RawIntegrity.inspect(it, target.size) { bytes -&gt; progress( | PenStorage.kt: e backup even when delete or confirmation fails.             progress( -->
@@ -286,14 +282,10 @@
     <string name="msg_removal_could_not_be_confirmed_the_phone_backup_is_safe_scan_again">"Removal could not be confirmed. The phone backup is safe; scan again."</string>
     <!-- ManagerApp.kt: ge, bytes -&gt; progress(stage, bytes, file.size) }             status =  -->
     <string name="msg_removed_from_pen_a_verified_backup_is_saved_on_this_phone">"Removed from pen. A verified backup is saved on this phone."</string>
-    <!-- ManagerApp.kt:     "Download" -&gt; "Saved offline"                         "Remove" -&gt;  -->
-    <string name="msg_removed_from_pen_phone_backup_kept">"Removed from pen · phone backup kept"</string>
     <!-- PenStorage.kt: rint) { "The pen changed. The backup is safe." }             progress( -->
     <string name="msg_removing_from_pen">"Removing from pen"</string>
     <!-- ManagerApp.kt: , bytes -&gt; progress(stage, bytes, backup.size) }             status =  -->
     <string name="msg_restored_and_read_back_verified_phone_backup_retained">"Restored and read-back verified. Phone backup retained."</string>
-    <!-- ManagerApp.kt: ompletionNote ?: when (label) {                         "Download" -&gt;  -->
-    <string name="msg_saved_offline">"Saved offline"</string>
     <!-- ManagerApp.kt: e Download &amp; install." }         fetchToCache(entry)         status =  -->
     <string name="msg_saved_offline_1_s_size_product_id_and_checksum_verified">"Saved offline: %1$s. Size, product ID and checksum verified."</string>
     <!-- PenStorage.kt:        RawIntegrity.copy(it, output, target.size) { bytes -&gt; progress( | PenStorage.kt:       val partial = File(folder, "content.part")             progress( -->
@@ -577,8 +569,6 @@
     <string name="ui_isbn_not_available">"ISBN not available"</string>
     <!-- MainActivity.kt: etTitle("Download storage")             .setSingleChoiceItems(arrayOf( -->
     <string name="ui_keep_downloads_reuse_audio_offline">"Keep downloads\nReuse audio offline"</string>
-    <!-- MainActivity.kt: Margin = dp(16) })             gap(summary, 14); summary.addView(text( -->
-    <string name="ui_keep_the_app_open_and_the_pen_connected">"Keep the app open and the pen connected."</string>
     <!-- MainActivity.kt:         body.addView(navRow(UiIcon.DOWNLOAD, "3. Download &amp; install",  -->
     <string name="ui_keep_the_pen_connected_until_done">"Keep the pen connected until done."</string>
     <!-- MainActivity.kt: lled books", if (connected) "Audio files: ${profile.files.size}" else  -->
@@ -878,4 +868,9 @@
     <string name="error_custom_product_in_use">"Book code %1$d is already used by %2$s on this pen."</string>
     <string name="error_local_gme_too_large">"This .gme file exceeds the 2 GB limit."</string>
     <string name="msg_checking_local_file">"Checking the selected audio file"</string>
+    <string name="ui_transfer_canceled">"Transfer canceled"</string>
+    <plurals name="ui_queued_transfers">
+        <item quantity="one">"%1$d transfer queued"</item>
+        <item quantity="other">"%1$d transfers queued"</item>
+    </plurals>
 </resources>

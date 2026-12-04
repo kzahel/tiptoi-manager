@@ -2,8 +2,7 @@
 
 `UsbSmokeInstrumentation` is in the separate Android test APK, not the manager
 APK. It invokes the real application's storage, catalog, cache and install
-operations without touching the foreground UI. For physical-pen modes, grant
-the pen folder normally through the manager first and explicitly select the
+operations. For physical-pen modes, grant the pen folder normally through the manager first and explicitly select the
 authorized phone.
 
 Build and install matching app/test APKs with the same signing configuration:
@@ -26,9 +25,11 @@ adb -s YOUR_EMULATOR shell am instrument -w -r -e virtualUsbSuite true \
 
 The suite uses synthetic pen headers and GME data in the debug app's private
 cache. It exercises Android's document queries, file descriptors, free-space
-reporting, verified transfers, backups, profiles, and provider faults. It
-cleans up its fixtures after every run. No folder grant or catalog download is
-required. Preview and release CI run both this suite and `-e demoReadOnly true`
+reporting, verified transfers, backups, profiles, and provider faults. It also
+uses synthetic queue work to verify that the foreground service runs after
+moving the activity to the background, then stops after cancellation and queue
+drain. It cleans up its fixtures after every run. No folder grant or catalog
+download is required. Preview and release CI run both this suite and `-e demoReadOnly true`
 and require `INSTRUMENTATION_CODE: -1` from each. Release manifest checks keep
 the debug provider out of the production app.
 

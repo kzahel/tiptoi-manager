@@ -84,7 +84,7 @@ subject, and the expected workflow/ref pairs. In Play Console grant
 Pen Library app access for app information, testing and production releases,
 and store presence. Leave account-wide grants empty. See
 [Play API setup](https://developers.google.com/android-publisher/getting_started)
-and [GitHub federation](https://github.com/google-github-actions/auth#workload-identity-federation).
+and [GitHub federation](https://github.com/google-github-actions/auth#workload-identity-federation-through-a-service-account).
 
 `PLAY_UPLOAD_KEYSTORE_BASE64` and `PLAY_UPLOAD_STORE_PASSWORD` are signing
 credentials. `CATALOG_CLIENT_ID` and `CATALOG_CLIENT_SECRET` configure the
@@ -101,8 +101,18 @@ Keep recovery material and account identifiers in private publisher inventory.
 - Removing a book creates a verified phone backup; uninstall/clear app storage
   erases local copies/backups. Sync only adds; it never evicts extra pen files.
 - File modification dates are not last-played dates.
-- Only INTERNET is requested in the manifest. USB access uses Android's explicit
-  folder picker; no broad storage, location, advertising-ID or account permission.
+- The manifest declares `INTERNET` for direct publisher requests and
+  `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_DATA_SYNC` for active transfers.
+  `WAKE_LOCK` keeps the CPU awake during foreground-service transfers.
+  On Android 13+, the app asks once per session when a user starts a transfer
+  without notification permission. Optional `POST_NOTIFICATIONS` access
+  controls whether progress appears in the notification drawer.
+  USB access uses Android's explicit folder picker.
+- Before publishing a release targeting SDK 34 or higher with this service,
+  complete the **Foreground service declaration** in Google Play Console.
+  Provide the justification for `dataSync` and a demo video showing a user
+  starting a transfer and its progress while the service runs.
+  [Google Play foreground service requirements](https://support.google.com/googleplay/android-developer/answer/13392821)
 - No telemetry SDK or first-party collection. Direct publisher requests expose
   ordinary network/request information; privacy policy explains that. Do not
   claim that the app never contacts external servers or assume publisher logs

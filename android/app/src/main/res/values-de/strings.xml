@@ -134,23 +134,19 @@
     <string name="msg_installed_and_verified_1_s_temporary_phone_copy_deleted">"Installiert und geprüft: %1$s. Temporäre Smartphone-Kopie gelöscht."</string>
     <string name="msg_installed_and_verified_phone_cleanup_failed_use_phone_storage">"Installiert und geprüft · Bereinigung fehlgeschlagen; öffne Smartphone-Speicher"</string>
     <string name="msg_installed_and_verified_phone_download_deleted">"Installiert und geprüft · Smartphone-Download gelöscht"</string>
-    <string name="msg_installed_and_verified_temporary_phone_copy_deleted">"Installiert und geprüft · temporäre Smartphone-Kopie gelöscht"</string>
     <string name="msg_operation_failed_reconnect_and_try_again">"Vorgang fehlgeschlagen. Verbinde den Stift erneut und versuche es noch einmal."</string>
     <string name="msg_other_inventory_changes_were_observed_the_phone_backup_is_safe_scan">"Weitere Inventaränderungen wurden erkannt. Die Smartphone-Sicherung ist erhalten. Lies den Stift erneut ein."</string>
     <string name="msg_phone_backups_deleted">"Smartphone-Sicherungen gelöscht."</string>
     <string name="msg_phone_download_deleted">"Smartphone-Download gelöscht."</string>
     <string name="msg_phone_downloads_deleted_pen_backups_kept">"Smartphone-Downloads gelöscht. Stiftsicherungen bleiben erhalten."</string>
     <string name="msg_preparing">"Wird vorbereitet"</string>
-    <string name="msg_read_back_verified">"Durch Zurücklesen geprüft"</string>
     <string name="msg_reading_back_from_pen">"Datei wird vom Stift zurückgelesen"</string>
     <string name="msg_rechecking_pen_file">"Stiftdatei wird erneut geprüft"</string>
     <string name="msg_refresh_the_catalog_to_browse_books">"Aktualisiere den Katalog, um Bücher zu entdecken."</string>
     <string name="msg_removal_could_not_be_confirmed_the_phone_backup_is_safe_scan_again">"Das Entfernen konnte nicht bestätigt werden. Die Smartphone-Sicherung ist erhalten. Lies den Stift erneut ein."</string>
     <string name="msg_removed_from_pen_a_verified_backup_is_saved_on_this_phone">"Vom Stift entfernt. Eine geprüfte Sicherung ist auf diesem Smartphone gespeichert."</string>
-    <string name="msg_removed_from_pen_phone_backup_kept">"Vom Stift entfernt · Smartphone-Sicherung behalten"</string>
     <string name="msg_removing_from_pen">"Datei wird vom Stift entfernt"</string>
     <string name="msg_restored_and_read_back_verified_phone_backup_retained">"Wiederhergestellt und durch Zurücklesen geprüft. Smartphone-Sicherung bleibt erhalten."</string>
-    <string name="msg_saved_offline">"Offline gespeichert"</string>
     <string name="msg_saved_offline_1_s_size_product_id_and_checksum_verified">"Offline gespeichert: %1$s. Größe, Produkt-ID und Prüfsumme geprüft."</string>
     <string name="msg_saving_phone_backup">"Smartphone-Sicherung wird gespeichert"</string>
     <string name="msg_selected_books">"Ausgewählte Bücher"</string>
@@ -303,7 +299,6 @@
     <string name="ui_installed_books">"Installierte Bücher"</string>
     <string name="ui_isbn_not_available">"ISBN nicht verfügbar"</string>
     <string name="ui_keep_downloads_reuse_audio_offline">"Downloads behalten\nAudiodateien offline wiederverwenden"</string>
-    <string name="ui_keep_the_app_open_and_the_pen_connected">"Lass die App geöffnet und den Stift verbunden."</string>
     <string name="ui_keep_the_pen_connected_until_done">"Lass den Stift bis zum Abschluss verbunden."</string>
     <string name="ui_last_observed_audio_files_1_d">"Zuletzt erfasste Audiodateien: %1$d"</string>
     <string name="ui_last_observed_free_space_1_s">"Zuletzt erfasster freier Speicher · %1$s"</string>
@@ -478,4 +473,9 @@
     <string name="error_custom_product_in_use">"Der Buchcode %1$d wird auf diesem Stift bereits von %2$s verwendet."</string>
     <string name="error_local_gme_too_large">"Diese .gme-Datei überschreitet das Limit von 2 GB."</string>
     <string name="msg_checking_local_file">"Ausgewählte Audiodatei wird geprüft"</string>
+    <string name="ui_transfer_canceled">"Übertragung abgebrochen"</string>
+    <plurals name="ui_queued_transfers">
+        <item quantity="one">"%1$d Übertragung in der Warteschlange"</item>
+        <item quantity="other">"%1$d Übertragungen in der Warteschlange"</item>
+    </plurals>
 </resources>

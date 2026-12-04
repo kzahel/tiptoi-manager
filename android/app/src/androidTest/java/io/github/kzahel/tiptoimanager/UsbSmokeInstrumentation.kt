@@ -19,7 +19,10 @@ class UsbSmokeInstrumentation : Instrumentation() {
         val results = Bundle()
         try {
             if (arguments.getString("virtualUsbSuite") == "true") {
-                results.putString("stream", VirtualUsbSafSuite(targetContext).run())
+                val app = targetContext.applicationContext as ManagerApp
+                waitIdle(app)
+                val saf = VirtualUsbSafSuite(targetContext).run()
+                results.putString("stream", saf + TransferServiceSmoke(this, app).run())
                 finish(Activity.RESULT_OK, results)
                 return
             }
@@ -68,6 +71,13 @@ class UsbSmokeInstrumentation : Instrumentation() {
                     check(app.book(app.catalog.first().filename, app.catalog.first().id) != null)
                     val retention = app.audioRetention
                     val previousTransfer = app.transfer
+                    val previousQueue = app.transferQueue.value
+                    check(app.penSession.state.value.demoMode && app.library.state.value.demoMode)
+                    val demoProfile = checkNotNull(app.viewedProfile)
+                    val demoPen = checkNotNull(app.viewedPen)
+                    val demoFile = demoPen.files.first()
+                    val demoBackup = RemovalBackup(app.cacheDir, demoFile.name, demoFile.size, demoFile.id,
+                        demoFile.modifiedAt, demoPen.fingerprint, "", 0L)
                     val operations: List<() -> Unit> = listOf(
                         { app.updateAudioRetention(if (retention == AudioRetention.KEEP) AudioRetention.TRANSFER_ONLY else AudioRetention.KEEP) },
                         { app.clearPhoneAudio(false) }, { app.clearPhoneAudio(true) },
@@ -75,12 +85,16 @@ class UsbSmokeInstrumentation : Instrumentation() {
                         { app.selectContent(app.catalog.first(), null, true) },
                         { app.download(app.catalog.first()) },
                         { app.install(app.catalog.first()) },
+                        { app.downloadAndInstall(app.catalog.first()) },
+                        { app.installLocal(demoFile.uri, demoProfile.id) },
+                        { app.remove(demoFile) },
+                        { app.restore(demoBackup) },
                         { app.applySelection(app.plan()!!) }
                     )
                     operations.forEach { action ->
                         runOnMainSync { action() }
                         check(!app.busy && app.failure && app.status == t(R.string.ui_demo_readonly))
-                        check(app.transfer == previousTransfer)
+                        check(app.transfer == previousTransfer && app.transferQueue.value == previousQueue)
                         check(app.audioRetention == retention)
                         check(marker.readText() == "Disposable demo guard fixture")
                         check(profileFile.takeIf { it.exists() }?.readBytes()?.toList() == before)
@@ -88,6 +102,7 @@ class UsbSmokeInstrumentation : Instrumentation() {
                     runOnMainSync { app.selectProfile(app.knownProfiles.last().id) }
                     runOnMainSync { app.setDemo(false) }
                     check(app.selectedProfileId == selection)
+                    check(!app.penSession.state.value.demoMode && !app.library.state.value.demoMode)
                     check(profileFile.takeIf { it.exists() }?.readBytes()?.toList() == before)
                     results.putBoolean("demoMutationsBlocked", true)
                     results.putBoolean("realSelectionAndProfilesPreserved", true)

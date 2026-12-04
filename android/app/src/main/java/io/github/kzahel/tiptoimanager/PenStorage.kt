@@ -25,16 +25,32 @@ class PenStorage(resolver: ContentResolver) {
     fun install(snapshot: PenSnapshot, entry: CatalogEntry, cached: File, progress: (String, Long) -> Unit) =
         core.install(snapshot.toVolumeSnapshot(), entry, cached, progress)
 
+    fun install(snapshot: PenSnapshot, entry: CatalogEntry, cached: File,
+        cancel: CancellationCheck, progress: (String, Long) -> Unit) =
+        core.install(snapshot.toVolumeSnapshot(), entry, cached, cancel, progress)
+
     fun installLocal(snapshot: PenSnapshot, filename: String, staged: File, source: GmeResult,
                      progress: (String, Long) -> Unit) =
         core.installLocal(snapshot.toVolumeSnapshot(), filename, staged, source, progress)
 
+    fun installLocal(snapshot: PenSnapshot, filename: String, staged: File, source: GmeResult,
+        cancel: CancellationCheck, progress: (String, Long) -> Unit) =
+        core.installLocal(snapshot.toVolumeSnapshot(), filename, staged, source, cancel, progress)
+
     fun restore(snapshot: PenSnapshot, backup: RemovalBackup, entry: CatalogEntry? = null, progress: (String, Long) -> Unit) =
         core.restore(snapshot.toVolumeSnapshot(), backup, entry, progress)
+
+    fun restore(snapshot: PenSnapshot, backup: RemovalBackup, entry: CatalogEntry? = null,
+        cancel: CancellationCheck, progress: (String, Long) -> Unit) =
+        core.restore(snapshot.toVolumeSnapshot(), backup, entry, cancel, progress)
 
     fun remove(snapshot: PenSnapshot, selected: PenFile, backupRoot: File,
                progress: (String, Long) -> Unit): RemovalBackup =
         core.remove(snapshot.toVolumeSnapshot(), selected.toVolumeFile(), backupRoot, progress)
+
+    fun remove(snapshot: PenSnapshot, selected: PenFile, backupRoot: File,
+        cancel: CancellationCheck, progress: (String, Long) -> Unit): RemovalBackup =
+        core.remove(snapshot.toVolumeSnapshot(), selected.toVolumeFile(), backupRoot, cancel, progress)
 
     private fun PenSnapshot.toVolumeSnapshot() =
         PenVolumeSnapshot(tree.toString(), fingerprint, files.map { it.toVolumeFile() }, free, identity)

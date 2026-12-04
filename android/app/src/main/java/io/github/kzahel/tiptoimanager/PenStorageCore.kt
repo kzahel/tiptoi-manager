@@ -55,32 +55,52 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
         return PenVolumeSnapshot(treeId, sha256(raw), files, free, identity)
     }
 
-    fun install(snapshot: PenVolumeSnapshot, entry: CatalogEntry, cached: File, progress: (String, Long) -> Unit) {
+    fun install(snapshot: PenVolumeSnapshot, entry: CatalogEntry, cached: File, progress: (String, Long) -> Unit) =
+        install(snapshot, entry, cached, CancellationCheck.NONE, progress)
+
+    fun install(snapshot: PenVolumeSnapshot, entry: CatalogEntry, cached: File, cancel: CancellationCheck,
+                progress: (String, Long) -> Unit) {
+        cancel.checkCancelled()
         progress(t(R.string.msg_checking_cached_file), 0)
-        val source = cached.inputStream().buffered().use { Gme.inspect(it, entry.size, entry.id) }
-        copyVerified(snapshot, entry.filename, cached, source.size, source.sha256, progress,
+        val source = cached.inputStream().buffered().use { Gme.inspect(it, entry.size, entry.id, cancel = cancel) }
+        copyVerified(snapshot, entry.filename, cached, source.size, source.sha256, progress, cancel,
             alternate = entry.legacyFilename?.let { it to entry.id })
     }
 
     fun installLocal(snapshot: PenVolumeSnapshot, filename: String, staged: File, source: GmeResult,
-                     progress: (String, Long) -> Unit) {
+                     progress: (String, Long) -> Unit) =
+        installLocal(snapshot, filename, staged, source, CancellationCheck.NONE, progress)
+
+    fun installLocal(snapshot: PenVolumeSnapshot, filename: String, staged: File, source: GmeResult,
+                     cancel: CancellationCheck, progress: (String, Long) -> Unit) {
+        cancel.checkCancelled()
         require(source.id in 0..999) { t(R.string.error_unsupported_custom_product_id) }
-        copyVerified(snapshot, filename, staged, source.size, source.sha256, progress, uniqueProductId = source.id)
+        copyVerified(snapshot, filename, staged, source.size, source.sha256, progress, cancel, uniqueProductId = source.id)
     }
 
-    fun restore(snapshot: PenVolumeSnapshot, backup: RemovalBackup, entry: CatalogEntry? = null, progress: (String, Long) -> Unit) {
+    fun restore(snapshot: PenVolumeSnapshot, backup: RemovalBackup, entry: CatalogEntry? = null, progress: (String, Long) -> Unit) =
+        restore(snapshot, backup, entry, CancellationCheck.NONE, progress)
+
+    fun restore(snapshot: PenVolumeSnapshot, backup: RemovalBackup, entry: CatalogEntry? = null,
+                cancel: CancellationCheck, progress: (String, Long) -> Unit) {
+        cancel.checkCancelled()
         progress(t(R.string.msg_checking_backup), 0)
-        val source = backup.file.inputStream().buffered().use { RawIntegrity.inspect(it, backup.size) }
+        val source = backup.file.inputStream().buffered().use { RawIntegrity.inspect(it, backup.size, cancel) }
         check(source.sha256 == backup.sha256) { t(R.string.error_the_phone_backup_changed_it_was_not_restored) }
         val alternate = entry?.legacyFilename?.let { legacy ->
             (if (legacy.equals(backup.filename, true)) entry.filename else legacy) to entry.id
         }
-        copyVerified(snapshot, backup.filename, backup.file, backup.size, backup.sha256, progress, alternate = alternate)
+        copyVerified(snapshot, backup.filename, backup.file, backup.size, backup.sha256, progress, cancel, alternate = alternate)
     }
 
     /** A verified, durably saved phone copy is required before the delete call. */
     fun remove(snapshot: PenVolumeSnapshot, selected: PenVolumeFile, backupRoot: File,
-               progress: (String, Long) -> Unit): RemovalBackup {
+               progress: (String, Long) -> Unit): RemovalBackup =
+        remove(snapshot, selected, backupRoot, CancellationCheck.NONE, progress)
+
+    fun remove(snapshot: PenVolumeSnapshot, selected: PenVolumeFile, backupRoot: File,
+               cancel: CancellationCheck, progress: (String, Long) -> Unit): RemovalBackup {
+        cancel.checkCancelled()
         check(BookActions.removable(selected.name, selected.id)) { t(R.string.error_shared_support_files_cannot_be_removed_here) }
         check(snapshot.files.any { sameFile(it, selected) }) { t(R.string.error_select_a_file_from_the_scanned_pen_first) }
         val fresh = scan(snapshot.treeId)
@@ -92,6 +112,7 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
             localOps.availableBytes(backupRoot) >= target.size + 1_048_576) {
             t(R.string.msg_the_phone_needs_more_space_for_a_backup_nothing_was_removed_from_the)
         }
+        cancel.checkCancelled()
         val folder = File(backupRoot, UUID.randomUUID().toString()).apply { check(mkdir()) { t(R.string.error_could_not_create_a_backup_folder) } }
         var verified = false
         try {
@@ -99,14 +120,15 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
             progress(t(R.string.msg_saving_phone_backup), 0)
             val copied = partial.outputStream().use { output ->
                 val result = volume.openRead(target.docId)?.buffered()?.use {
-                    RawIntegrity.copy(it, output, target.size) { bytes -> progress(t(R.string.msg_saving_phone_backup), bytes) }
+                    RawIntegrity.copy(it, output, target.size, cancel) { bytes -> progress(t(R.string.msg_saving_phone_backup), bytes) }
                 } ?: error(t(R.string.error_could_not_read_the_selected_file_nothing_was_removed))
                 output.fd.sync()
                 result
             }
             progress(t(R.string.msg_checking_phone_backup), 0)
-            val checked = partial.inputStream().buffered().use { RawIntegrity.inspect(it, target.size) }
+            val checked = partial.inputStream().buffered().use { RawIntegrity.inspect(it, target.size, cancel) }
             check(checked.sha256 == copied.sha256) { t(R.string.error_backup_verification_failed_nothing_was_removed) }
+            cancel.checkCancelled()
             val savedFile = File(folder, "content.gme")
             check(partial.renameTo(savedFile)) { t(R.string.error_could_not_finalize_the_backup_nothing_was_removed) }
             val backup = RemovalBackup(folder, target.name, target.size, target.id, target.modifiedAt,
@@ -114,18 +136,21 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
             backup.saveManifest()
             localOps.syncDirectory(folder)
             localOps.syncDirectory(backupRoot)
+            cancel.checkCancelled()
             verified = true // From here, retain the backup even when delete or confirmation fails.
             progress(t(R.string.msg_rechecking_pen_file), 0)
+            cancel.checkCancelled()
             val current = scan(snapshot.treeId)
             check(current.fingerprint == snapshot.fingerprint && current.files.any { sameFile(it, target) }) {
                 t(R.string.msg_the_pen_or_file_changed_the_backup_is_safe_the_file_was_not_removed)
             }
             val original = volume.openRead(target.docId)?.buffered()?.use {
-                RawIntegrity.inspect(it, target.size) { bytes -> progress(t(R.string.msg_rechecking_pen_file), bytes) }
+                RawIntegrity.inspect(it, target.size, cancel) { bytes -> progress(t(R.string.msg_rechecking_pen_file), bytes) }
             } ?: error(t(R.string.error_could_not_recheck_the_file_the_backup_is_safe))
             check(original.sha256 == checked.sha256) { t(R.string.error_the_pen_file_changed_during_backup_it_was_not_removed) }
             check(fingerprint(volume.list(snapshot.treeId)) == snapshot.fingerprint) { t(R.string.error_the_pen_changed_the_backup_is_safe) }
             progress(t(R.string.msg_removing_from_pen), target.size)
+            cancel.checkCancelled()
             check(volume.delete(target.docId)) { t(R.string.error_removal_was_not_confirmed_the_phone_backup_is_safe_scan_again) }
             val after = scan(snapshot.treeId)
             check(after.fingerprint == snapshot.fingerprint && after.files.none { it.name.equals(target.name, true) }) {
@@ -145,8 +170,9 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
         a.size == b.size && a.id == b.id && a.modifiedAt == b.modifiedAt
 
     private fun copyVerified(snapshot: PenVolumeSnapshot, filename: String, cached: File, size: Long,
-                             sha256: String, progress: (String, Long) -> Unit, uniqueProductId: Int? = null,
-                             alternate: Pair<String, Int>? = null) {
+                             sha256: String, progress: (String, Long) -> Unit, cancel: CancellationCheck,
+                             uniqueProductId: Int? = null, alternate: Pair<String, Int>? = null) {
+        cancel.checkCancelled()
         require(Catalog.safeFilename(filename))
         val fresh = scan(snapshot.treeId)
         check(fresh.fingerprint == snapshot.fingerprint) { t(R.string.error_the_connected_pen_changed_scan_it_again) }
@@ -160,19 +186,22 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
         val stageName = ".tiptoi-manager-${UUID.randomUUID()}.part"
         var staging: String? = null
         try {
+            cancel.checkCancelled()
             val created = volume.createTemp(snapshot.treeId, stageName)
             val target = created.id
             staging = target
             check(created.name == stageName) { t(R.string.error_the_provider_changed_the_temporary_filename) }
             check(created.supportsRename) { t(R.string.error_this_storage_provider_cannot_safely_finalize_an_install) }
+            cancel.checkCancelled()
             volume.writeSynced(target) { output ->
                 cached.inputStream().buffered().use { input ->
-                    RawIntegrity.copy(input, output, size) { bytes -> progress(t(R.string.msg_copying_to_pen), bytes) }
+                    RawIntegrity.copy(input, output, size, cancel) { bytes -> progress(t(R.string.msg_copying_to_pen), bytes) }
                 }
             }
             progress(t(R.string.msg_reading_back_from_pen), 0)
+            cancel.checkCancelled()
             val checked = volume.openRead(target)?.buffered()?.use {
-                RawIntegrity.inspect(it, size) { bytes -> progress(t(R.string.msg_reading_back_from_pen), bytes) }
+                RawIntegrity.inspect(it, size, cancel) { bytes -> progress(t(R.string.msg_reading_back_from_pen), bytes) }
             } ?: error(t(R.string.error_could_not_verify_the_transferred_file))
             check(checked.sha256 == sha256) { t(R.string.error_read_back_hash_differs_from_the_phone_copy) }
             if (uniqueProductId != null) checkUnusedProduct(scan(snapshot.treeId), uniqueProductId)
@@ -183,6 +212,7 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
             check(currentDocuments.none { it.name.equals(filename, true) } && !alternateExists) {
                 t(R.string.error_the_destination_appeared_during_transfer_preserving_it)
             }
+            cancel.checkCancelled()
             val final = try {
                 volume.rename(target, filename)
                     ?: error(t(R.string.error_could_not_finalize_the_verified_file))

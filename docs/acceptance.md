@@ -3,6 +3,22 @@
 Evidence is limited to the operations listed here. Raw screenshots,
 inventories, phone endpoints and pen identity data stay private.
 
+## M1 Slice 3 — foreground transfer queue
+
+An isolated headless Android 35 emulator passed both `virtualUsbSuite` and
+`demoReadOnly` (`INSTRUMENTATION_CODE: -1`). The synthetic transfer exercised
+the Android foreground service after moving the activity to the background,
+canceled the active item, verified temporary-file cleanup before the waiting
+item ran, and checked service shutdown. The emulator also verified the activity's
+screen-on flag, the partial wake lock after backgrounding, and wake-lock release
+after service destruction and queue drain. The next queued transfer restarted
+the service after destruction. The foreground service passed with notifications
+disabled. With permission granted, the app posted a notification
+with the active title, stage, progress and link back to Transfers. JVM tests
+also exercised cancellation during pen copy, read-back, backup copy, and
+pen-file recheck. Background and screen-off transfers have yet to be verified
+on a physical pen.
+
 ## Virtual USB SAF emulator suite — 2026-12-04 (M1 Slice 2)
 
 On an isolated headless Android 35 emulator (`x86_64`, `google_apis`), the
@@ -109,7 +125,8 @@ before renaming the temporary file to its final GME filename.
 Existing destination filenames are refused. Provider rename support is required.
 On a caught transfer error, the app attempts to remove only its own temporary
 file. Power loss, process death or disconnect can leave a `.tiptoi-manager-*.part`
-file; automatic recovery is not implemented. Keep the app open during transfers.
+file. Automatic recovery is tracked in the engineering backlog.
+[Interrupted staging files](milestones/backlog.md#engineering--hardware-compatibility)
 No overwrite or firmware operation is implemented. Reviewed additive multi-pen
 selections are covered separately below. Manual
 removal and restoration are covered separately below.

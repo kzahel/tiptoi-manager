@@ -1,9 +1,9 @@
 # Browse 80-item cap and full-tree re-renders
 
-[`MainActivity.kt`](../android/app/src/main/java/io/github/kzahel/tiptoimanager/MainActivity.kt#L258-L261)
+[`MainActivity.kt`](../android/app/src/main/java/io/github/kzahel/tiptoimanager/MainActivity.kt#L288-L291)
 rebuilds the entire view tree via `root.removeAllViews()` on state updates and
 renders book lists inside a plain `ScrollView` capped at `entries.take(80)`
-([`MainActivity.kt`](../android/app/src/main/java/io/github/kzahel/tiptoimanager/MainActivity.kt#L670-L679)).
+([`MainActivity.kt`](../android/app/src/main/java/io/github/kzahel/tiptoimanager/MainActivity.kt#L703-L712)).
 This resets scroll position on updates, prevents browsing the full catalog
 without searching, and blocks visual cover grids and dark-mode polish.
 

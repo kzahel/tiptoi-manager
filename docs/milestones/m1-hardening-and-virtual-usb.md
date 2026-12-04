@@ -1,6 +1,6 @@
 # M1: Hardening, Storage Seam & Virtual USB Testing
 
-Status: **In progress (Slices 1–2 landed)**. Target: establish rock-solid safety seams,
+Status: **In progress (Slices 1–3 landed)**. Target: establish rock-solid safety seams,
 automated virtual-USB test coverage, reliable background transfers, and
 catalog/cover research *before* migrating the UI in M3.
 
@@ -8,7 +8,7 @@ Related: [`../architecture.md`](../architecture.md),
 [`../topics/usb-connection.md`](../topics/usb-connection.md),
 [`../topics/book-metadata.md`](../topics/book-metadata.md),
 [`../topics/device-smoke.md`](../topics/device-smoke.md),
-[`../../gaps/transfers-require-foreground-and-no-queue.md`](../../gaps/transfers-require-foreground-and-no-queue.md).
+[`backlog.md`](backlog.md#engineering--hardware-compatibility).
 
 ## Goals
 
@@ -54,20 +54,20 @@ Related: [`../architecture.md`](../architecture.md),
   and the release manifest excluded the provider. Cable compatibility and
   playback require physical acceptance. [Device smoke](../topics/device-smoke.md)
 
-### Slice 3 — State extraction & cancelable foreground TransferQueue
-- Pull pen session, catalog/metadata, profile, and phone-storage state out of
-  `ManagerApp.kt` into focused Kotlin repositories exposing `StateFlow` (or
-  observable state holders) ready for Compose in M3.
-- Build a sequential, cancelable `TransferQueue` (multiple queued
-  downloads/installs/removals/restores; clean cancellation cleans up `.part`
-  staging files and preserves completed items).
-- Add an Android foreground service + progress notification during active
-  transfers (with appropriate `foregroundServiceType="dataSync"` / notification
-  handling for API 26–36) so switching apps no longer risks killing a transfer.
-- Keep existing `MainActivity` working cleanly on top of the new state layer so
-  we can ship stability improvements before M3 if desired.
-- **Gate:** Unit tests for queue ordering, cancellation, failure isolation,
-  and `.part` cleanup + emulator smoke check.
+### Slice 3 — State extraction & cancelable foreground TransferQueue *(Landed)*
+- `PenSessionStore`, `LibraryStore` and `PhoneStorageStore` publish snapshots
+  through `ObservableState`. `ManagerApp` exposes the existing UI and smoke-runner
+  entry points, including demo write guards.
+- `TransferQueue` runs content transfers in FIFO order and records their
+  outcomes. Cooperative cancellation cleans up staging, preserves verified
+  backups, and leaves finalized books in place. Queued pen writes recheck the
+  approved destination.
+- Android's data-sync foreground service shows progress and opens Transfers
+  from the notification. In-app cancellation and the foreground service work
+  with notification access disabled.
+- **Gate:** JVM ordering, failure isolation and cancellation tests, plus
+  foreground-service and demo-write-guard smoke checks on Android 35.
+  [Acceptance](../acceptance.md#m1-slice-3--foreground-transfer-queue)
 
 ### Slice 4 — Catalog locales (FR/IT) & cover-coverage research spike
 - Investigate Ravensburger's public CSV feeds and `ttapiv2` locale endpoints
@@ -85,6 +85,5 @@ Related: [`../architecture.md`](../architecture.md),
 
 - All 4 slices verified with unit + emulator checks (and a read-only sanity
   check on a real pen before any Play release).
-- Close [the foreground transfer and queue gap](../../gaps/transfers-require-foreground-and-no-queue.md).
 - Update [`../architecture.md`](../architecture.md) and archive this plan to
   `archive/`.

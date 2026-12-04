@@ -39,7 +39,9 @@ M1–M3 stabilize the core everyday experience. Pull an item into its own
   providers fail to expose the pen volume or lack rename support.
 - **Interrupted `.part` file recovery:**
   Safely detect and offer cleanup for orphaned `.tiptoi-manager-*.part` files
-  left behind by abrupt cable unplugs or power loss.
+  left behind by abrupt cable unplugs, process death or power loss. Cooperative
+  cancellation while the pen is accessible removes the active transfer's
+  staging file.
 - **QEMU virtual USB mass-storage testing:**
   Optionally attach a virtual FAT32 disk image in CI emulator runs to test
   `UsbManager` / `StorageVolume` detection above the SAF `DocumentsProvider`

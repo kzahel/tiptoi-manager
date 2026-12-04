@@ -1,7 +1,7 @@
 # Architecture
 
 Status: **contract** for `v0.2.2` (current), with **target** seams marked
-explicitly for M1–M3. Updated: **2026-12-04**.
+explicitly for later slices. Updated: **2026-12-04**.
 
 Pen Library is an offline-first, account-free Android USB manager for tiptoi
 pens (`io.github.kzahel.tiptoimanager`, `.debug` for previews). All state—pen
@@ -19,8 +19,9 @@ All Kotlin sources currently live in one package under
 | **Pen storage safety** | `PenStorageCore.kt`, `PenVolume.kt` | JVM-testable identity, inventory, staged install/restore, and verified backup-before-delete. `PenVolume` and `LocalStorageOps` supply pen and phone storage operations. |
 | **USB & SAF adapters** | `PenStorage.kt`, `SafPenVolume.kt`, `UsbConnection.kt` | URI-based app API, USB discovery, SAF document-tree queries, `AndroidLocalStorageOps` (`StatFs` + `Os.fsync`), file-descriptor sync, and free-space inspection. |
 | **Covers & demo** | `CoverImages.kt`, `DemoLibrary.kt`, `UiText.kt`, `UiIcon.kt` | Bounded cover download/memory (12 MiB)/disk (64 MiB) cache, read-only demo dataset, in-app locale override, programmatic vector icons. |
-| **App coordinator** | `ManagerApp.kt` (443 lines) | `Application` subclass holding mutable state, single-thread worker, USB attach/detach broadcast receiver, 3-second polling watch, catalog/download/install/sync orchestration. |
-| **UI** | `MainActivity.kt` (1,151 lines) | Single `ComponentActivity` with programmatic `LinearLayout` / `ScrollView` / `DrawerLayout` screens and full-tree `root.removeAllViews()` re-renders. |
+| **App state** | `ManagerApp.kt`, `PenSessionStore.kt`, `LibraryStore.kt`, `PhoneStorageStore.kt`, `ObservableState.kt` | Android application facade, USB attach/detach and polling, observable pen session and demo overlay, catalog/metadata, downloads and backups. |
+| **Transfers** | `BookTransfers.kt`, `TransferQueue.kt`, `TransferCancellation.kt`, `TransferService.kt` | FIFO content transfers on one worker, cooperative cancellation through network and storage, in-memory outcomes, and an Android data-sync foreground service. |
+| **UI** | `MainActivity.kt` | Single `ComponentActivity` with programmatic `LinearLayout` / `ScrollView` / `DrawerLayout` screens and full-tree `root.removeAllViews()` re-renders. |
 
 ## Hard Invariants (Must Not Regress)
 
@@ -51,16 +52,20 @@ contracts:
    Filesystem `COLUMN_LAST_MODIFIED` is not playback history. Never advertise
    true least-recently-played (LRU) eviction without hardware evidence.
 6. **Strict network & privacy boundaries** ([book-metadata](topics/book-metadata.md)):
-   Only `INTERNET` permission; direct HTTPS requests to allowlisted Ravensburger
+   `INTERNET` is used for direct HTTPS requests to allowlisted Ravensburger
    hosts only (`cdn.ravensburger.de`, `ttapiv2.ravensburger.com`,
    `oauth.ravensburger.com`, `www.ravensburger.de`, `ravensburger.cloud`). Auth
    headers never follow redirects. Never send pen identity, inventory, or
-   household selections over the network.
+   household selections over the network. Android requires
+   `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_DATA_SYNC` for active transfers.
+   `WAKE_LOCK` lets the service hold a bounded CPU wake lock while the queue is
+   active. On Android 13+, the notification drawer requires optional
+   `POST_NOTIFICATIONS` access.
 7. **No bundled copyrighted media** ([book-metadata](topics/book-metadata.md), [play-publication](topics/play-publication.md)):
    Never commit or bundle Ravensburger `.gme` audio or publisher cover artwork;
    store media uses the original demo library.
 
-## Target Architecture (Planned: M1–M3)
+## Milestone Architecture
 
 M1–M3 extend storage testing, app state, UI, and catalog support while
 keeping the pure domain logic intact.
@@ -71,11 +76,14 @@ keeping the pure domain logic intact.
    exercises `SafPenVolume` through Android SAF on CI emulators. Release
    manifest checks verify the provider is excluded. Physical USB and playback
    have separate acceptance checks. [Device smoke](topics/device-smoke.md)
-2. **Repositories & transfer queue — M1:**
-   Replace the god-object `ManagerApp` state with reactive `StateFlow`
-   repositories (pen session, catalog/metadata, profiles, phone storage) and a
-   cancelable, multi-item **TransferQueue** backed by an Android foreground
-   service/notification so transfers survive app backgrounding.
+2. **Repositories and foreground transfer queue (M1 Slice 3, landed).**
+   The repositories publish snapshots through dependency-free `ObservableState`.
+   The transfer queue serializes book downloads, installs, selection syncs,
+   removals and restores. The service tracks the active item and stops after
+   cleanup and queue drain. Final rename and delete each check for cancellation
+   before committing. A canceled removal retains any backup that has reached durable
+   verification, and a canceled selection sync keeps earlier finalized books.
+   Pending work and recent outcomes live in the app process. [Navigation](topics/navigation.md)
 3. **Jetpack Compose + Material 3 UI — M3 (after M2 mock baseline):**
    Replace imperative `MainActivity.kt` view builders with Compose screens,
    `LazyColumn`/`LazyVerticalGrid` (removing the 80-item browse cap), Material 3

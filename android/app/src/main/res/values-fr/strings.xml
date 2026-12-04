@@ -137,23 +137,19 @@
     <string name="msg_installed_and_verified_1_s_temporary_phone_copy_deleted">"Installé et vérifié : %1$s. Copie temporaire du téléphone supprimée."</string>
     <string name="msg_installed_and_verified_phone_cleanup_failed_use_phone_storage">"Installé et vérifié · échec du nettoyage ; ouvrez Stockage du téléphone"</string>
     <string name="msg_installed_and_verified_phone_download_deleted">"Installé et vérifié · téléchargement du téléphone supprimé"</string>
-    <string name="msg_installed_and_verified_temporary_phone_copy_deleted">"Installé et vérifié · copie temporaire du téléphone supprimée"</string>
     <string name="msg_operation_failed_reconnect_and_try_again">"Échec de l’opération. Reconnectez le stylet et réessayez."</string>
     <string name="msg_other_inventory_changes_were_observed_the_phone_backup_is_safe_scan">"D’autres changements de l’inventaire ont été détectés. La sauvegarde du téléphone est conservée ; relancez l’analyse."</string>
     <string name="msg_phone_backups_deleted">"Sauvegardes du téléphone supprimées."</string>
     <string name="msg_phone_download_deleted">"Téléchargement du téléphone supprimé."</string>
     <string name="msg_phone_downloads_deleted_pen_backups_kept">"Téléchargements du téléphone supprimés. Sauvegardes des stylets conservées."</string>
     <string name="msg_preparing">"Préparation"</string>
-    <string name="msg_read_back_verified">"Vérifié par relecture"</string>
     <string name="msg_reading_back_from_pen">"Relecture depuis le stylet"</string>
     <string name="msg_rechecking_pen_file">"Nouvelle vérification du fichier du stylet"</string>
     <string name="msg_refresh_the_catalog_to_browse_books">"Actualisez le catalogue pour parcourir les livres."</string>
     <string name="msg_removal_could_not_be_confirmed_the_phone_backup_is_safe_scan_again">"La suppression n’a pas pu être confirmée. La sauvegarde du téléphone est conservée ; relancez l’analyse."</string>
     <string name="msg_removed_from_pen_a_verified_backup_is_saved_on_this_phone">"Supprimé du stylet. Une sauvegarde vérifiée est enregistrée sur ce téléphone."</string>
-    <string name="msg_removed_from_pen_phone_backup_kept">"Supprimé du stylet · sauvegarde du téléphone conservée"</string>
     <string name="msg_removing_from_pen">"Suppression du stylet"</string>
     <string name="msg_restored_and_read_back_verified_phone_backup_retained">"Restauré et vérifié par relecture. Sauvegarde du téléphone conservée."</string>
-    <string name="msg_saved_offline">"Enregistré hors connexion"</string>
     <string name="msg_saved_offline_1_s_size_product_id_and_checksum_verified">"Enregistré hors connexion : %1$s. Taille, identifiant du produit et somme de contrôle vérifiés."</string>
     <string name="msg_saving_phone_backup">"Enregistrement de la sauvegarde du téléphone"</string>
     <string name="msg_selected_books">"Livres sélectionnés"</string>
@@ -313,7 +309,6 @@
     <string name="ui_installed_books">"Livres installés"</string>
     <string name="ui_isbn_not_available">"ISBN indisponible"</string>
     <string name="ui_keep_downloads_reuse_audio_offline">"Conserver les téléchargements\nRéutiliser l’audio hors connexion"</string>
-    <string name="ui_keep_the_app_open_and_the_pen_connected">"Gardez l’application ouverte et le stylet connecté."</string>
     <string name="ui_keep_the_pen_connected_until_done">"Gardez le stylet connecté jusqu’à la fin."</string>
     <string name="ui_last_observed_audio_files_1_d">"Dernier inventaire audio : %1$d fichiers"</string>
     <string name="ui_last_observed_free_space_1_s">"Dernier espace libre observé · %1$s"</string>
@@ -492,4 +487,10 @@
     <string name="error_custom_product_in_use">"Le code livre %1$d est déjà utilisé sur ce stylet par %2$s."</string>
     <string name="error_local_gme_too_large">"Ce fichier .gme dépasse la limite de 2 Go."</string>
     <string name="msg_checking_local_file">"Vérification du fichier audio sélectionné"</string>
+    <string name="ui_transfer_canceled">"Transfert annulé"</string>
+    <plurals name="ui_queued_transfers">
+        <item quantity="one">"%1$d transfert en attente"</item>
+        <item quantity="many">"%1$d transferts en attente"</item>
+        <item quantity="other">"%1$d transferts en attente"</item>
+    </plurals>
 </resources>

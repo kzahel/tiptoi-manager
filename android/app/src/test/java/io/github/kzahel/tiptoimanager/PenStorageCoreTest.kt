@@ -438,6 +438,66 @@ class PenStorageCoreTest {
         progress: (String, Long) -> Unit = noProgress,
     ) = core.install(initial, catalogEntry, cache(content), progress)
 
+    @Test fun cancellationDuringInstallCopyDeletesOnlyTheStagingFile() {
+        val bytes = FakePenVolume.gme(PRODUCT, size = LARGE_SIZE)
+        val token = TransferCancelToken()
+        assertThrows(TransferCancelledException::class.java) {
+            core.install(snapshot, entry.copy(size = bytes.size.toLong()), cache(bytes), token) { stage, copied ->
+                if (stage == t(R.string.msg_copying_to_pen) && copied in 1L until bytes.size.toLong()) token.cancel()
+            }
+        }
+        assertStageCleaned()
+    }
+
+    @Test fun cancellationDuringInstallReadBackDeletesOnlyTheStagingFile() {
+        val bytes = FakePenVolume.gme(PRODUCT, size = LARGE_SIZE)
+        val token = TransferCancelToken()
+        assertThrows(TransferCancelledException::class.java) {
+            core.install(snapshot, entry.copy(size = bytes.size.toLong()), cache(bytes), token) { stage, read ->
+                if (stage == t(R.string.msg_reading_back_from_pen) && read in 1L until bytes.size.toLong()) token.cancel()
+            }
+        }
+        assertStageCleaned()
+    }
+
+    @Test fun cancellationDuringBackupCopyDiscardsIncompleteBackupAndKeepsThePenFile() {
+        val bytes = FakePenVolume.gme(PRODUCT, size = LARGE_SIZE)
+        val initial = installRemovalFixture(bytes)
+        val token = TransferCancelToken()
+        assertThrows(TransferCancelledException::class.java) {
+            core.remove(initial, initial.files.single(), backupRoot, token, duringBackup { token.cancel() })
+        }
+        assertNoDeleteOrBackup()
+        assertArrayEquals(bytes, pen.bytes(NAME))
+    }
+
+    @Test fun cancellationDuringRemovalRecheckKeepsTheVerifiedBackupAndPenFile() {
+        val bytes = FakePenVolume.gme(PRODUCT, size = LARGE_SIZE)
+        val initial = installRemovalFixture(bytes)
+        val token = TransferCancelToken()
+        assertThrows(TransferCancelledException::class.java) {
+            core.remove(initial, initial.files.single(), backupRoot, token) { stage, read ->
+                if (stage == t(R.string.msg_rechecking_pen_file) && read in 1L until bytes.size.toLong()) token.cancel()
+            }
+        }
+        assertTrue(volume.deleteRequests.isEmpty())
+        assertArrayEquals(bytes, pen.bytes(NAME))
+        assertBackup(initial, bytes)
+    }
+
+    @Test fun cancellationAtTheDeleteBoundaryPreservesBothCopies() {
+        val initial = installRemovalFixture()
+        val token = TransferCancelToken()
+        assertThrows(TransferCancelledException::class.java) {
+            core.remove(initial, initial.files.single(), backupRoot, token) { stage, _ ->
+                if (stage == t(R.string.msg_removing_from_pen)) token.cancel()
+            }
+        }
+        assertTrue(volume.deleteRequests.isEmpty())
+        assertArrayEquals(content, pen.bytes(NAME))
+        assertBackup(initial)
+    }
+
     private fun installLarge() {
         val bytes = FakePenVolume.gme(PRODUCT, size = LARGE_SIZE)
         core.install(snapshot, entry.copy(size = bytes.size.toLong()), cache(bytes), noProgress)

@@ -122,6 +122,11 @@ object Gme {
 
     fun inspect(input: InputStream, expectedSize: Long? = null, expectedId: Int? = null,
                 copyTo: OutputStream? = null,
+                progress: (Long) -> Unit = {}): GmeResult =
+        inspect(input, expectedSize, expectedId, copyTo, CancellationCheck.NONE, progress)
+
+    fun inspect(input: InputStream, expectedSize: Long? = null, expectedId: Int? = null,
+                copyTo: OutputStream? = null, cancel: CancellationCheck,
                 progress: (Long) -> Unit = {}): GmeResult {
         val digest = MessageDigest.getInstance("SHA-256")
         val header = ByteArray(24)
@@ -130,7 +135,9 @@ object Gme {
         var size = 0L
         var sum = 0L
         while (true) {
+            cancel.checkCancelled()
             val count = input.read(buffer)
+            cancel.checkCancelled()
             if (count < 0) break
             for (i in 0 until count) {
                 val index = size + i
@@ -142,6 +149,7 @@ object Gme {
             digest.update(buffer, 0, count)
             require(expectedSize == null || size <= expectedSize) { t(R.string.error_file_is_larger_than_advertised) }
             progress(size)
+            cancel.checkCancelled()
             copyTo?.write(buffer, 0, count)
         }
         require(size >= 28) { t(R.string.error_gme_file_is_incomplete) }
@@ -156,17 +164,29 @@ object Gme {
 }
 
 object Downloads {
-    fun fetch(url: String, destination: File, expectedSize: Long? = null, progress: (Long) -> Unit = {}) {
+    fun fetch(url: String, destination: File, expectedSize: Long? = null, progress: (Long) -> Unit = {}) =
+        fetch(url, destination, expectedSize, CancellationCheck.NONE, progress)
+
+    fun fetch(url: String, destination: File, expectedSize: Long? = null, cancel: CancellationCheck,
+              progress: (Long) -> Unit = {}) {
         var current = url
         repeat(6) {
+            cancel.checkCancelled()
             require(Catalog.allowedUrl(current)) { t(R.string.error_download_source_must_be_the_ravensburger_https_cdn) }
             val connection = URI(current).toURL().openConnection() as HttpsURLConnection
             connection.connectTimeout = 20_000
             connection.readTimeout = 30_000
             connection.setRequestProperty("User-Agent", PublisherHttp.AGENT)
             connection.instanceFollowRedirects = false
+            var registration: AutoCloseable? = null
             try {
+                registration = cancel.onCancel {
+                    // Disconnect may itself block on the connection implementation.
+                    Thread({ runCatching { connection.disconnect() } }, "cancel-download").start()
+                }
+                cancel.checkCancelled()
                 val code = connection.responseCode
+                cancel.checkCancelled()
                 if (code in listOf(301, 302, 303, 307, 308)) {
                     val location = connection.getHeaderField("Location") ?: error(t(R.string.error_redirect_has_no_destination))
                     current = URI(current).resolve(location).toString()
@@ -178,7 +198,9 @@ object Downloads {
                             val buffer = ByteArray(64 * 1024)
                             var total = 0L
                             while (true) {
+                                cancel.checkCancelled()
                                 val n = input.read(buffer)
+                                cancel.checkCancelled()
                                 if (n < 0) break
                                 total += n
                                 check(total <= limit) { t(R.string.error_download_exceeded_the_expected_size) }
@@ -188,9 +210,16 @@ object Downloads {
                             check(expectedSize == null || total == expectedSize) { t(R.string.error_download_ended_before_all_bytes_arrived) }
                         }
                     }
+                    cancel.checkCancelled()
                     return
                 }
-            } finally { connection.disconnect() }
+            } catch (failure: Exception) {
+                cancel.checkCancelled()
+                throw failure
+            } finally {
+                registration?.close()
+                connection.disconnect()
+            }
         }
         error(t(R.string.error_too_many_download_redirects))
     }
