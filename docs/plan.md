@@ -78,12 +78,15 @@ usage means **stability and effortless basic flows come first**.
   modify `system/download.log` or another USB-readable file? Needs a controlled
   hardware experiment before promising automatic "load what my child just tapped"
   prompts ([gap](../gaps/missing-book-tap-detection-unproven.md)).
-- **Non-German catalogs & cover coverage:** On 2026-12-04, the station CSV
-  returned 321 German-oriented GME entries (no FR/IT CSV feeds found), and
-  `ttapiv2` returned HTTP 200 with 0 products across DE/FR/IT/NL (`en_GB` 404)
-  despite valid OAuth. Existing caches remain preserved, but new installs get
-  no publisher covers while `ttapiv2` is empty; we need to watch whether
-  Ravensburger restores or replaces that feed before M3 cover rollout
+- **Non-German catalogs & cover coverage:** On 2026-12-04, official tiptoi
+  Manager 5.3 inspection confirmed German metadata moved to
+  `https://api.tiptoi.ravensburger.com/api/v2/catalog/de_DE` (340 products, all
+  with covers, works **anonymously without OAuth**; 318/318 distinct filenames
+  match `tiptoi2.csv`, while JSON `gameFiles[].id` is no longer the GME audio
+  ID). Legacy `ttapiv2.ravensburger.com` returns empty arrays. Regional FR (81),
+  IT (20), and NL (77) feeds on `api.tiptoi.ravensburger.com` return HTTP 401
+  anonymously (official Manager uses `sso.ravensburger.de/token` app OAuth);
+  FR/IT audio `.gme` files are publicly hosted on Ravensburger's CDNs
   ([gap](../gaps/catalog-german-only-and-cover-coverage.md)).
 - **Hardware matrix:** Only a fourth-generation pen on Pixel 7a has full
   physical acceptance; a second pen, reboot recovery across devices, and

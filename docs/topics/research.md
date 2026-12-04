@@ -101,6 +101,68 @@ pages provide leads for a follow-up download-source check.
 The parser replay and M2/M3 design are recorded in the
 [cover audit](book-metadata.md#m1-slice-4-coverage-audit-2026-12-04).
 
+### Official tiptoi Manager 5.3 and regional catalogs (2026-12-04)
+
+Follow-up inspection of Ravensburger's official tiptoi Manager 5.3 installers
+and live Windows 11 VM runs explained why `ttapiv2.ravensburger.com` returned
+empty payloads and established how regional catalogs work today:
+
+- **Production host change:** Official Manager 5.3 uses
+  `https://api.tiptoi.ravensburger.com/api/v2` instead of
+  `ttapiv2.ravensburger.com`. On 2026-12-04, an **anonymous** `GET` to
+  `https://api.tiptoi.ravensburger.com/api/v2/catalog/de_DE` returned **HTTP 200
+  with 340 products** (158 book-category entries, 186 separate audiobook/song
+  entries, 332 products with at least one GME, and 345 GME references across
+  **318 distinct filenames**), with three image variants (dimensions 70, 210,
+  360) for all 340 products on `ravensburger.cloud/images/produktseiten/`. It
+  also returned `Last-Modified` and `Cache-Control: public, max-age=3600`, and
+  honored `If-Modified-Since` with **HTTP 304**.
+- **Platforms & account requirement:** Ravensburger distributes tiptoi Manager
+  5.3 for Windows 10 (21H1+/x64, Authenticode-signed) and macOS Big Sur 11+
+  (universal Intel/Apple Silicon). Standard book browsing and GME downloads are
+  **account-free** (verified in fresh Windows runs for FR and IT with no user
+  login and no pen attached). Accounts are documented only for legacy paid
+  2nd-generation audiobooks/songs.
+- **Regional catalog coverage & OAuth:** The official 5.3 client fetches
+  application OAuth tokens from `https://sso.ravensburger.de/token`
+  (`grant_type=client_credentials`, separate client ID from the legacy
+  `oauth.ravensburger.com` flow) and requests `/api/v2/catalog/{locale}` and
+  `/api/v2/config/{locale}/{WIN|MAC}` on `api.tiptoi.ravensburger.com`.
+
+| Locale | Legacy `ttapiv2` anonymous | Current `api.tiptoi` anonymous | Official 5.3 client evidence |
+| --- | --- | --- | --- |
+| `de_DE` | 200, empty | **200** | **340 products**, all 340 with 3 cover variants (1,020 image URLs total). |
+| `fr_FR` | 200, empty | 401 | **81 products** indexed; all 81 article IDs had public `/360/` JPEGs; standard GME downloaded account-free. |
+| `it_IT` | 200, empty | 401 | **20 products** indexed (legacy assortment); all 20 article IDs had public `/360/` JPEGs; standard GME downloaded account-free. |
+| `nl_NL` | 200, empty | 401 | **77 products** indexed; all 77 article IDs had public `/360/` JPEGs. |
+| `en_GB` | 404 | 401 | Mapped in binary; first-run picker offers DE, FR, IT, NL, RU (Ravensburger states there is no English-only assortment). |
+
+- **Critical migration pitfall (`gameFiles[].id` ≠ GME audio ID):** On
+  `api.tiptoi.ravensburger.com`, `gameFiles[].id` is a backend catalog record
+  ID rather than the pen's embedded GME audio product ID (for example, article
+  `49230` reports JSON file ID `459`, whereas both CDN `.gme` headers and
+  `tiptoi2.csv` identify audio ID `248`; four independent header probes
+  confirmed the mismatch). Across all 318 distinct DE filenames in the new JSON,
+  **318/318 matched `tiptoi2.csv` by case-insensitive filename** (316 by
+  filename + version), while **0 matched** on filename + JSON file ID. Pen
+  Library must join `api.tiptoi.ravensburger.com` metadata by filename while
+  keeping `tiptoi2.csv` and verified GME headers authoritative for playable
+  audio product IDs.
+- **Audio CDN mirrors:** Sampled DE, FR, and IT `.gme` files were publicly
+  available (`HEAD 200`, valid GME headers via range `GET 206`) on both
+  `files.tiptoi.ravensburger.cloud/applications/` and
+  `cdn.ravensburger.de/db/applications/`. Direct HTML scraping of
+  `ravensburger.fr` / `ravensburger.it` hit Cloudflare HTTP 403 challenges.
+- **Desktop Manager UX notes for M2:** Cover grid, category tabs, age filter,
+  and search make browsing straightforward, while a startup pen-connect modal
+  unnecessarily interrupts offline browsing, long titles truncate, and PC cache
+  vs. pen removal boundaries are easy to confuse.
+- **Optional private metadata index:** A lightweight static index job (e.g.,
+  generating versioned JSON pointing only to direct allowlisted Ravensburger
+  CDN URLs, never mirroring `.gme` audio or cover bytes) is feasible for DE
+  using conditional GET; FR/IT/NL unattended refreshes would require a
+  publisher-supported feed or integration permission.
+
 ### GME headers and product groups
 
 The reverse-engineered format documents a little-endian product ID at offset

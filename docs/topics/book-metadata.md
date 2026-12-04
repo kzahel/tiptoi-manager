@@ -110,6 +110,25 @@ For remaining entries, distinguish an exact match with no image, an ID present
 only under other filenames, and an ID absent altogether. Confirm known
 companion roles and claimed discontinuations against publisher evidence.
 
+### Official Manager 5.3 follow-up (2026-12-04)
+
+Inspection of Ravensburger's official tiptoi Manager 5.3 established that the
+live production catalog moved from `ttapiv2.ravensburger.com` to
+`https://api.tiptoi.ravensburger.com/api/v2/catalog/de_DE`, which serves **340
+German products** (all 340 with 70/210/360px covers on `ravensburger.cloud`)
+**anonymously without OAuth** and supports `If-Modified-Since` / `304 Not
+Modified`.
+
+Because `gameFiles[].id` on `api.tiptoi.ravensburger.com` is a backend file
+record ID rather than the pen's embedded GME audio product ID (0/318 matched
+by ID, whereas **318/318 distinct filenames matched `tiptoi2.csv`**
+case-insensitively), German metadata matching must join on normalized filename
+(preserving corroborated legacy Latin-1 spelling repair) while keeping
+`tiptoi2.csv` and GME headers authoritative for audio product IDs and
+companion-file safety. See
+[official Manager 5.3 findings](research.md#official-tiptoi-manager-53-and-regional-catalogs-2026-12-04)
+for FR (81), IT (20), and NL (77) regional observations.
+
 ### M2 and M3 design
 
 - **M2 prototype.** Use original fixtures for one cover, a representative
