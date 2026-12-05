@@ -10,8 +10,8 @@ pen-removal backups—lives locally on the phone.
 
 ## Android Structure
 
-All Kotlin sources currently live in one package under
-`android/app/src/main/java/io/github/kzahel/tiptoimanager/`:
+Kotlin sources live under `android/app/src/main/java/io/github/kzahel/tiptoimanager/`,
+in one package plus the Compose `ui` subpackage:
 
 | Layer | Files | Responsibility |
 | --- | --- | --- |
@@ -22,6 +22,7 @@ All Kotlin sources currently live in one package under
 | **Covers & demo** | `CoverImages.kt`, `DemoLibrary.kt`, `UiText.kt`, `UiIcon.kt` | Bounded cover download/memory (12 MiB)/disk (64 MiB) cache, read-only demo dataset, in-app locale override, programmatic vector icons. |
 | **App state** | `ManagerApp.kt`, `PenSessionStore.kt`, `LibraryStore.kt`, `PhoneStorageStore.kt`, `ObservableState.kt` | Android application facade, USB attach/detach and polling, observable pen session and demo overlay, catalog/metadata, downloads and backups. |
 | **Transfers** | `BookTransfers.kt`, `TransferQueue.kt`, `TransferCancellation.kt`, `TransferService.kt` | FIFO content transfers on one worker, cooperative cancellation through network and storage, in-memory outcomes, and an Android data-sync foreground service. |
+| **Compose UI foundation (M3 target)** | `ui/Theme.kt`, `ui/StateBridge.kt`, `ui/Routes.kt`, `ui/Components.kt`, `ui/Icons.kt` | Only package that imports Compose: Pen Library Material 3 light/dark theme, `ObservableState` → Compose `State` bridge, typed routes and headless `AppNavigator`, shared bottom sheets, pen avatar, fallback covers, transfer pill/sheet and 3-tab scaffold. Not yet wired into `MainActivity`. |
 | **UI** | `MainActivity.kt` | Single `ComponentActivity` with programmatic `LinearLayout` / `ScrollView` / `DrawerLayout` screens and full-tree `root.removeAllViews()` re-renders. |
 
 ## Hard Invariants (Must Not Regress)

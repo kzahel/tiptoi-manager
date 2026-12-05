@@ -80,3 +80,27 @@ the table above remains the shipped `v0.3.0` behavior until M3 slices cut over.
 - **Dialogs & Theming:** Replace stock `AlertDialog`s with styled Material 3
   bottom sheets (distinct destructive styling) and full **Light / Dark / System**
   Material 3 theming.
+
+### Compose shell foundation (M3 Slice 2)
+
+The reusable Compose layer lives in `io.github.kzahel.tiptoimanager.ui` and is
+not yet shown by `MainActivity`; later slices build screens on it and cut over.
+
+- `AppNavigator` (`ui/Routes.kt`) keeps one back stack per tab (`PEN`,
+  `LIBRARY`, `MORE`), each rooted at Pen Home, Library or More. Re-selecting the
+  active tab returns to its root. System Back pops the active tab's child
+  routes, then returns from Library/More to Pen Home, then exits. Title routes
+  carry filename and audio ID together. It has no Compose or Android imports and
+  is covered by `AppNavigatorTest`.
+- `collectAsComposeState()` (`ui/StateBridge.kt`) observes any store's
+  `ObservableState` snapshot without polling or full-tree rebuilds.
+- `PenScaffold` docks the `FloatingTransferPill` between content and the
+  Material 3 navigation bar; the pill appears only while a transfer is active
+  or queued and opens `TransferQueueSheet` with progress, waiting items, and
+  the latest outcome. Cancel requests cooperative cancellation by the ID shown
+  in the sheet. `ActionConfirmSheet` and `TextInputSheet` use Material 3 bottom
+  sheets and accept one action per presentation.
+- Components reuse existing string resources. Labels without a resource yet
+  (tab names, sheet copy) are caller-supplied until the M3 string expansion.
+- `ComposeShellTest` runs with the test APK's second runner; see
+  [device smoke](device-smoke.md#compose-ui-tests).

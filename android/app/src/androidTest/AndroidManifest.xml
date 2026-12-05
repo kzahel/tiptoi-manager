@@ -1,0 +1,16 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!--
+      Two runners in one test APK. UsbSmokeInstrumentation stays the Gradle default for the
+      existing adb smoke modes. AndroidJUnitRunner runs JUnit/Compose UI tests, for example:
+      am instrument -w -e class io.github.kzahel.tiptoimanager.ui.ComposeShellTest \
+        io.github.kzahel.tiptoimanager.debug.test/androidx.test.runner.AndroidJUnitRunner
+      AGP keeps the first element in sync with testInstrumentationRunner; testedApplicationId
+      is supplied by androidComponents in app/build.gradle.kts.
+    -->
+    <instrumentation
+        android:name="io.github.kzahel.tiptoimanager.UsbSmokeInstrumentation"
+        android:targetPackage="${testedApplicationId}" />
+    <instrumentation
+        android:name="androidx.test.runner.AndroidJUnitRunner"
+        android:targetPackage="${testedApplicationId}" />
+</manifest>

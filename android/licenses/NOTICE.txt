@@ -4,9 +4,19 @@ Project-authored code: MIT License (Kyle Graehl).
 Kotlin standard library
 Copyright JetBrains and Kotlin contributors. Apache License 2.0.
 
-AndroidX DrawerLayout, Activity and supporting AndroidX components
+AndroidX DrawerLayout, Activity, Activity Compose and supporting AndroidX components
 Copyright The Android Open Source Project and contributors.
 Apache License 2.0.
+
+Jetpack Compose (UI, Foundation, Animation, Runtime) and Material 3 for Compose
+Copyright The Android Open Source Project and contributors.
+Apache License 2.0.
+
+kotlinx.coroutines and kotlinx.serialization
+Copyright JetBrains and contributors. Apache License 2.0.
+
+JetBrains annotations, JSpecify annotations and Guava ListenableFuture
+Copyright their respective authors. Apache License 2.0.
 
 The Apache License 2.0 follows. No Ravensburger book audio, artwork or firmware
 is bundled with this application. tiptoi is a Ravensburger trademark; this

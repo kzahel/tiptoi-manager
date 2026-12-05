@@ -10,10 +10,18 @@ contributors. Android is provided by the device/platform. JUnit 4.13.2 is
 EPL-1.0 licensed and is used only for development tests. PyYAML is MIT licensed
 and is used only for the reference-checkout helper.
 
-The native navigation uses AndroidX DrawerLayout 1.2.0, Activity 1.10.1 and
+The native navigation uses AndroidX DrawerLayout 1.2.0, Activity 1.13.0 and
 their AndroidX support dependencies, licensed under Apache-2.0 by the Android
-Open Source Project and contributors. Runtime notices and the Apache license
-are bundled in the APK and accessible from Help & about.
+Open Source Project and contributors. The M3 interface uses Jetpack Compose
+(Compose BOM 2026.06.01: UI 1.11.4, Material 3 1.4.0) and Activity Compose
+1.13.0, also Apache-2.0 by the Android Open Source Project, with their
+Apache-2.0 support libraries: kotlinx.coroutines and kotlinx.serialization
+(JetBrains), JetBrains annotations, JSpecify and Guava ListenableFuture.
+Compose UI testing and AndroidX Test Runner ship in the test APK. The Compose
+test manifest and UI tooling are debug-only. These AndroidX artifacts use
+Apache-2.0. The Kotlin Compose compiler plugin is Apache-2.0 build tooling.
+Runtime notices and the Apache license are bundled in the APK and accessible
+from Help & about.
 
 Reference checkouts retain their own licenses and are not bundled in the APK.
 

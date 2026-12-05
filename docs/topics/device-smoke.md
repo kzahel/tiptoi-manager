@@ -39,6 +39,21 @@ in-process debug provider; cross-process Binder/permission transport, USB
 enumeration, cable and adapter compatibility, system picker grants for real
 pens, and playback require separate acceptance.
 
+## Compose UI tests
+
+The same test APK also declares `androidx.test.runner.AndroidJUnitRunner` for
+JUnit and Compose UI tests; `UsbSmokeInstrumentation` stays the Gradle default,
+so the commands above are unchanged. On an emulator:
+
+```sh
+adb -s YOUR_EMULATOR shell am instrument -w -r \
+  -e class io.github.kzahel.tiptoimanager.ui.ComposeShellTest \
+  io.github.kzahel.tiptoimanager.debug.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Success ends with `OK (N tests)` and `INSTRUMENTATION_CODE: -1`. These tests
+render Compose components with synthetic state only; they do not touch storage.
+
 ## Physical pens
 
 Read-only inventory by default (no network or pen writes):
