@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -53,6 +55,7 @@ fun PenStorageScreen(
     contentPadding: PaddingValues = PaddingValues(),
     canRemove: Boolean = model.connected,
     connectionId: String? = null,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     var sort by rememberSaveable { mutableStateOf(PenSort.LARGEST) }
     val viewed = model.viewed
@@ -65,6 +68,7 @@ fun PenStorageScreen(
         PenScreenHeader(title = stringResource(R.string.ui_storage), subtitle = viewed?.name, onBack = onBack)
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
+            state = listState,
             contentPadding = PaddingValues(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {

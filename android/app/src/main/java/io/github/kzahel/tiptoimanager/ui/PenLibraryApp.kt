@@ -3,6 +3,7 @@ package io.github.kzahel.tiptoimanager.ui
 import android.net.Uri
 import android.os.storage.StorageVolume
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,6 +17,11 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
@@ -222,6 +228,12 @@ fun PenLibraryApp(app: ManagerApp, controller: AppController) {
     val navigator = rememberSaveable(saver = NavigatorSaver) { AppNavigator() }
     val nav by navigator.state.collectAsComposeState()
     val stateHolder = rememberSaveableStateHolder()
+    val penHomeListState = rememberLazyListState()
+    val penStorageListState = rememberLazyListState()
+    val libraryGridState = rememberLazyGridState()
+    val libraryListState = rememberLazyListState()
+    var libraryBrowse by rememberSaveable(stateSaver = LibraryBrowseStateSaver) { mutableStateOf(LibraryBrowseState()) }
+    val moreScrollState = rememberScrollState()
     val seenRouteKeys = remember { mutableSetOf<String>() }
     val activeRouteKeys = remember(nav) {
         nav.stacks.flatMap { (tab, stack) -> stack.mapIndexed { index, route -> routeStateKey(tab, index, route) } }.toSet()
@@ -283,8 +295,9 @@ fun PenLibraryApp(app: ManagerApp, controller: AppController) {
         // and lazily laid out items are never hidden underneath, and taps cannot land on the bar.
         val inner = PaddingValues()
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().testTag(AppTags.CONTENT)) {
-            // SaveableStateProvider keeps each tab's and back-stack entry's scroll position, search,
-            // and filter state alive while child routes (such as TitleDetail) are pushed on top.
+            // Hoisted scroll/browse states + SaveableStateProvider keep each tab's and back-stack
+            // entry's scroll position, search, and filter state alive when child routes are pushed.
+            key(currentRouteKey) {
             stateHolder.SaveableStateProvider(currentRouteKey) {
             when (val route = nav.current) {
                 AppRoute.ConnectWizard -> ConnectRoute(app, controller, session.pen != null && !session.demoMode, inner,
@@ -313,6 +326,7 @@ fun PenLibraryApp(app: ManagerApp, controller: AppController) {
                     onReviewWaiting = { session.selectedProfileId?.let { navigator.push(AppRoute.SyncReview(it)) } },
                     onOpenLibrary = { navigator.selectTab(TopTab.LIBRARY) },
                     contentPadding = inner,
+                    listState = penHomeListState,
                 )
                 AppRoute.PenStorage -> PenStorageScreen(
                     model = penModel,
@@ -328,11 +342,13 @@ fun PenLibraryApp(app: ManagerApp, controller: AppController) {
                     contentPadding = inner,
                     canRemove = session.writablePen != null,
                     connectionId = session.writablePen?.connectionId,
+                    listState = penStorageListState,
                 )
-                AppRoute.Library -> LibraryRoute(app, controller, session, status, ::openTitle, inner)
+                AppRoute.Library -> LibraryRoute(app, controller, session, status, libraryBrowse, { libraryBrowse = it },
+                    libraryGridState, libraryListState, ::openTitle, inner)
                 is AppRoute.TitleDetail -> TitleDetailRoute(app, controller, session, route, onBack = { navigator.back() }, inner)
                 is AppRoute.SyncReview -> SyncReviewRoute(app, controller, route, ::openTitle, ::openConnect, onBack = { navigator.back() }, inner)
-                AppRoute.More -> MoreRoute(app, controller, status, onHelp = { navigator.push(AppRoute.HelpAbout) }, inner)
+                AppRoute.More -> MoreRoute(app, controller, status, onHelp = { navigator.push(AppRoute.HelpAbout) }, inner, moreScrollState)
                 AppRoute.HelpAbout -> HelpAboutScreen(
                     versionName = BuildConfig.VERSION_NAME,
                     onBack = { navigator.back() },
@@ -342,6 +358,7 @@ fun PenLibraryApp(app: ManagerApp, controller: AppController) {
                     loadLicenses = controller.platform::loadLicenses,
                     contentPadding = inner,
                 )
+            }
             }
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
@@ -470,15 +487,18 @@ private fun LibraryRoute(
     controller: AppController,
     session: PenSessionState,
     status: AppStatus,
+    browse: LibraryBrowseState,
+    onBrowseChange: (LibraryBrowseState) -> Unit,
+    gridState: LazyGridState,
+    listState: LazyListState,
     onOpenTitle: (AppRoute.TitleDetail) -> Unit,
     contentPadding: PaddingValues,
 ) {
-    var browse by rememberSaveable(stateSaver = LibraryBrowseStateSaver) { mutableStateOf(LibraryBrowseState()) }
     val refreshing = status.busy && status.task == "Downloading catalog"
     LibraryScreen(
         model = app.libraryScreenModel(refreshing),
         browse = browse,
-        onBrowseChange = { browse = it },
+        onBrowseChange = onBrowseChange,
         onOpenTitle = onOpenTitle,
         onQuickAction = quick@{ item, action ->
             val entry = item.entry ?: return@quick
@@ -490,6 +510,8 @@ private fun LibraryRoute(
         onRefreshCatalog = { controller.whenIdle { app.refreshCatalog() } },
         onCatalogLanguagesChange = app::setCatalogLanguages,
         contentPadding = contentPadding,
+        gridState = gridState,
+        listState = listState,
     )
 }
 
@@ -609,6 +631,7 @@ private fun MoreRoute(
     status: AppStatus,
     onHelp: () -> Unit,
     contentPadding: PaddingValues,
+    scrollState: ScrollState,
 ) {
     val session = app.penSession.state.collectAsComposeState().value
     val phone by app.phoneStorage.state.collectAsComposeState()
@@ -661,5 +684,6 @@ private fun MoreRoute(
             onHelp = onHelp,
         ),
         contentPadding = contentPadding,
+        scrollState = scrollState,
     )
 }

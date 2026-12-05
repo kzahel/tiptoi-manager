@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -99,6 +100,7 @@ fun MoreScreen(
     actions: MoreActions,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    scrollState: ScrollState = rememberScrollState(),
 ) {
     var sheet by rememberSaveable { mutableStateOf<String?>(null) }
     val colors = MaterialTheme.colorScheme
@@ -107,7 +109,7 @@ fun MoreScreen(
         Column(
             Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp + contentPadding.calculateBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {

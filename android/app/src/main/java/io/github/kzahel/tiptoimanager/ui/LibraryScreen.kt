@@ -164,10 +164,10 @@ fun LibraryScreen(
     onCatalogLanguagesChange: (Set<CatalogLanguage>) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    gridState: LazyGridState = rememberLazyGridState(),
+    listState: LazyListState = rememberLazyListState(),
 ) {
     var showLanguages by rememberSaveable { mutableStateOf(false) }
-    val gridState = rememberLazyGridState()
-    val listState = rememberLazyListState()
     val visible = remember(model, browse.query, browse.filter) { model.visible(browse) }
 
     Column(modifier.fillMaxSize().testTag(LibraryTags.LIBRARY)) {
