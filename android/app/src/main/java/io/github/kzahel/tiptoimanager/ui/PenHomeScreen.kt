@@ -83,7 +83,7 @@ fun PenHomeScreen(
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var sort by rememberSaveable { mutableStateOf(PenSort.TITLE) }
-    var renaming by rememberSaveable { mutableStateOf(false) }
+    var renamingProfileId by rememberSaveable { mutableStateOf<String?>(null) }
     var switching by rememberSaveable { mutableStateOf(false) }
     val viewed = model.viewed
 
@@ -112,7 +112,7 @@ fun PenHomeScreen(
             item(key = "hero") {
                 PenHeroCard(
                     viewed, model.storage, model.titles.size,
-                    onRename = { renaming = true }, onOpenStorage = onOpenStorage,
+                    onRename = { renamingProfileId = viewed.profileId }, onOpenStorage = onOpenStorage,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
@@ -180,14 +180,14 @@ fun PenHomeScreen(
         }
     }
 
-    if (renaming && viewed != null) {
+    if (viewed != null && viewed.profileId == renamingProfileId) {
         val nameError = stringResource(R.string.error_use_a_name_with_1_40_characters)
         TextInputSheet(
             title = stringResource(R.string.ui_rename_pen),
             label = stringResource(R.string.ui_pen_name),
             initialValue = viewed.name,
-            onSave = { name -> renaming = false; onRename(viewed.profileId, name) },
-            onDismiss = { renaming = false },
+            onSave = { name -> renamingProfileId = null; onRename(viewed.profileId, name) },
+            onDismiss = { renamingProfileId = null },
             validate = { name -> if (runCatching { PenProfiles.validName(name) }.isSuccess) null else nameError },
         )
     }

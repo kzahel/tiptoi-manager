@@ -1,58 +1,55 @@
 # Navigation
 
-The owner's UI direction is focused screens, clear headers and navigation in
-place of repeated explanatory text. Top-level destinations use a hamburger
-drawer, grouped into Device, Library, Activity and Support. Child screens use
-a Back arrow. System Back closes the drawer, returns through child screens,
-then returns to My pens before leaving the app.
+The app is one Jetpack Compose activity with a 3-tab Material 3 bottom bar:
+**Pen**, **Library** and **More** (M3 Slice 5 cutover; the 13-screen hamburger
+drawer of `v0.3.0` is gone). Each tab keeps its own back stack. Child screens use
+a Back arrow. System Back first closes an open bottom sheet, then pops the
+active tab's child screens, then returns to Pen Home, and only then leaves the
+app.
 
 | Screen | Open from | Responsibility |
 | --- | --- | --- |
-| My pens | Startup / Device | Known pens, connection state and last-seen inventories |
-| Pen details | My pens / recognized connection | Name, identity information, inventory, storage and selected books |
-| Installed books | Pen details | Search/sort a connected or explicitly labeled saved inventory |
-| Storage | Pen details | Free space, audio-file usage and oldest-file review |
-| Browse books | Library | Search the cached catalog; explicit refresh |
-| Downloads | Library | Downloads and removal backups saved on this phone |
-| Phone storage | Library / Downloads | Audio usage, individual/bulk deletion and download retention |
-| Book selections | Library | Family collection, individual additions and membership |
-| Review selection | Pen details / Book selections | Additions, existing matches and conflicts for the selected pen |
-| Book details | Any title row | Status, pen actions and management of phone copies |
-| Transfers | Activity / starting an operation | Current progress, queued count, cancel action and latest outcome |
-| Help & about | Support | Setup steps, local-data explanation and licenses |
+| Pen Home | Pen tab | Viewed pen, connection, storage glance, installed titles, tapped/waiting hero cards, pen switcher with 2+ pens |
+| Connect wizard | Pen Home (USB icon, Connect) | Plug in → Allow access → Ready |
+| Pen Storage | Pen Home storage glance | Free space, file list, removal with verified backup |
+| Sync Review | Pen Home **Review** | Additive diff and **Sync N titles** for one pen |
+| Library | Library tab | Cover grid/list, search, filters, catalog languages |
+| Title Details | Any title | Primary action with inline progress, pen checkboxes, file details, phone copies, local cover photo |
+| More | More tab | Automatic loading, languages, appearance, phone storage and backups, tools |
+| Help & about | More | Setup steps, local-only data, version and licenses |
+| Transfers (sheet) | Transfer pill, notification | Active item, waiting items, cancel, latest outcome |
 
 Raw filenames, product IDs and catalog versions are available through the
-book's File details button. They are not repeated across list rows. Separate
-search queries survive navigation and activity state restoration. Scans and
-catalog refreshes use a small busy indicator; completed status messages do not
-occupy every screen. Transfer errors remain available on the Transfers screen.
+title's File details sheet. They are not repeated across list rows. Library
+search, filter and layout survive navigation and activity recreation, and so do
+the tab back stacks (`NavigationCodec`).
 
-Start another book transfer from its usual screen while the current one runs.
-Transfers execute in submission order. The Transfers screen shows the active
-item and the waiting count. Cancel stops the active item at the next cooperative
-check, and the next waiting item begins after cleanup. In a selection sync, books
-that finished before cancellation stay on the pen.
+Start another transfer from any screen while one runs. Transfers execute in
+submission order. The floating transfer pill shows the active item and the
+waiting count and opens the Transfers sheet. Cancel stops the active item at
+the next cooperative check, and the next waiting item begins after cleanup. In
+a selection sync, books that finished before cancellation stay on the pen.
 
 The app keeps the screen awake while work is queued or running. Android's
 foreground service holds a bounded CPU wake lock for active transfers when
 switching apps or turning off the screen. On Android 13+, the first transfer
 started from the app can prompt for optional progress notifications. Transfers
 start immediately, and the notification permission can also be changed in system
-settings. Tapping the progress notification opens Transfers.
-If Android restricts a background service start, the queue continues while the
-app process is alive. Pending work and recent outcomes live in memory for this
-process. Keep the pen connected for pen transfers.
+settings. Tapping the progress notification (`TransferService.OPEN_TRANSFERS`,
+or the `MainActivity.EXTRA_OPEN_TRANSFERS` relaunch extra) opens the Transfers
+sheet. If Android restricts a background service start, the queue continues
+while the app process is alive. Pending work and recent outcomes live in memory
+for this process. Keep the pen connected for pen transfers.
 
 Installed files offer removal after confirmation and a verified local backup is
-required before deletion. Optional phone downloads live in the book's three-dot
-menu. See [cleanup](cleanup.md) for file dates and backup behavior.
+required before deletion. See [cleanup](cleanup.md) for file dates and backup
+behavior.
 
 ## Approved M2/M3 Target Navigation (Compose + Material 3 Rewrite)
 
 Approved 2026-12-05 based on the interactive M2 wireframes
 ([`mocks/index.html`](../../mocks/index.html)) and household user-test findings
-([`ux-review.md`](ux-review.md)). This section defines the target UI for M3;
-the table above remains the shipped `v0.3.0` behavior until M3 slices cut over.
+([`ux-review.md`](ux-review.md)). It defined the M3 target; Slice 5 made it the shipped UI.
 
 - **Top-level navigation:** 3-tab Material 3 bottom bar (**Pen**, **Library**,
   **More**), replacing the 13-screen hamburger drawer.
@@ -83,8 +80,7 @@ the table above remains the shipped `v0.3.0` behavior until M3 slices cut over.
 
 ### Compose shell foundation (M3 Slice 2)
 
-The reusable Compose layer lives in `io.github.kzahel.tiptoimanager.ui` and is
-not yet shown by `MainActivity`; later slices build screens on it and cut over.
+The reusable Compose layer lives in `io.github.kzahel.tiptoimanager.ui`.
 
 - `AppNavigator` (`ui/Routes.kt`) keeps one back stack per tab (`PEN`,
   `LIBRARY`, `MORE`), each rooted at Pen Home, Library or More. Re-selecting the
@@ -107,8 +103,7 @@ not yet shown by `MainActivity`; later slices build screens on it and cut over.
 
 ### Pen screens (M3 Slice 3)
 
-Stateless Compose screens for the Pen tab, still not shown by `MainActivity`
-(Slice 5 cuts over). `buildPenScreenModel` (`ui/PenScreenModel.kt`, no Compose
+Stateless Compose screens for the Pen tab. `buildPenScreenModel` (`ui/PenScreenModel.kt`, no Compose
 imports, covered by `PenScreenModelTest`) turns pen profiles, the viewed pen's
 plan, resolved `system/download.log` taps and catalog lookups into one immutable
 `PenScreenModel`; `ManagerApp.penScreenModel(session, dismissedTapIds)` wires it
@@ -155,8 +150,7 @@ to the app.
 
 ### Library and Title Details (M3 Slice 4)
 
-Stateless Compose screens for the Library tab, still not shown by `MainActivity`
-(Slice 5 cuts over). `ui/LibraryScreenModel.kt` has no Compose imports and is
+Stateless Compose screens for the Library tab. `ui/LibraryScreenModel.kt` has no Compose imports and is
 covered by `LibraryScreenModelTest`. It takes a `LibrarySnapshot` with the
 catalog, profiles, the viewed pen, family selection, verified backups,
 completed phone downloads, the transfer queue, catalog languages and
@@ -227,3 +221,71 @@ selectedEdition)` wire them to the app.
   expansion. Existing localized resources are reused.
 - `LibraryScreensTest` runs every case in Light and Dark; see
   [device smoke](device-smoke.md#compose-ui-tests).
+
+### Sync Review, More and the MainActivity cutover (M3 Slice 5)
+
+- **`MainActivity`** is a thin host: `setContent { PenLibraryTheme(theme) {
+  PenLibraryApp(...) } }` with edge-to-edge bars whose icon contrast follows the
+  in-app theme. It keeps the ActivityResult launchers: `ACTION_OPEN_DOCUMENT_TREE`
+  starting at the attached drive's root (`UsbConnection.folderIntent` /
+  `pickerInitialUri`), persisted read/write grants, the local `.gme` picker
+  (starting in Downloads, `*/*`), and the `image/*` cover photo picker. It also
+  keeps the Android 13+ notification prompt on the first admitted transfer and
+  the transfer-notification intent. `ManagerApp`'s 3-second foreground probe and
+  the wizard's 1-second mount polling run off the UI thread and publish
+  observable state. Compose keeps an in-progress rename tied to its original
+  profile. `FLAG_KEEP_SCREEN_ON`
+  follows `transferQueue.isBusy || appStatus.busy`.
+- **`PenLibraryApp`** routes every screen through `AppNavigator` and wires each
+  callback to `ManagerApp`'s existing checks. **Put on pen** calls
+  `ManagerApp.putOnPen`: a saved phone copy installs directly. Without one,
+  Transfer only downloads a temporary copy (`downloadAndInstall`), and Keep
+  downloads queues a single transfer that saves a verified phone copy and then
+  installs it (`BookTransfers.downloadKeepAndInstall`). Opening Title Details or
+  File details requests publisher pages for up to five editions, under
+  `LibraryStore`'s 7-day freshness and attempt-once rules. Selection and setting
+  writes wait for the shared operation worker; a busy tap shows a snackbar instead
+  of being dropped silently. Failed scans, saves and transfers are announced once.
+- **`SyncReviewScreen`** renders `buildSyncReviewModel` (`PenPlan.create` on the
+  profile and its targets). It lists the titles to add with their total size and
+  whether each one is ready offline or needs a download. It counts the titles
+  already installed. Filename, legacy-spelling and competing-version conflicts
+  are listed as refused. A note says that extra files on the pen stay in place.
+  The filled **Sync N titles** button is enabled only for the live pen of this
+  exact profile, when it is the viewed profile, has a recognized serial, matches
+  the live session fingerprint, has no conflicts, fits with the 1 MiB margin, and
+  the worker is free. Otherwise a card explains the reason (offline, a different
+  pen, unverified serial, changed session, conflicts, space, busy or demo).
+  `BookTransfers.applySelection` still rechecks everything before writing.
+- **`MoreScreen`** (from `buildMoreScreenModel`):
+  - **Automatic loading** (per viewed pen, off by default): *Auto-install queued
+    titles on connect* and *Auto-load child-tapped missing books*.
+  - **Catalog & language**: the Catalog Languages sheet (independent of the app
+    language), an App language sheet (Device language / English / Deutsch /
+    Français, through `UiText` and an activity recreate), and a
+    System/Light/Dark appearance selector bound live to `ThemePreference`.
+  - **Phone storage & backups**: a retention sheet (Transfer only / Keep
+    downloads), downloads vs. backups usage, and removal backups grouped by
+    filename and audio ID. Each backup offers **Restore to pen** when the viewed pen has a
+    verified serial and the filename is absent. The confirmation names the pen
+    and expires when that connection changes. **Delete
+    backup**, **Clear downloads** (backups kept) and **Delete all phone audio**
+    (backups erased too) each need a destructive confirmation sheet.
+  - **Tools & support**: **Install a custom .gme file**, **Forget pen**,
+    **Demo mode** and **Help & about**. After the picker, the custom `.gme` flow
+    reads the header and checksum off the main thread, then shows a sheet with
+    the audio ID, size, destination filename and the non-overwrite result.
+    Install is disabled for an unusable or existing name, too little space, or
+    a duplicate or unsupported audio ID. The picker retains the connection it
+    was opened for, and `installLocal` rechecks the chosen file's SHA-256
+    before writing. Forget pen is only for a known,
+    unplugged pen and deletes only the local profile.
+- **`HelpAboutScreen`** shows the setup steps, the local-only privacy
+  explanation, privacy and source links, the version name, and a viewer for the
+  bundled `NOTICE.txt` and license texts.
+- The legacy imperative views, `DrawerLayout` dependency, `UiIcon`/`IconDrawable`
+  and `CoverView` are removed. No `AlertDialog` is used in app code.
+- New English copy lives in `ui/MoreCopy.kt` until the Slice 6 resource
+  expansion. `AppFlowTest` runs the Sync Review, More, local `.gme` and Help
+  cases in Light and Dark, and `MainActivityDemoFlowTest` launches the real
+  activity in demo mode; see [device smoke](device-smoke.md#compose-ui-tests).

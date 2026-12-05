@@ -1,7 +1,8 @@
 # Named pen profiles and selections
 
-My pens lists locally remembered pens. Connect each pen to the phone in turn,
-grant access to its top-level USB folder when Android asks, and open Rename pen.
+Pen Home shows the viewed pen; with two or more remembered pens its title
+becomes a switcher. Connect each pen to the phone in turn, grant access to its
+top-level USB folder when Android asks, and tap **Rename**.
 The nickname stays on this phone; it does not change the pen's voice or firmware.
 Known serials reopen the same profile. Each profile keeps its last-observed
 files, file dates, free space, firmware information and scan time. Offline
@@ -22,10 +23,10 @@ requires rescanning/review. Previously observed fingerprints are retained for
 legacy backup attribution; new removal backups also store the stable identity
 key. Names, inventories, grants and selections never enter network requests.
 
-Unrecognized serials use a visibly unverified full-metadata fallback for basic
+Unrecognized serials use a visibly unverified full-metadata fallback for read-only
 inventory. That fallback may change with firmware and cannot reliably separate
-identical unknown metadata from different pens. Collection sync is disabled for
-that case. Missing or unsupported metadata is not guessed from a volume label.
+identical unknown metadata from different pens. Pen writes require a recognized
+serial. Missing or unsupported metadata is not guessed from a volume label.
 The app never writes an identity marker or copies configuration between pens.
 
 While foregrounded, the app handles USB events and polls granted folders every
@@ -37,14 +38,13 @@ pens sequentially. Concurrent USB management is not established.
 
 ## Family and individual book selections
 
-Choose pens on a book opens checkboxes for Family collection and each pen's
-individual selection. Adding a title changes local intent only. Book selections
-lets each profile include/exclude the family collection, remove selected
-entries, or open a review. Removing a selection never deletes an installed file.
-New profiles include the family collection by default; applying it is explicit.
+With two or more pens, Title Details shows **All pens** plus one checkbox per
+pen; with one pen, **Queue for next connect** selects the title for it. Adding a
+title changes local intent only. Removing a selection never deletes an installed
+file. New profiles include the family collection by default; applying it is
+explicit (**Install N waiting** on Pen Home, or **Sync N titles** in Sync Review).
 
-M3 seam (not yet in the shipped UI): the planned pen checkboxes map onto the
-same `pens.json` schema 1 storage. `setAllPensSelection` writes the family
+The pen checkboxes map onto the same `pens.json` schema 1 storage. `setAllPensSelection` writes the family
 collection, plus additions for pens that opted out of it. `setPenSelection`
 changes only one pen's effective selection. Unchecking an inherited title moves
 it into the other family pens' additions. Unchecking an individual addition
@@ -55,7 +55,21 @@ capacity are optional fields, so older files load unchanged. `canAutoInstallEntr
 requires a single matching candidate, an unused filename and legacy spelling,
 and enough known free space for the file plus a 4 MiB margin by default.
 
-Selected books on a profile shows:
+The More tab sets both opt-ins for the viewed pen. When a pen with a recognized
+serial becomes ready and the app is idle, `ManagerApp` evaluates them **once per
+connection session**, including when both settings are off. A detach or a
+change of tree, identity or metadata fingerprint ends the session.
+`planAutoInstalls` picks
+waiting planned additions and then `Ready` tapped titles. Each pick passes
+`canAutoInstallEntry` against the files and free space left after earlier picks,
+and is queued through `putOnPen` and the usual destination checks. Each
+automatic install checks the 4 MiB reserve again against live free space
+before creating a staging file. A failed,
+canceled or partial batch is not retried until the pen is replugged.
+`system/download.log` is only read. A setting turned on mid-session applies at
+the next connection.
+
+Sync Review (Pen Home **Review**, shown with 2+ pens or conflicts) shows:
 
 - Missing files to add, with Ready offline or Download needed.
 - Existing filename/size/header-ID matches, without claiming full checksum or
@@ -63,12 +77,13 @@ Selected books on a profile shows:
 - Filename conflicts, including incompatible selected versions. Conflicts must
   be resolved before applying; existing files are never overwritten.
 
-The Add books confirmation names the destination and required downloads. The
-operation binds profile UUID, serial identity and session fingerprint to that
+The review names the destination, total size and required downloads. **Sync N
+titles** binds profile UUID, serial identity and session fingerprint to that
 review, then rechecks inventory, selection and space before writing. An offline
 profile cannot authorize writes to a different connected pen, even if both use
-the same document-tree URI. Individual install/remove/restore confirmations are
-bound to their selected profile too.
+the same document-tree URI. Individual install, removal and restore approvals
+bind to the same profile and connection. Reconnecting the same pen also
+invalidates approvals and queued work from its previous connection.
 
 Synchronization adds missing files only. Extra installed files stay in place;
 manual removal still uses verified backups. It does not install firmware,
@@ -83,7 +98,7 @@ partial batch keeps verified completed installs and updates their saved
 inventory; retrying a fresh review adds only the remaining files. Unfinished
 USB temporary-file recovery remains separate work.
 
-Disconnect a pen before Forget profile. Forgetting removes only its local name,
+Disconnect a pen before **More → Forget pen**. Forgetting removes only its local name,
 snapshot and individual selection; family selections, audio downloads, backups
 and actual pen files remain. Reconnecting creates a new profile. Clearing Android
 app storage/uninstalling also erases profiles; Phone storage audio cleanup does not.

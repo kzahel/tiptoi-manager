@@ -100,10 +100,12 @@ fun TitleDetailScreen(
     actions: TitleDetailActions,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    connectionId: String? = null,
+    canWriteToPen: Boolean = model.penConnected,
 ) {
     // A replacement file, a different pen, or a changed copy requires a fresh confirmation.
     var sheet by remember(
-        model.route, model.viewedProfileId, model.viewedPenFingerprint, model.penConnected, model.demoMode,
+        model.route, model.viewedProfileId, model.viewedPenFingerprint, connectionId, canWriteToPen, model.demoMode,
         model.installedFile, model.phoneCopies.backup, model.phoneCopies.downloadBytes, model.entry?.cacheKey,
     ) { mutableStateOf(DetailSheet.NONE) }
     fun submit(expected: DetailSheet, next: DetailSheet = DetailSheet.NONE, action: () -> Unit = {}) {
@@ -167,7 +169,10 @@ fun TitleDetailScreen(
                 }
             }
 
-            PrimaryActionArea(model, actions, onRemove = { sheet = DetailSheet.REMOVE })
+            PrimaryActionArea(model, actions, canWriteToPen, onRemove = { sheet = DetailSheet.REMOVE })
+            if (model.penConnected && !canWriteToPen && !model.demoMode) {
+                Text(stringResource(R.string.ui_serial_unavailable_identity_unverified), style = MaterialTheme.typography.bodySmall)
+            }
 
             if (model.problem != null) {
                 Text(stringResource(R.string.msg_unreadable_header), style = MaterialTheme.typography.bodyMedium, color = colors.error)
@@ -221,7 +226,7 @@ fun TitleDetailScreen(
             val shared = if (model.sharesAudioId) {
                 stringResource(R.string.ui_other_files_share_this_audio_id_and_will_stay_on_the_pen_related_con)
             } else ""
-            if (model.removable && model.penConnected && model.transfer == null) {
+            if (model.removable && canWriteToPen && model.transfer == null) {
                 ActionConfirmSheet(
                     title = LibraryCopy.removeTitle(model.penName),
                     body = PenCopy.removeBody(model.title, sizeText(model.sizeBytes), if (shared.isEmpty()) "" else "\n\n$shared"),
@@ -237,7 +242,7 @@ fun TitleDetailScreen(
         }
         DetailSheet.FILE_DETAILS -> FileDetailsSheet(model, actions.onOpenPublisherPage, onDismiss = close)
         DetailSheet.PHONE_COPIES -> PhoneCopiesSheet(
-            model = model,
+            model = model.copy(phoneCopies = model.phoneCopies.copy(canRestore = model.phoneCopies.canRestore && canWriteToPen)),
             onSaveCopy = { submit(DetailSheet.PHONE_COPIES, action = actions.onSavePhoneCopy) },
             onRestore = { submit(DetailSheet.PHONE_COPIES, action = actions.onRestoreBackup) },
             onDeleteDownload = { submit(DetailSheet.PHONE_COPIES, DetailSheet.DELETE_DOWNLOAD) },
@@ -327,7 +332,7 @@ private fun CardHeadline(icon: ImageVector, text: String) {
 }
 
 @Composable
-private fun PrimaryActionArea(model: TitleDetailModel, actions: TitleDetailActions, onRemove: () -> Unit) {
+private fun PrimaryActionArea(model: TitleDetailModel, actions: TitleDetailActions, canWriteToPen: Boolean, onRemove: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val status = LocalPenStatusColors.current
     when (model.primaryAction) {
@@ -383,7 +388,7 @@ private fun PrimaryActionArea(model: TitleDetailModel, actions: TitleDetailActio
                 )
                 model.removable -> OutlinedButton(
                     onClick = onRemove,
-                    enabled = model.penConnected,
+                    enabled = canWriteToPen,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.error),
                     modifier = Modifier.heightIn(min = MinTouchTarget).testTag(LibraryTags.REMOVE_BUTTON),
                 ) { Text(LibraryCopy.REMOVE_ELLIPSIS) }
@@ -395,6 +400,7 @@ private fun PrimaryActionArea(model: TitleDetailModel, actions: TitleDetailActio
             } else if (model.canInstall) {
                 Button(
                     onClick = actions.onPutOnPen,
+                    enabled = canWriteToPen,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag(LibraryTags.PUT_ON_PEN),
                 ) {
                     Icon(PenIcons.Transfer, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -448,6 +454,7 @@ private fun PrimaryActionArea(model: TitleDetailModel, actions: TitleDetailActio
             } else {
                 Button(
                     onClick = actions.onRestoreBackup,
+                    enabled = canWriteToPen,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag(LibraryTags.RESTORE_BUTTON),
                 ) { Text(LibraryCopy.RESTORE_OFFLINE, style = MaterialTheme.typography.titleSmall) }
                 Text(LibraryCopy.RESTORE_OFFLINE_BODY, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)

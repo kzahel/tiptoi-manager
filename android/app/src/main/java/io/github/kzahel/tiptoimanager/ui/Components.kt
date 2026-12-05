@@ -116,7 +116,7 @@ object PenTags {
 private val MinTouch = 48.dp
 
 // ---------------------------------------------------------------------------------------------
-// Bottom sheets (the M3 shell never uses AlertDialog)
+// Bottom sheets (the M3 shell uses these instead of platform dialogs)
 // ---------------------------------------------------------------------------------------------
 
 /**

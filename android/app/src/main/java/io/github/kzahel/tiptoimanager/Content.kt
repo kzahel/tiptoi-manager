@@ -27,6 +27,9 @@ data class CatalogEntry(val id: Int, val version: String, val url: String, val f
 
     fun conflictsWithFile(name: String, audioId: Int?): Boolean = matchesFile(name, audioId ?: id)
 
+    /** A matching destination name is occupied regardless of the file's header. */
+    fun occupiesDestination(name: String): Boolean = filename.equals(name, true) || name.equals(legacyFilename, true)
+
     fun repairSavedFilename(): CatalogEntry {
         if ('\uFFFD' !in filename) return this
         val decoded = urlFilename() ?: return this
@@ -40,6 +43,12 @@ data class CatalogEntry(val id: Int, val version: String, val url: String, val f
         if (name.all { it.code < 128 } || !latin1.newEncoder().canEncode(name)) return null
         return name.toByteArray(latin1).toString(Charsets.UTF_8).takeIf { '\uFFFD' in it }
     }
+}
+
+internal fun hasInstallSpace(free: Long?, size: Long, requiredReserve: Long? = null): Boolean {
+    if (free == null) return requiredReserve == null
+    val reserve = requiredReserve ?: 1_048_576
+    return free >= reserve && free - reserve >= size
 }
 
 fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")

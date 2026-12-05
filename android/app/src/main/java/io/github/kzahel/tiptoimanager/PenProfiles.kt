@@ -198,7 +198,9 @@ data class PenPlan(val profileId: String, val identityKey: String, val fingerpri
             val items = targets.map { entry ->
                 val existing = profile.files.find { it.name.equals(entry.filename, true) }
                     ?: profile.files.find { entry.conflictsWithFile(it.name, it.id) }
-                val conflictingSelection = targets.any { it.filename.equals(entry.filename, true) && !sameSelection(it, entry) }
+                val conflictingSelection = targets.any {
+                    !sameSelection(it, entry) && (entry.occupiesDestination(it.filename) || it.occupiesDestination(entry.filename))
+                }
                 PlanItem(entry, when {
                     conflictingSelection -> PlanState.CONFLICT
                     existing == null -> PlanState.ADD

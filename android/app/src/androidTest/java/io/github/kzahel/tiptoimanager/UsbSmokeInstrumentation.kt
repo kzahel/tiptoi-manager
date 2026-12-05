@@ -86,7 +86,7 @@ class UsbSmokeInstrumentation : Instrumentation() {
                         { app.download(app.catalog.first()) },
                         { app.install(app.catalog.first()) },
                         { app.downloadAndInstall(app.catalog.first()) },
-                        { app.installLocal(demoFile.uri, demoProfile.id) },
+                        { app.installLocal(LocalGmeInspection(demoFile.uri, demoFile.name, demoFile.id, demoFile.size, null), demoProfile.id) },
                         { app.remove(demoFile) },
                         { app.restore(demoBackup) },
                         { app.applySelection(app.plan()!!) }

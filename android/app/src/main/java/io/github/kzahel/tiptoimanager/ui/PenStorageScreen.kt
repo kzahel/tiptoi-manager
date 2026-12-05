@@ -51,12 +51,14 @@ fun PenStorageScreen(
     onConnect: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    canRemove: Boolean = model.connected,
+    connectionId: String? = null,
 ) {
     var sort by rememberSaveable { mutableStateOf(PenSort.LARGEST) }
-    // Keyed by filename + audio ID; the live title is re-resolved from the model on confirm.
-    var confirmKey by rememberSaveable { mutableStateOf<String?>(null) }
     val viewed = model.viewed
     val connected = model.connected
+    // A pen swap or a changed inventory invalidates the original confirmation.
+    var confirmKey by remember(viewed?.profileId, connectionId, canRemove, model.titles) { mutableStateOf<String?>(null) }
     val titles = remember(model.titles, sort) { model.titles.sortedFor(sort) }
 
     Column(modifier.fillMaxSize().padding(contentPadding).testTag(PenScreenTags.PEN_STORAGE)) {
@@ -104,7 +106,7 @@ fun PenStorageScreen(
                     onClick = { onOpenTitle(title.route) },
                 ) {
                     if (title.isRemovable) {
-                        RemoveButton(enabled = connected, onClick = { confirmKey = title.key }, tag = PenScreenTags.removeButton(title.filename))
+                        RemoveButton(enabled = canRemove, onClick = { confirmKey = title.key }, tag = PenScreenTags.removeButton(title.filename))
                     } else {
                         ProtectedLabel(Modifier.testTag(PenScreenTags.protectedLabel(title.filename)))
                     }
@@ -114,7 +116,7 @@ fun PenStorageScreen(
     }
 
     val pending = confirmKey?.let { key -> model.titles.find { it.key == key } }
-        ?.takeIf { it.isRemovable && connected && viewed != null }
+        ?.takeIf { it.isRemovable && canRemove && viewed != null }
     if (confirmKey != null && pending == null) {
         // The file vanished, became protected, or the pen disconnected while the sheet was open.
         LaunchedEffect(confirmKey) { confirmKey = null }
@@ -130,7 +132,7 @@ fun PenStorageScreen(
             destructive = true,
             onConfirm = {
                 confirmKey = null
-                if (pending.isRemovable && model.connected) onRemove(pending)
+                if (pending.isRemovable && canRemove) onRemove(pending)
             },
             onDismiss = { confirmKey = null },
         )

@@ -114,4 +114,28 @@ class AppNavigatorTest {
         assertTrue(nav.back())
         assertEquals(AppRoute.PenHome, nav.current)
     }
+
+    @Test fun navigationStateRoundTripsThroughTheSavedStateCodec() {
+        val nav = AppNavigator()
+        nav.push(AppRoute.PenStorage)
+        nav.push(AppRoute.TitleDetail("Mein_gro\uFFFDer_Adventskalender.gme", 209))
+        nav.push(AppRoute.SyncReview("00000000-0000-4000-8000-000000000001"))
+        nav.selectTab(TopTab.LIBRARY)
+        nav.push(AppRoute.TitleDetail("Custom book.gme", null))
+        nav.selectTab(TopTab.MORE)
+        nav.push(AppRoute.HelpAbout)
+        val saved = NavigationCodec.encode(nav.state.value)
+        assertEquals(nav.state.value, NavigationCodec.decode(saved))
+        assertEquals(AppRoute.HelpAbout, NavigationCodec.decode(saved)?.current)
+    }
+
+    @Test fun malformedSavedNavigationIsRejected() {
+        assertNull(NavigationCodec.decode(null))
+        assertNull(NavigationCodec.decode(emptyList()))
+        assertNull(NavigationCodec.decode(listOf("NOPE")))
+        assertNull(NavigationCodec.decode(listOf("PEN", "PEN\u001FUnknown")))
+        // A stack that does not start at its root violates NavigationState's invariant.
+        assertNull(NavigationCodec.decode(listOf("PEN", "PEN\u001FPenStorage")))
+        assertNull(NavigationCodec.decode(listOf("PEN", "PEN\u001FTitleDetail\u001F\u001F1")))
+    }
 }

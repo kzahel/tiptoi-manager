@@ -7,7 +7,7 @@ import java.io.File
 
 data class PenFile(val uri: Uri, val name: String, val size: Long, val id: Int?, val problem: String?, val modifiedAt: Long? = null)
 data class PenSnapshot(val tree: Uri, val fingerprint: String, val files: List<PenFile>, val free: Long?, val identity: PenIdentity,
-    val totalBytes: Long? = null, val pendingTapAudioIds: List<Int> = emptyList()) {
+    val totalBytes: Long? = null, val pendingTapAudioIds: List<Int> = emptyList(), val connectionId: String? = null) {
     val ids: Int get() = files.mapNotNull { it.id }.distinct().size
     val bytes: Long get() = files.sumOf { it.size }
 }
@@ -27,8 +27,8 @@ class PenStorage(resolver: ContentResolver) {
         core.install(snapshot.toVolumeSnapshot(), entry, cached, progress)
 
     fun install(snapshot: PenSnapshot, entry: CatalogEntry, cached: File,
-        cancel: CancellationCheck, progress: (String, Long) -> Unit) =
-        core.install(snapshot.toVolumeSnapshot(), entry, cached, cancel, progress)
+        cancel: CancellationCheck, requiredReserve: Long? = null, progress: (String, Long) -> Unit) =
+        core.install(snapshot.toVolumeSnapshot(), entry, cached, cancel, requiredReserve, progress)
 
     fun installLocal(snapshot: PenSnapshot, filename: String, staged: File, source: GmeResult,
                      progress: (String, Long) -> Unit) =

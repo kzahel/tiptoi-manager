@@ -1,5 +1,6 @@
 package io.github.kzahel.tiptoimanager
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.ActivityManager
 import android.app.Instrumentation
 import android.app.Notification
@@ -7,11 +8,9 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
-import android.view.View
-import android.view.ViewGroup
+import android.view.KeyEvent
 import android.view.WindowManager
-import android.widget.Button
-import android.widget.TextView
+import android.view.accessibility.AccessibilityNodeInfo
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
@@ -36,7 +35,7 @@ internal class TransferServiceSmoke(private val runner: Instrumentation, private
                         it.writeText("Synthetic transfer fixture")
                         progress("Verifying", 50)
                         copying.countDown()
-                        check(release.await(20, TimeUnit.SECONDS))
+                        check(release.await(30, TimeUnit.SECONDS))
                         cancellation.checkCancelled()
                     }
                     "Done"
@@ -56,10 +55,24 @@ internal class TransferServiceSmoke(private val runner: Instrumentation, private
             runner.waitForIdleSync()
             runner.runOnMainSync {
                 check(activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0)
-                val views = descendants(activity.findViewById(android.R.id.content)).toList()
-                check(views.filterIsInstance<Button>().any { it.isEnabled && it.text == t(R.string.ui_cancel) })
-                check(views.filterIsInstance<TextView>().any { it.text == q(R.plurals.ui_queued_transfers, 1) })
             }
+            // The notification intent opened the Compose transfer sheet: an enabled Cancel for the
+            // active item and the waiting count, read through the accessibility tree.
+            fun transfersSheetOpen(): Boolean {
+                val nodes = accessibilityNodes()
+                return nodes.any { node ->
+                    node.text?.toString() == t(R.string.ui_cancel) && node.isEnabled &&
+                        (node.isClickable || node.parent?.isClickable == true)
+                } && nodes.any { it.text?.toString() == q(R.plurals.ui_queued_transfers, 1) }
+            }
+            until("cold-start transfer sheet with Cancel and one queued transfer", ::transfersSheetOpen)
+            runner.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            until("Back dismisses the transfer sheet") { !transfersSheetOpen() }
+            runner.runOnMainSync {
+                activity.startActivity(Intent(app, MainActivity::class.java).setAction(TransferService.OPEN_TRANSFERS)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            }
+            until("transfer notification reopens the sheet in the existing activity", ::transfersSheetOpen)
             until("foreground service restart and wake lock") { service()?.foreground == true && hasTransferWakeLock() }
             val permissionEnabled = notifications.areNotificationsEnabled()
             if (permissionEnabled) {
@@ -102,11 +115,19 @@ internal class TransferServiceSmoke(private val runner: Instrumentation, private
         }
     }
 
-    private fun descendants(root: View): Sequence<View> = sequence {
-        yield(root)
-        if (root is ViewGroup) {
-            for (index in 0 until root.childCount) yieldAll(descendants(root.getChildAt(index)))
+    /** Every node in the app's interactive windows (the activity and the bottom-sheet window). */
+    private fun accessibilityNodes(): List<AccessibilityNodeInfo> {
+        val automation = runner.uiAutomation
+        automation.serviceInfo = automation.serviceInfo.apply {
+            flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         }
+        val roots = automation.windows.mapNotNull { it.root } + listOfNotNull(automation.rootInActiveWindow)
+        return roots.flatMap { descendants(it).toList() }
+    }
+
+    private fun descendants(root: AccessibilityNodeInfo): Sequence<AccessibilityNodeInfo> = sequence {
+        yield(root)
+        for (index in 0 until root.childCount) root.getChild(index)?.let { yieldAll(descendants(it)) }
     }
 
     @Suppress("DEPRECATION") // Android still exposes this app's own services.

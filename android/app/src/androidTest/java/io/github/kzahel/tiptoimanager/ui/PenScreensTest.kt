@@ -295,10 +295,12 @@ class PenScreensTest(private val theme: ThemePreference) {
 
     @Test fun storageProtectsSupportFileAndConfirmsVerifiedBackupRemoval() {
         var model by mutableStateOf(onePen)
+        var connectionId by mutableStateOf("before-replug")
         val removed = mutableListOf<PenTitle>()
         compose.setContent {
             PenLibraryTheme(theme) {
-                PenStorageScreen(model, onBack = {}, onOpenTitle = {}, onRemove = { removed += it }, onConnect = {})
+                PenStorageScreen(model, onBack = {}, onOpenTitle = {}, onRemove = { removed += it }, onConnect = {},
+                    connectionId = connectionId)
             }
         }
         compose.onNodeWithTag(PenScreenTags.STORAGE_SUMMARY)
@@ -325,6 +327,13 @@ class PenScreensTest(private val theme: ThemePreference) {
         compose.onNodeWithText("Frees", substring = true).assertIsDisplayed()
         compose.onNodeWithTag(PenTags.CANCEL_BUTTON).performClick()
         compose.waitForIdle()
+        assertTrue(removed.isEmpty())
+
+        // A reconnect of the same pen leaves the same file visible but invalidates its confirmation.
+        compose.onNodeWithTag(PenScreenTags.removeButton("Hexenwald.gme")).performClick()
+        compose.onNodeWithTag(PenTags.CONFIRM_BUTTON).assertIsDisplayed()
+        connectionId = "after-replug"
+        compose.onNodeWithTag(PenTags.CONFIRM_BUTTON).assertDoesNotExist()
         assertTrue(removed.isEmpty())
 
         compose.onNodeWithTag(PenScreenTags.removeButton("Hexenwald.gme")).performClick()

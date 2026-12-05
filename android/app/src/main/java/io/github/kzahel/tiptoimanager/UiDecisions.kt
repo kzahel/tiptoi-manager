@@ -188,6 +188,8 @@ fun resolveTapRequests(audioIds: List<Int>, catalog: List<CatalogEntry>, install
         }
     }
 
+internal const val AUTO_INSTALL_RESERVE = 4L * 1024 * 1024
+
 /**
  * [matchingCandidates] contains every candidate for the request before choosing an entry. For a
  * tap, match by audio ID. For a queued title, check the selection for competing destination files.
@@ -198,15 +200,14 @@ fun canAutoInstallEntry(
     installedFiles: List<SavedPenFile>,
     freeBytes: Long?,
     autoEnabled: Boolean,
-    safetyMarginBytes: Long = 4L * 1024 * 1024,
+    safetyMarginBytes: Long = AUTO_INSTALL_RESERVE,
 ): Boolean {
     if (!autoEnabled || matchingCandidates.distinct().singleOrNull() != entry ||
         !BookActions.removable(entry.filename, entry.id) || entry.size <= 0 ||
         safetyMarginBytes < 0 || freeBytes == null || freeBytes < safetyMarginBytes ||
         freeBytes - safetyMarginBytes < entry.size) return false
 
-    val legacyName = entry.legacyFilename
-    return installedFiles.none { it.name.equals(entry.filename, true) || it.name.equals(legacyName, true) }
+    return installedFiles.none { entry.occupiesDestination(it.name) }
 }
 
 /** The guided connection flow: 1. Plug in, 2. Allow access, 3. Ready. */
@@ -234,3 +235,70 @@ fun resolveConnectStep(volumeMounted: Boolean, reading: Boolean, needsRetry: Boo
 fun resolveInitialAudioRetention(savedPreference: String?, hasExistingUserState: Boolean): AudioRetention =
     AudioRetention.entries.firstOrNull { it.name == savedPreference }
         ?: if (hasExistingUserState) AudioRetention.KEEP else AudioRetention.TRANSFER_ONLY
+
+/** Why an opt-in automatic install picked a title. */
+enum class AutoInstallSource { QUEUED, TAPPED }
+
+data class AutoInstallPick(val entry: CatalogEntry, val source: AutoInstallSource)
+
+/**
+ * Titles that are safe to install without asking on a verified pen connection, in order: waiting
+ * planned additions (when [PenProfile.autoInstallQueued]) and then child-tapped `Ready` requests
+ * (when [PenProfile.autoInstallTapped]). Every pick passes [canAutoInstallEntry] against the files
+ * and free space left after earlier picks, so a batch never overcommits the pen. A pen without a
+ * recognized serial, a plan for another profile, or unknown free space yields nothing.
+ * `system/download.log` is only ever read by the caller, never written.
+ */
+fun planAutoInstalls(
+    profile: PenProfile,
+    liveFiles: List<SavedPenFile>,
+    freeBytes: Long?,
+    plan: PenPlan?,
+    targets: List<CatalogEntry>,
+    tapRequests: List<ResolvedTapRequest>,
+    catalog: List<CatalogEntry>,
+    safetyMarginBytes: Long = AUTO_INSTALL_RESERVE,
+): List<AutoInstallPick> {
+    if (!profile.identity.hasSerial || freeBytes == null) return emptyList()
+    val picks = mutableListOf<AutoInstallPick>()
+    val files = liveFiles.toMutableList()
+    var free: Long = freeBytes
+    fun consider(entry: CatalogEntry, candidates: List<CatalogEntry>, enabled: Boolean, source: AutoInstallSource) {
+        if (picks.any { it.entry.occupiesDestination(entry.filename) }) return
+        if (!canAutoInstallEntry(entry, candidates, files, free, enabled, safetyMarginBytes)) return
+        picks += AutoInstallPick(entry, source)
+        files += SavedPenFile(entry.filename, entry.size, entry.id, null, null)
+        free -= entry.size
+    }
+    if (profile.autoInstallQueued && plan != null && plan.profileId == profile.id &&
+        plan.identityKey == profile.identity.key && plan.fingerprint == profile.fingerprint) {
+        for (entry in plan.additions) {
+            val competing = targets.filter {
+                entry.occupiesDestination(it.filename) || it.occupiesDestination(entry.filename)
+            }
+            consider(entry, competing, true, AutoInstallSource.QUEUED)
+        }
+    }
+    if (profile.autoInstallTapped) {
+        for (request in tapRequests.filterIsInstance<ResolvedTapRequest.Ready>()) {
+            consider(request.entry, catalog.filter { it.id == request.audioId }, true, AutoInstallSource.TAPPED)
+        }
+    }
+    return picks
+}
+
+/**
+ * Automatic installs are evaluated once per connection session (a USB attach-to-detach cycle of
+ * one pen identity and metadata fingerprint). A failed, canceled or partial batch is never
+ * retried in the same session, so a persistent error cannot loop; a replug starts a new session.
+ */
+class AutoInstallSessionGuard {
+    private var evaluated: String? = null
+
+    /** Returns true once for the current connection, including when both opt-ins are off. */
+    fun claim(connectionId: String): Boolean {
+        if (evaluated == connectionId) return false
+        evaluated = connectionId
+        return true
+    }
+}

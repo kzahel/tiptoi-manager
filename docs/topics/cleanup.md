@@ -1,6 +1,6 @@
 # Manual cleanup and restoration
 
-Open My pens → a pen profile → Installed books, choose a title, then **Remove from pen**.
+Open Pen → Storage or Title Details, then **Remove from pen**.
 The confirmation names the title and the space it occupies. The operation:
 
 1. Rechecks the selected pen identity and file metadata.
@@ -16,8 +16,9 @@ on any later error. A disconnect or provider error can leave the result
 uncertain; scan again. This is not a transaction across Android and the USB
 filesystem, and abrupt power loss/provider faults remain limitations.
 
-Downloads lists both publisher downloads and removal backups, including files
-no longer in the catalog. **Restore to pen** checks the backup hash, copies via
+More → Phone storage & backups and the title's phone copies list show removal
+backups, including files no longer in the catalog. **Restore to pen** asks the
+user to confirm the named destination, checks the backup hash, copies via
 a temporary file, verifies a full read-back hash, and finalizes the filename.
 Existing filenames are refused; restoration does not need the publisher or a
 network connection. A restored file normally receives a new filesystem date.
@@ -32,11 +33,10 @@ JVM storage tests use synthetic files to check backup retention during
 pen swaps, source content changes, and provider delete or confirmation
 failures. They also reload and restore a verified backup offline.
 
-The M3 Compose `PenStorageScreen` (not yet shown by `MainActivity`; see
-[navigation](navigation.md#pen-screens-m3-slice-3)) keeps the same flow: its
-destructive confirmation states the freed size and that a SHA-256-verified phone
-backup is saved before deletion, Remove is disabled while the pen is
-disconnected, and the support file is labeled *Protected*.
+The [Pen Storage screen](navigation.md#pen-screens-m3-slice-3) disables Remove
+while the pen is offline or its identity is unverified. A connection change
+closes the confirmation even if the same filename and audio ID are still
+visible. The shared support file is labeled *Protected*.
 
 ## Dates and sorting
 

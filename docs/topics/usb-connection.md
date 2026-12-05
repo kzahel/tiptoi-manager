@@ -17,7 +17,8 @@ Known pens can skip the access step. Android retains the granted URI through
 trees. Process startup loads those and all existing read/write grants, then
 attempts discovery. Foreground connection checks retry after mounting. Profile
 recognition uses the pen's identity, not a volume label or the selected folder
-alone. Connecting another pen does not imply any file installation/removal.
+alone. A connection can trigger automatic installs only for
+[per-pen opt-ins](multi-pen.md#family-and-individual-book-selections).
 
 Android's persistent grants are intended to survive device reboot. The USB
 drive must finish mounting and user storage must be unlocked before it is
@@ -33,9 +34,10 @@ location; the suggested volume does not bypass consent or identity validation.
 The M3 Compose `ConnectWizardScreen` renders the same three steps from a
 headless `ConnectStep` and adds an annotated drawing of Android's picker that
 points at **Use this folder / Allow** (see
-[navigation](navigation.md#pen-screens-m3-slice-3)). It is not yet shown by
-`MainActivity`, and it is UI only: picker launch, grants and identity validation
-stay in the existing flow above.
+[navigation](navigation.md#pen-screens-m3-slice-3)). It is UI only: the
+activity launches the picker (starting at the single mounted drive's root, or
+after a drive chooser sheet when several are mounted), takes the persisted
+grant, and the existing scan validates identity.
 
 ## Storage adapters
 

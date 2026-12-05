@@ -90,8 +90,10 @@ alternate a sound effect and spoken line on repeated taps.
    the same book code, use **Remove from pen** on the old copy after the new
    file is ready on the phone. Pen Library verifies a phone backup before it
    removes the old copy.
-3. Choose **Downloads → Install a .gme file**, select the file and confirm the
-   named pen. Wait for **Read-back verified** in Transfers.
+3. Choose **More → Install a custom .gme file** and select the file. The sheet
+   shows the detected audio ID, size and destination filename, and refuses a
+   name already on the pen. Confirm the named pen and wait for **Read-back
+   verified** in the Transfers sheet.
 4. Unplug the pen, turn it on and tap **Start** before testing a **Read** box
    or an action. For Moon Base, tap the page 4 rocket three times, lifting the
    pen and letting each clip finish. Expect launch, explanation, launch.

@@ -8,8 +8,8 @@ writing Jetpack Compose screens in M3.
 Related: [`../plan.md`](../plan.md), [`../topics/navigation.md`](../topics/navigation.md),
 [`../topics/ux-review.md`](../topics/ux-review.md),
 [`../../mocks/index.html`](../../mocks/index.html),
-[`../../gaps/single-pen-flow-complexity.md`](../../gaps/single-pen-flow-complexity.md),
-[`../../gaps/browse-80-item-cap-and-full-rerender.md`](../../gaps/browse-80-item-cap-and-full-rerender.md).
+[`../../gaps/single-pen-flow-complexity.md`](../../gaps/single-pen-flow-complexity.md)
+(the browse 80-item-cap gap was closed by the M3 Slice 5 Compose cutover).
 
 ## Goals
 

@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
-/** Original 24-unit line icons matching `UiIcon.kt`; tint them with `Icon`. No icon pack. */
+/** Original 24-unit line icons for the Compose UI; tint them with `Icon`. No icon pack. */
 object PenIcons {
     val Pen: ImageVector by lazy {
         lineIcon("Pen") {

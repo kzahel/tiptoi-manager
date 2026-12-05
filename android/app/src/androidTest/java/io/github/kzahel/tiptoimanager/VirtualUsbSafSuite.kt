@@ -42,6 +42,7 @@ internal class VirtualUsbSafSuite(private val context: Context) {
             runCase("Removal backup reload, offline restore and overwrite guard", ::removeAndRestore)
             runCase("Delete refusal and swap during removal preserve backups", ::removeFaults)
             runCase("Same-tree profile swap, stale writes and detach guards", ::swapAndDetach)
+            runCase("Verified connection expires across same-pen reconnect", ::connectionSession)
             return passed.joinToString(separator = "\n", postfix = "\n")
         } catch (failure: Throwable) {
             primaryFailure = failure
@@ -277,6 +278,35 @@ internal class VirtualUsbSafSuite(private val context: Context) {
         capacityBytes: Long? = null,
         systemFiles: Map<String, ByteArray> = emptyMap(),
     ): Uri = VirtualPenController.attachPen(rootId, metadata("VIRTUAL-A101"), files, freeBytes, faults, capacityBytes, systemFiles)
+
+    private fun connectionSession() {
+        val prefsName = "virtual-connection-${UUID.randomUUID()}"
+        val session = PenSessionStore(PenProfiles(File(fixtures, "connection-profiles.json")),
+            context.getSharedPreferences(prefsName, Context.MODE_PRIVATE))
+        try {
+            session.load()
+            val tree = attach("connection")
+            session.record(storage.scan(tree))
+            val initial = session.state.value
+            check(initial.writablePen != null)
+            session.record(storage.scan(tree), expectedConnectionId = initial.connectionId)
+            check(session.state.value.connectionId == initial.connectionId)
+
+            VirtualPenController.detach("connection")
+            session.clearConnection()
+            attach("connection")
+            // A scan started before detach cannot re-publish the old connection.
+            session.record(storage.scan(tree), expectedConnectionId = initial.connectionId)
+            check(session.state.value.writablePen == null)
+            session.record(storage.scan(tree))
+            val reconnected = session.state.value
+            check(reconnected.writablePen?.fingerprint == initial.writablePen?.fingerprint)
+            check(reconnected.selectedProfileId == initial.selectedProfileId)
+            check(reconnected.connectionId != initial.connectionId)
+        } finally {
+            context.deleteSharedPreferences(prefsName)
+        }
+    }
 
     private fun verifyOnPen(tree: Uri, name: String, expected: ByteArray, id: Int) {
         val file = storage.scan(tree).files.single { it.name == name }

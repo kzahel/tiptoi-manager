@@ -75,8 +75,9 @@ Related: [`../architecture.md`](../architecture.md),
 - Unit tests, lint, Compose UI tests, CI `FakePenDocumentsProvider` emulator
   tests, `scripts/i18n.py check`, `scripts/check_store.py`, and physical-pen
   read/write acceptance all pass.
-- Close [`../../gaps/single-pen-flow-complexity.md`](../../gaps/single-pen-flow-complexity.md),
-  [`../../gaps/browse-80-item-cap-and-full-rerender.md`](../../gaps/browse-80-item-cap-and-full-rerender.md),
+- Close [`../../gaps/single-pen-flow-complexity.md`](../../gaps/single-pen-flow-complexity.md)
   and [`../../gaps/catalog-german-only-and-cover-coverage.md`](../../gaps/catalog-german-only-and-cover-coverage.md).
+  The browse 80-item-cap / full-rerender gap closed with the Slice 5
+  `MainActivity` cutover to the uncapped Compose Library.
 - Update [`../architecture.md`](../architecture.md), [`../topics/navigation.md`](../topics/navigation.md),
   and archive this plan to `archive/`.

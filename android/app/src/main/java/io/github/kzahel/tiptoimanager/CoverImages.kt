@@ -1,25 +1,12 @@
 package io.github.kzahel.tiptoimanager
 
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
 import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
-import android.widget.ImageView
 import java.io.File
-import java.lang.ref.WeakReference
 import java.util.concurrent.Executors
-
-/** Offscreen rows do not request artwork until Android actually draws them. */
-class CoverView(context: Context) : ImageView(context) {
-    var loadWhenDrawn: (() -> Unit)? = null
-    override fun onDraw(canvas: Canvas) {
-        loadWhenDrawn?.let { loadWhenDrawn = null; post { it() } }
-        super.onDraw(canvas)
-    }
-}
 
 class CoverImages(private val directory: File) {
     private val worker = Executors.newFixedThreadPool(2)
@@ -33,15 +20,6 @@ class CoverImages(private val directory: File) {
     private val diskGuard = Any()
     fun clearFailures() { failed.clear() }
     fun file(url: String): File = File(directory, sha256(url.toByteArray()) + ".img")
-
-    fun bind(view: CoverView, url: String?, pixels: Int) {
-        if (url == null || !PublisherUrls.image(url)) return
-        val target = target(pixels)
-        val key = "$url@$target"
-        view.tag = key
-        memory.get(key)?.let { view.setImageBitmap(it); return }
-        view.loadWhenDrawn = { load(view, url, target, key) }
-    }
 
     /** A decoded cover already in the memory cache, without starting any work. */
     fun cached(url: String?, pixels: Int): Bitmap? =
@@ -68,15 +46,6 @@ class CoverImages(private val directory: File) {
     }
 
     private fun target(pixels: Int) = pixels.coerceIn(48, 1024)
-
-    private fun load(view: ImageView, url: String, target: Int, key: String) {
-        memory.get(key)?.let { view.setImageBitmap(it); return }
-        if (key in failed) return
-        val reference = WeakReference(view)
-        enqueue(url, target, key) { bitmap ->
-            reference.get()?.takeIf { it.tag == key }?.let { if (bitmap != null) it.setImageBitmap(bitmap) }
-        }
-    }
 
     private fun enqueue(url: String, target: Int, key: String, listener: (Bitmap?) -> Unit) {
         pending[key]?.let { it.add(listener); return }

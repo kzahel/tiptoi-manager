@@ -31,6 +31,14 @@ class TransferTask internal constructor(
     val cancellation: CancellationCheck,
     private val update: ((TransferItem) -> TransferItem) -> Unit,
 ) {
+    internal fun checkingDestination(checkDestination: () -> Unit) =
+        TransferTask(object : CancellationCheck by cancellation {
+            override fun checkCancelled() {
+                cancellation.checkCancelled()
+                checkDestination()
+            }
+        }, update)
+
     private var lastStage: String? = null
     private var lastProgress = 0L
 

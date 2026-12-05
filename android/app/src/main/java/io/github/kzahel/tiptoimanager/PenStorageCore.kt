@@ -66,15 +66,15 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
     }
 
     fun install(snapshot: PenVolumeSnapshot, entry: CatalogEntry, cached: File, progress: (String, Long) -> Unit) =
-        install(snapshot, entry, cached, CancellationCheck.NONE, progress)
+        install(snapshot, entry, cached, CancellationCheck.NONE, progress = progress)
 
-    fun install(snapshot: PenVolumeSnapshot, entry: CatalogEntry, cached: File, cancel: CancellationCheck,
+    fun install(snapshot: PenVolumeSnapshot, entry: CatalogEntry, cached: File, cancel: CancellationCheck, requiredReserve: Long? = null,
                 progress: (String, Long) -> Unit) {
         cancel.checkCancelled()
         progress(t(R.string.msg_checking_cached_file), 0)
         val source = cached.inputStream().buffered().use { Gme.inspect(it, entry.size, entry.id, cancel = cancel) }
         copyVerified(snapshot, entry.filename, cached, source.size, source.sha256, progress, cancel,
-            alternate = entry.legacyFilename?.let { it to entry.id })
+            alternate = entry.legacyFilename?.let { it to entry.id }, requiredReserve = requiredReserve)
     }
 
     fun installLocal(snapshot: PenVolumeSnapshot, filename: String, staged: File, source: GmeResult,
@@ -114,7 +114,10 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
         check(BookActions.removable(selected.name, selected.id)) { t(R.string.error_shared_support_files_cannot_be_removed_here) }
         check(snapshot.files.any { sameFile(it, selected) }) { t(R.string.error_select_a_file_from_the_scanned_pen_first) }
         val fresh = scan(snapshot.treeId, details = false)
-        check(fresh.fingerprint == snapshot.fingerprint) { t(R.string.error_the_connected_pen_changed_scan_again) }
+        check(fresh.identity.key == snapshot.identity.key && fresh.fingerprint == snapshot.fingerprint) {
+            t(R.string.error_the_connected_pen_changed_scan_again)
+        }
+        check(fresh.identity.hasSerial) { t(R.string.ui_serial_unavailable_identity_unverified) }
         val target = fresh.files.singleOrNull { sameFile(it, selected) }
             ?: error(t(R.string.error_this_file_changed_since_the_scan_scan_again_before_removing_it))
         backupRoot.mkdirs()
@@ -181,18 +184,21 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
 
     private fun copyVerified(snapshot: PenVolumeSnapshot, filename: String, cached: File, size: Long,
                              sha256: String, progress: (String, Long) -> Unit, cancel: CancellationCheck,
-                             uniqueProductId: Int? = null, alternate: Pair<String, Int>? = null) {
+                             uniqueProductId: Int? = null, alternate: Pair<String, Int>? = null, requiredReserve: Long? = null) {
         cancel.checkCancelled()
         require(Catalog.safeFilename(filename))
         val fresh = scan(snapshot.treeId, details = false)
-        check(fresh.fingerprint == snapshot.fingerprint) { t(R.string.error_the_connected_pen_changed_scan_it_again) }
+        check(fresh.identity.key == snapshot.identity.key && fresh.fingerprint == snapshot.fingerprint) {
+            t(R.string.error_the_connected_pen_changed_scan_it_again)
+        }
+        check(fresh.identity.hasSerial) { t(R.string.ui_serial_unavailable_identity_unverified) }
         fun matchesAlternate(file: PenVolumeFile): Boolean = alternate != null && file.name.equals(alternate.first, true) &&
-            (file.id == null || file.id == alternate.second)
+            (requiredReserve != null || file.id == null || file.id == alternate.second)
         check(fresh.files.none { it.name.equals(filename, true) || matchesAlternate(it) }) {
             t(R.string.error_this_filename_is_already_on_the_pen_existing_files_are_preserved)
         }
         if (uniqueProductId != null) checkUnusedProduct(fresh, uniqueProductId)
-        check(fresh.free == null || fresh.free >= size + 1_048_576) { t(R.string.error_the_pen_does_not_have_enough_free_space) }
+        check(hasInstallSpace(fresh.free, size, requiredReserve)) { t(R.string.error_the_pen_does_not_have_enough_free_space) }
         val stageName = ".tiptoi-manager-${UUID.randomUUID()}.part"
         var staging: String? = null
         try {
@@ -218,7 +224,10 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
             val currentDocuments = volume.list(snapshot.treeId)
             check(fingerprint(currentDocuments) == snapshot.fingerprint) { t(R.string.error_the_pen_changed_during_installation) }
             val alternateExists = alternate != null && currentDocuments.any { it.name.equals(alternate.first, true) } &&
-                scan(snapshot.treeId, details = false).files.any(::matchesAlternate)
+                (requiredReserve != null || scan(snapshot.treeId, details = false).let {
+                    check(it.fingerprint == snapshot.fingerprint) { t(R.string.error_the_pen_changed_during_installation) }
+                    it.files.any(::matchesAlternate)
+                })
             check(currentDocuments.none { it.name.equals(filename, true) } && !alternateExists) {
                 t(R.string.error_the_destination_appeared_during_transfer_preserving_it)
             }

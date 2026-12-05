@@ -1,17 +1,20 @@
 # Phone audio storage
 
-Phone storage is a Library destination in the drawer, also linked from Downloads.
-It shows audio usage and provides these explicit operations:
+**More → Phone storage & backups** shows audio usage (downloads vs. backups,
+plus any temporary audio) and provides these explicit operations:
 
-- Downloaded audio: select any saved file to delete it. Unknown/older catalog
-  versions are listed too, using a short local filename when no title matches.
-- Pen backups: select a title to delete all its saved backup revisions.
+- Removal backups: one row per filename (newest revision, revision count).
+  **Restore to pen** restores in one tap while a pen is connected and that
+  filename is absent from it. **Delete backup** deletes all its saved revisions
+  after a destructive confirmation.
+- Individual downloads: a title's **Phone copies** sheet deletes its downloaded
+  file.
 - Clear downloads: deletes downloaded and temporary audio, keeping pen backups.
 - Delete all phone audio: deletes downloads, temporary files and all backups,
   including incomplete/orphan backup folders. Its confirmation explicitly warns
   that backup-only titles lose their offline restoration copy.
 
-Manage phone copies on a book offers deletion of its current downloaded file
+**Phone copies** on Title Details offers deletion of its current downloaded file
 and/or all matching pen backups. These operations never address the USB pen.
 Catalog details, artwork, settings and the persisted folder grant are outside
 these audio directories and remain available. This is audio cleanup, not an

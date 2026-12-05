@@ -167,7 +167,7 @@ fun LibraryScreen(
     val visible = remember(model, browse.query, browse.filter) { model.visible(browse) }
 
     Column(modifier.fillMaxSize().testTag(LibraryTags.LIBRARY)) {
-        PenScreenHeader(title = stringResource(R.string.ui_library)) {
+        PenScreenHeader(title = AppCopy.TAB_LIBRARY) {
             FilledTonalButton(
                 onClick = { showLanguages = true },
                 contentPadding = PaddingValues(horizontal = 12.dp),

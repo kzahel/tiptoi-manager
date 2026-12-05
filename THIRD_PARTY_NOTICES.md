@@ -10,9 +10,9 @@ contributors. Android is provided by the device/platform. JUnit 4.13.2 is
 EPL-1.0 licensed and is used only for development tests. PyYAML is MIT licensed
 and is used only for the reference-checkout helper.
 
-The native navigation uses AndroidX DrawerLayout 1.2.0, Activity 1.13.0 and
-their AndroidX support dependencies, licensed under Apache-2.0 by the Android
-Open Source Project and contributors. The M3 interface uses Jetpack Compose
+The app uses AndroidX Activity 1.13.0, ExifInterface 1.4.2 and their AndroidX
+support dependencies, licensed under Apache-2.0 by the Android Open Source
+Project and contributors. The Material 3 interface uses Jetpack Compose
 (Compose BOM 2026.06.01: UI 1.11.4, Material 3 1.4.0) and Activity Compose
 1.13.0, also Apache-2.0 by the Android Open Source Project, with their
 Apache-2.0 support libraries: kotlinx.coroutines and kotlinx.serialization

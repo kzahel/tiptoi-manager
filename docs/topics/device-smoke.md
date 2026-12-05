@@ -29,7 +29,10 @@ and capacity reporting, bounded read-only download-log handling, verified
 transfers, backups, profiles, and provider faults. It also
 uses synthetic queue work to verify that the foreground service runs after
 moving the activity to the background, then stops after cancellation and queue
-drain. It cleans up its fixtures after every run. No folder grant or catalog
+drain. The notification action must open the Compose Transfers sheet on a
+cold launch and reopen it in the running activity after Back dismisses it.
+The suite reads the Cancel button and waiting count through the accessibility
+tree. It cleans up its fixtures after every run. No folder grant or catalog
 download is required. Preview and release CI run both this suite and `-e demoReadOnly true`
 and require `INSTRUMENTATION_CODE: -1` from each. Release manifest checks keep
 the debug provider out of the production app.
@@ -47,13 +50,16 @@ so the commands above are unchanged. On an emulator:
 
 ```sh
 adb -s YOUR_EMULATOR shell am instrument -w -r \
-  -e class io.github.kzahel.tiptoimanager.ui.ComposeShellTest,io.github.kzahel.tiptoimanager.ui.PenScreensTest,io.github.kzahel.tiptoimanager.ui.LibraryScreensTest \
+  -e class io.github.kzahel.tiptoimanager.ui.ComposeShellTest,io.github.kzahel.tiptoimanager.ui.PenScreensTest,io.github.kzahel.tiptoimanager.ui.LibraryScreensTest,io.github.kzahel.tiptoimanager.ui.AppFlowTest,io.github.kzahel.tiptoimanager.ui.MainActivityDemoFlowTest \
   io.github.kzahel.tiptoimanager.debug.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
 Success ends with `OK (N tests)` and `INSTRUMENTATION_CODE: -1`. These tests
-render Compose components, Pen screens, and Library / Title Details screens
-(in Light and Dark) with synthetic state only; they do not touch storage.
+render Compose components, the Pen, Library / Title Details, Sync Review, More
+and Help & about screens (in Light and Dark) with synthetic state only; they do
+not touch storage. `MainActivityDemoFlowTest` (in `AppFlowTest.kt`) launches the
+real activity, enters the read-only demo and walks Pen → Library → Title Details
+→ More → Help & about with real system Back key events.
 Run `io.github.kzahel.tiptoimanager.CoverOverridesAndroidTest` with the same
 runner to check all eight EXIF orientations and metadata stripping using
 generated photos in the emulator's app-private cache.

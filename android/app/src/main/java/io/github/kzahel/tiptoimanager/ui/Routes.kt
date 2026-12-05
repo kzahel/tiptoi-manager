@@ -100,3 +100,55 @@ class AppNavigator(initial: NavigationState = NavigationState()) {
 
     private fun NavigationState.withStack(tab: TopTab, stack: List<AppRoute>) = copy(stacks = stacks + (tab to stack))
 }
+
+/**
+ * Flattens [NavigationState] into strings for `rememberSaveable`/`onSaveInstanceState`, so the
+ * tab and back stacks survive activity recreation (rotation, App language change). Unknown or
+ * malformed entries decode to `null` and the caller starts fresh at Pen Home.
+ */
+object NavigationCodec {
+    private const val SEP = '\u001F' // Unit separator: never part of a safe filename or UUID.
+
+    private fun encode(route: AppRoute): String = when (route) {
+        AppRoute.ConnectWizard -> "ConnectWizard"
+        AppRoute.PenHome -> "PenHome"
+        AppRoute.PenStorage -> "PenStorage"
+        AppRoute.Library -> "Library"
+        is AppRoute.TitleDetail -> listOf("TitleDetail", route.filename, route.audioId?.toString().orEmpty()).joinToString(SEP.toString())
+        is AppRoute.SyncReview -> "SyncReview$SEP${route.profileId}"
+        AppRoute.More -> "More"
+        AppRoute.HelpAbout -> "HelpAbout"
+    }
+
+    private fun decodeRoute(raw: String): AppRoute? {
+        val parts = raw.split(SEP)
+        return when (parts[0]) {
+            "ConnectWizard" -> AppRoute.ConnectWizard
+            "PenHome" -> AppRoute.PenHome
+            "PenStorage" -> AppRoute.PenStorage
+            "Library" -> AppRoute.Library
+            "TitleDetail" -> if (parts.size == 3 && parts[1].isNotEmpty()) AppRoute.TitleDetail(parts[1], parts[2].toIntOrNull()) else null
+            "SyncReview" -> parts.getOrNull(1)?.takeIf { it.isNotEmpty() }?.let(AppRoute::SyncReview)
+            "More" -> AppRoute.More
+            "HelpAbout" -> AppRoute.HelpAbout
+            else -> null
+        }
+    }
+
+    /** First element is the active tab; each following element is `TAB<SEP>route…`. */
+    fun encode(state: NavigationState): ArrayList<String> = ArrayList<String>().apply {
+        add(state.tab.name)
+        TopTab.entries.forEach { tab -> state.stacks.getValue(tab).forEach { add(tab.name + SEP + encode(it)) } }
+    }
+
+    fun decode(saved: List<String>?): NavigationState? = runCatching {
+        if (saved.isNullOrEmpty()) return null
+        val tab = TopTab.valueOf(saved.first())
+        val stacks = TopTab.entries.associateWith { mutableListOf<AppRoute>() }
+        for (item in saved.drop(1)) {
+            val owner = TopTab.valueOf(item.substringBefore(SEP))
+            stacks.getValue(owner) += decodeRoute(item.substringAfter(SEP)) ?: return null
+        }
+        NavigationState(tab, stacks.mapValues { (_, routes) -> routes.toList() })
+    }.getOrNull()
+}

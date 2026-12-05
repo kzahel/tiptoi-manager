@@ -1,0 +1,10 @@
+<resources>
+    <!-- Dark system theme: avoid a light flash before Compose draws (edge-to-edge sets bar icons). -->
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#5CDAC7</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">#0E1513</item>
+    </style>
+</resources>
