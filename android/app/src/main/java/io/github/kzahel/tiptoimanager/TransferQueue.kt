@@ -16,6 +16,7 @@ data class TransferItem(
     val stage: String,
     val percent: Int? = null,
     val error: String? = null,
+    val audioId: Int? = null,
 )
 
 data class TransferQueueSnapshot(
@@ -45,8 +46,8 @@ class TransferTask internal constructor(
         update { it.copy(stage = stage, percent = percent?.coerceIn(0, 100)) }
     }
 
-    fun nameFile(filename: String) {
-        update { it.copy(filename = filename, title = filename) }
+    fun nameFile(filename: String, audioId: Int? = null) {
+        update { it.copy(filename = filename, title = filename, audioId = audioId) }
     }
 }
 
@@ -71,11 +72,11 @@ class TransferQueue(
 
     fun enqueue(
         action: String, filename: String, title: String, stage: String = "",
-        bookKey: String? = null, target: String? = null, run: TransferTask.() -> String,
+        bookKey: String? = null, target: String? = null, audioId: Int? = null, run: TransferTask.() -> String,
     ): Long {
         val (id, start) = synchronized(lock) {
             val id = ++nextId
-            waiting.addLast(Work(TransferItem(id, action, bookKey, filename, title, target, TransferState.QUEUED, stage), run))
+            waiting.addLast(Work(TransferItem(id, action, bookKey, filename, title, target, TransferState.QUEUED, stage, audioId = audioId), run))
             val start = !draining
             draining = true
             publish()

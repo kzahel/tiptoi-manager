@@ -152,3 +152,78 @@ to the app.
   rename, storage and removal resources are reused.
 - `PenScreensTest` runs every case in Light and Dark; see
   [device smoke](device-smoke.md#compose-ui-tests).
+
+### Library and Title Details (M3 Slice 4)
+
+Stateless Compose screens for the Library tab, still not shown by `MainActivity`
+(Slice 5 cuts over). `ui/LibraryScreenModel.kt` has no Compose imports and is
+covered by `LibraryScreenModelTest`. It takes a `LibrarySnapshot` with the
+catalog, profiles, the viewed pen, family selection, verified backups,
+completed phone downloads, the transfer queue, catalog languages and
+retention, and builds `LibraryScreenModel` and `TitleDetailModel`.
+`ManagerApp.libraryScreenModel()` and `ManagerApp.titleDetailModel(route,
+selectedEdition)` wire them to the app.
+
+- **`LibraryScreen`** has a fixed header with a **Catalog Languages pill**
+  (`DE ▾`, `DE + FR ▾`), a Refresh catalog button that shows a small spinner
+  while busy, and a Grid/List toggle. Below it are instant search across the
+  publisher title, series, every edition title, the filename-derived title, the
+  filename and the exact audio ID, plus filter chips: **All**, **On pen**,
+  **Board Games**, **Books**, **Queued (N)** and **Backups (N)**. Content is a
+  2-column cover `LazyVerticalGrid` or a `LazyColumn` with **no item cap**.
+  Cards show the cover, an *On pen* / *Queued* / *Backup* / *Transferring*
+  badge (with text, not color alone), the product type and size. Titles not on
+  the pen get a `+` button: **Put on pen** when the viewed pen is connected,
+  **Queue for next connect** when it is known but unplugged. Custom or unlisted
+  files on the viewed pen and unlisted phone backups appear beside catalog
+  entries. An unloaded catalog shows one **Load catalog** button. A
+  metadata-failure banner offers a retry. The query, chip and layout live in a
+  hoisted `LibraryBrowseState` (`LibraryBrowseStateSaver`), so they survive
+  navigation.
+- **`CatalogLanguagesSheet`** is reusable by the More tab. It shows German
+  (`de_DE`, *Live*) and French/Italian (*Publisher feed pending*), states that
+  the choice is independent of the app's display language, and never lets the
+  last language be unchecked. The CSV is the `de_DE` feed, so selecting FR or IT
+  alongside DE keeps every German title and shows an honest notice. Selecting
+  only pending languages hides publisher titles behind a notice; custom pen
+  files stay visible.
+- **`TitleDetailScreen`** shows a large cover, the title, product type, age,
+  size, an **N editions ▾** button (`EditionSwitcherSheet`) and, for custom or
+  unmatched titles, **Add/Change local photo cover** (`CoverPhotoSheet`).
+  The primary area follows `resolvePrimaryTitleAction`:
+  - **TRANSFERRING:** an inline progress card with stage, percent, cooperative
+    **Cancel** by transfer ID, or the queue position while waiting. The user is
+    never sent to a Transfers screen.
+  - **INSTALLED:** *Installed on Pen*, then **Remove…**, which opens the
+    destructive verified-backup `ActionConfirmSheet`. Remove is disabled while
+    the pen is disconnected. The shared support file shows *Protected*.
+  - **INSTALL_NOW:** one **Put on pen (size)** button with a one-line
+    Transfer-only / Keep-downloads / saved-copy subtitle and a space warning.
+  - **QUEUE_FOR_PEN:** an unplugged card with **Queue for next connect**.
+  - **QUEUED_FOR_PEN:** a warm card with **Remove from queue**.
+  - **RESTORE_OFFLINE:** **Restore to pen (Offline)** from a verified backup.
+
+  A file without a catalog entry explains that it can't be downloaded. Pen
+  checkboxes (**All pens** plus one per pen: *On pen*, *Queued*, *Not
+  selected*) appear only when `knownPenCount > 1`; a pen that already has the
+  file stays checked and disabled. **File details** (`FileDetailsSheet`)
+  shows the filename, audio ID, catalog version, product type, each edition's
+  article and its verified ISBN and pages (loading or unavailable when unknown),
+  the pen file date and backup date, with the honest-dates note. **Phone
+  copies** (`PhoneCopiesSheet`) replaces the old item-list `AlertDialog`. It
+  has a filled **Save a phone copy** (Keep downloads only), a tonal **Restore to
+  pen**, and outlined destructive **Delete phone download** / **Delete pen
+  backups** buttons, each confirmed in a destructive sheet.
+- Callbacks are grouped in `TitleDetailActions`; every write stays the caller's
+  to queue through the existing destination checks. Inline progress joins by
+  filename and audio ID. `ManagerApp.cancelTransfer(id)` cancels the item
+  displayed by the card. A pen, file, or copy change closes a pending
+  confirmation. `ManagerApp.deleteTitleBackups` scopes the delete to the
+  confirmed filename and audio ID, including any corroborated legacy spelling.
+  `setCoverOverride` / `removeCoverOverride` store or delete a local cover
+  photo off the main thread. The picker callback uses the filename supplied
+  at launch, including the catalog spelling for a matched legacy pen filename.
+- New English copy lives in `ui/LibraryCopy.kt` until the Slice 6 resource
+  expansion. Existing localized resources are reused.
+- `LibraryScreensTest` runs every case in Light and Dark; see
+  [device smoke](device-smoke.md#compose-ui-tests).

@@ -87,6 +87,25 @@ Already cached images, catalog information and ISBNs remain usable offline.
 Unvisited artwork may still need a connection. Refresh clears failed-image
 attempts so a temporary network failure can be retried.
 
+**Local cover photos (M3 Slice 4, not yet wired into `MainActivity`).**
+`CoverOverrides` stores a user-picked photo for a custom or unmatched title
+under app-private `cover-overrides/`. The file name is the SHA-256 of the
+trimmed, lowercased `.gme` filename, so no name becomes a path. Input is capped
+at 40 MiB using an app-private temporary file. The codec samples by the
+longer side, applies EXIF rotations and reflections, and flattens transparency
+onto white. The resulting JPEG contains no source EXIF and is at most 720 px
+and 512 KiB. A verified-size JPEG replaces the previous photo by atomic rename.
+Interrupted writes are cleared at startup. Overrides never leave the
+phone: they are not uploaded, never written to a pen, and live outside the
+audio download, temporary-transfer and backup roots, so phone-audio cleanup and
+override removal never touch each other. Precedence is local photo, then
+publisher (or demo) artwork, then generic fallback art. Title Details offers
+the photo action only when there is no publisher cover or a photo already
+exists, so a publisher cover is replaced only by an explicit user choice. Demo
+mode never shows or changes household photos.
+Save and removal notify the Compose model adapters. Replacing one photo changes
+its cover generation even if the filesystem modification time stays the same.
+
 No household inventory, pen identity or playback data is sent in these requests.
 The catalog request carries no credentials. `PublisherHttp` still refuses to
 follow a redirect for any authorized or form request, and every redirect hop
@@ -212,6 +231,13 @@ ignored `.local/`; see [acceptance](../acceptance.md#anonymous-de-catalog--live-
   a generic or local-photo fallback, and an unavailable catalog language.
   Let users explore the catalog-language selector independently of the UI
   language, including English and Italian UI with no matching download feed.
+- **M3 edition selector (Slice 4).** `buildTitleDetailModel` orders editions
+  by article number and defaults to the representative edition. A user choice
+  from `EditionSwitcherSheet` takes precedence for the cover, description,
+  age, ISBN and page count; an edition without artwork shows fallback art
+  rather than another edition's cover. When titles disagree, the
+  filename-derived title stays and no description appears until the user picks
+  an edition.
 - **M3 cover selection.** Keep the filename join for publisher metadata and
   the CSV/GME audio ID for file identity, and preserve all exact matching
   articles. The current representative cover already takes the first

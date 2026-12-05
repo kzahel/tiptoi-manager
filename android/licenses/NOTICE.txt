@@ -4,7 +4,7 @@ Project-authored code: MIT License (Kyle Graehl).
 Kotlin standard library
 Copyright JetBrains and Kotlin contributors. Apache License 2.0.
 
-AndroidX DrawerLayout, Activity, Activity Compose and supporting AndroidX components
+AndroidX DrawerLayout, Activity, Activity Compose, ExifInterface and supporting AndroidX components
 Copyright The Android Open Source Project and contributors.
 Apache License 2.0.
 

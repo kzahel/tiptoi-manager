@@ -11,12 +11,15 @@ data class LibraryState(
 
 class LibraryStore(private val directory: File, val metadata: BookMetadataStore) {
     val covers by lazy { CoverImages(File(directory, "covers")) }
+    /** User-chosen local cover photos; separate from the publisher cover cache and all audio. */
+    val coverOverrides by lazy { CoverOverrides(File(directory, "cover-overrides"), AndroidCoverPhotoCodec) }
     private var realCatalog = emptyList<CatalogEntry>()
     private val catalogFile get() = File(directory, "catalog.csv")
     val state = ObservableState(LibraryState())
     val catalog get() = state.value.catalog
 
     internal fun load() {
+        coverOverrides.load()
         metadata.loadCached()
         if (catalogFile.exists()) updateCatalog(Catalog.parse(catalogFile.readBytes()))
     }

@@ -19,9 +19,20 @@ class PhoneAudio(val downloads: File, val temporary: File, private val backups: 
         require(file.parentFile?.canonicalFile == downloads.canonicalFile && file.canonicalFile.parentFile == downloads.canonicalFile)
         check(!file.exists() || file.delete()) { t(R.string.error_could_not_delete_the_phone_download) }
     }
-    fun deleteBackups(filename: String) {
+    fun deleteBackups(filename: String) = deleteMatchingBackups { it.filename.equals(filename, true) }
+
+    /** Delete only backups for the confirmed title, including a catalog's verified legacy spelling. */
+    fun deleteTitleBackups(confirmed: RemovalBackup, entry: CatalogEntry?) {
+        val matchingEntry = entry?.takeIf { it.matchesTitleFile(confirmed.filename, confirmed.audioId) }
+        deleteMatchingBackups {
+            it.audioId == confirmed.audioId &&
+                (it.filename.equals(confirmed.filename, true) || matchingEntry?.matchesTitleFile(it.filename, it.audioId) == true)
+        }
+    }
+
+    private fun deleteMatchingBackups(matches: (RemovalBackup) -> Boolean) {
         try {
-            backups.all.filter { it.filename.equals(filename, true) }.forEach { backup ->
+            backups.all.filter(matches).forEach { backup ->
                 erase(backups.directory, backup.directory)
             }
         } finally { backups.load() }

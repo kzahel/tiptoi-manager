@@ -11,4 +11,9 @@ Direction: migrate the UI layer to Jetpack Compose + Material 3 with
 `LazyColumn`/`LazyVerticalGrid` in
 [`m3-compose-ui-covers-and-i18n.md`](../docs/milestones/m3-compose-ui-covers-and-i18n.md).
 
+**Progress (M3 Slice 4, 2026-12-05).** The Compose `LibraryScreen` renders every
+catalog entry in a 2-column `LazyVerticalGrid` or a `LazyColumn` with no cap
+(`LibraryScreenModelTest`, `LibraryScreensTest` scroll past 80 items). The shipped
+`MainActivity` still uses the capped list until the Slice 5 cutover.
+
 Found 2026-12-04 while auditing `MainActivity.kt` for UI modernization.

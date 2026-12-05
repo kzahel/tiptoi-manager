@@ -38,4 +38,12 @@ local-photo fallbacks, and gate FR/IT catalog downloads on a verified
 publisher source or integration path.
 [M3 plan](../docs/milestones/m3-compose-ui-covers-and-i18n.md)
 
+**Progress (M3 Slice 4, 2026-12-05).** Compose screens add a Catalog
+Languages sheet (DE live; FR/IT labeled *publisher feed pending* with an
+in-Library notice instead of silently hiding titles), an edition selector,
+and app-private local cover photos for custom or unmatched titles
+([local cover photos](../docs/topics/book-metadata.md#network-and-local-caches)).
+They reach users with the Slice 5 `MainActivity` cutover; FR/IT downloads
+remain gated as above.
+
 Found 2026-12-04 while reviewing Play country installs (DE/CH/AT/FR) and library cover coverage.

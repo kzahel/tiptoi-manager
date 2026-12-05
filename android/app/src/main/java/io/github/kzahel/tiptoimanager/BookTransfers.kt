@@ -107,6 +107,7 @@ internal class BookTransfers(
                     }
                 } ?: error(t(R.string.error_file_cannot_be_opened))
             }
+            nameFile(filename, source.id)
             try {
                 storage.installLocal(selected, filename, staged, source, cancellation) { stage, bytes ->
                     progressBytes(stage, bytes, source.size)

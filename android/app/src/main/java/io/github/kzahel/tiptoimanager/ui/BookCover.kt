@@ -1,5 +1,6 @@
 package io.github.kzahel.tiptoimanager.ui
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -20,10 +22,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Constraints
+import io.github.kzahel.tiptoimanager.AndroidCoverPhotoCodec
 import io.github.kzahel.tiptoimanager.CoverImages
 import io.github.kzahel.tiptoimanager.ProductKind
 import io.github.kzahel.tiptoimanager.R
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import java.io.File
 import kotlin.coroutines.resume
 
 /**
@@ -33,10 +39,14 @@ import kotlin.coroutines.resume
 val LocalCoverImages = staticCompositionLocalOf<CoverImages?> { null }
 
 private const val DEFAULT_COVER_PIXELS = 180
+private val localCoverDecoder = Dispatchers.IO.limitedParallelism(2)
 
 /**
- * A 3:4 cover tile. Publisher artwork loads asynchronously through [LocalCoverImages] at the
- * tile's pixel width; bundled demo art renders directly. While loading, offline, rejected, or
+ * A 3:4 cover tile. Precedence comes from the model (`TitleLookup.resolveCover`): the user's
+ * local cover photo ([CoverArt.Local]) first, then publisher artwork, then [FallbackCoverArt].
+ * Local photos decode on an IO thread from app-private storage. Publisher artwork loads
+ * asynchronously through [LocalCoverImages] at the tile's pixel width; bundled demo art renders
+ * directly. While loading, offline, rejected, or
  * unmatched, the deterministic [FallbackCoverArt] shows instead. Changing [art] or the tile size
  * cancels the previous request, so a recycled row never shows another title's cover.
  */
@@ -72,30 +82,58 @@ fun BookCover(
                     FallbackCoverArt(title, kind, seed, Modifier.fillMaxSize())
                 }
             }
+            is CoverArt.Local -> {
+                val bitmap = rememberLocalCoverBitmap(art, pixels)
+                if (bitmap != null) {
+                    Image(
+                        bitmap, contentDescription = null, contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    )
+                } else {
+                    FallbackCoverArt(title, kind, seed, Modifier.fillMaxSize())
+                }
+            }
             null -> FallbackCoverArt(title, kind, seed, Modifier.fillMaxSize())
         }
     }
 }
 
+/** Decodes an app-private cover override off the main thread; a replaced photo has a new stamp. */
+@Composable
+private fun rememberLocalCoverBitmap(art: CoverArt.Local, pixels: Int): ImageBitmap? = key(art, pixels) {
+    val bitmap by produceState<ImageBitmap?>(null) {
+        var decoded: Bitmap? = null
+        try {
+            withContext(localCoverDecoder) {
+                decoded = runCatching { AndroidCoverPhotoCodec.decode(File(art.path), pixels) }.getOrNull()
+            }
+            value = decoded?.asImageBitmap()
+            decoded = null // The renderer now owns the bitmap lifetime.
+        } finally {
+            decoded?.recycle()
+        }
+    }
+    bitmap
+}
+
 @Composable
 private fun rememberCoverBitmap(url: String, pixels: Int): ImageBitmap? {
     val covers = LocalCoverImages.current
-    val bitmap by produceState(covers?.cached(url, pixels)?.asImageBitmap(), covers, url, pixels) {
-        // produceState keeps the previous key's value; never show it for the new key.
-        value = covers?.cached(url, pixels)?.asImageBitmap()
-        if (covers == null || value != null) return@produceState
-        var cancel: (() -> Unit)? = null
-        try {
-            // CoverImages is main-thread only: request and unregister both run on the
-            // composition's main dispatcher (finally runs there on cancellation too).
-            value = suspendCancellableCoroutine { continuation ->
-                cancel = covers.request(url, pixels) { result ->
-                    if (continuation.isActive) continuation.resume(result?.asImageBitmap())
+    return key(covers, url, pixels) {
+        val bitmap by produceState(covers?.cached(url, pixels)?.asImageBitmap()) {
+            if (covers == null || value != null) return@produceState
+            var cancel: (() -> Unit)? = null
+            try {
+                // CoverImages requests and listener removal run on the composition's main dispatcher.
+                value = suspendCancellableCoroutine { continuation ->
+                    cancel = covers.request(url, pixels) { result ->
+                        if (continuation.isActive) continuation.resume(result?.asImageBitmap())
+                    }
                 }
+            } finally {
+                cancel?.invoke()
             }
-        } finally {
-            cancel?.invoke()
         }
+        bitmap
     }
-    return bitmap
 }

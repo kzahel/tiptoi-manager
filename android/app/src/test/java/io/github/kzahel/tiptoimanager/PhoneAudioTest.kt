@@ -59,6 +59,29 @@ class PhoneAudioTest {
         assertFalse(failure.exists())
     }
 
+    @Test fun deletesTitleBackupsWithoutDeletingAnotherAudioIdOrCompanionFile() {
+        val root = temporary.newFolder()
+        val backups = RemovalBackups(File(root, "backups"))
+        val entry = CatalogEntry(42, "1", "https://cdn.ravensburger.de/%C3%9Cbung.gme", "Übung.gme", 3)
+        fun backup(folder: String, name: String, id: Int): RemovalBackup {
+            val content = file(File(backups.directory, folder), "content.gme")
+            return RemovalBackup(content.parentFile!!, name, 3, id, null, "a".repeat(64), "b".repeat(64), 123)
+                .apply { saveManifest() }
+        }
+        val selected = backup("official", entry.filename, entry.id)
+        val legacy = backup("legacy", entry.legacyFilename!!, entry.id)
+        val custom = backup("custom", entry.filename, 43)
+        val companion = backup("companion", "Companion.gme", entry.id)
+        backups.load()
+
+        PhoneAudio(File(root, "downloads"), File(root, "temporary"), backups).deleteTitleBackups(selected, entry)
+
+        assertFalse(selected.file.exists())
+        assertFalse(legacy.file.exists())
+        assertTrue(custom.file.exists())
+        assertTrue(companion.file.exists())
+    }
+
     @Test fun existingDownloadsAreDeletedOnlyAfterVerifiedSuccessInTransferMode() {
         val root = temporary.newFolder()
         val source = file(root, "source.gme")

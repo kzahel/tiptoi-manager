@@ -23,6 +23,8 @@ data class CatalogEntry(val id: Int, val version: String, val url: String, val f
     fun matchesFile(name: String, audioId: Int?): Boolean =
         filename.equals(name, true) || matchesLegacyFile(name, audioId)
 
+    fun matchesTitleFile(name: String, audioId: Int?): Boolean = audioId == id && matchesFile(name, audioId)
+
     fun conflictsWithFile(name: String, audioId: Int?): Boolean = matchesFile(name, audioId ?: id)
 
     fun repairSavedFilename(): CatalogEntry {

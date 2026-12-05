@@ -23,6 +23,7 @@ class ManagerApp : Application() {
     private val executor = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val detailsWorker = Executors.newFixedThreadPool(2)
+    private val coverWorker = Executors.newSingleThreadExecutor()
     private val preferences by lazy { getSharedPreferences("manager", MODE_PRIVATE) }
     val penSession by lazy { PenSessionStore(PenProfiles(File(filesDir, "pens.json")), preferences) }
     val library by lazy {
@@ -86,6 +87,7 @@ class ManagerApp : Application() {
     val catalog get() = library.catalog
     val metadata get() = library.metadata
     val covers get() = library.covers
+    val coverOverrides get() = library.coverOverrides
     val metadataNotice get() = library.state.value.metadataNotice
     val pendingPublisherPages get() = library.state.value.pendingPublisherPages
     fun catalogEntry(filename: String, id: Int?) = library.catalogEntry(filename, id)
@@ -317,6 +319,32 @@ class ManagerApp : Application() {
         }
     }
 
+    /**
+     * Stores a photo-picker image as this filename's local cover. Runs off the main thread and
+     * reports on the main thread. The photo stays app-private: never uploaded or written to a pen.
+     */
+    fun setCoverOverride(filename: String, uri: Uri, onDone: (Throwable?) -> Unit = {}) {
+        if (readOnly()) return
+        coverWorker.execute {
+            val error = runCatching {
+                val input = contentResolver.openInputStream(uri) ?: error(t(R.string.ui_couldn_t_complete_the_action))
+                input.use { coverOverrides.setOverride(filename, it) }
+            }.exceptionOrNull()
+            main.post { onDone(error) }
+        }
+    }
+
+    fun removeCoverOverride(filename: String, onDone: (Throwable?) -> Unit = {}) {
+        if (readOnly()) return
+        coverWorker.execute {
+            val error = runCatching { coverOverrides.removeOverride(filename) }.exceptionOrNull()
+            main.post { onDone(error) }
+        }
+    }
+
+    /** Cancels one running or waiting transfer by ID (inline Cancel on Title Details). */
+    fun cancelTransfer(id: Long) = queue.cancel(id)
+
     fun download(entry: CatalogEntry) = enqueue("Download", entry) { with(bookTransfers) { download(entry) } }
 
     fun applySelection(plan: PenPlan) {
@@ -342,12 +370,14 @@ class ManagerApp : Application() {
         }
 
     fun remove(file: PenFile, expectedProfileId: String? = selectedProfileId, approved: PenSnapshot? = viewedPen) =
-        enqueue("Remove", filename = file.name, title = book(file.name, file.id)?.title ?: file.name, target = viewedProfile?.name) {
+        enqueue("Remove", filename = file.name, title = book(file.name, file.id)?.title ?: file.name,
+            target = viewedProfile?.name, audioId = file.id) {
             with(bookTransfers) { remove(file, destination(expectedProfileId, approved)) }
         }
 
     fun restore(backup: RemovalBackup, expectedProfileId: String? = selectedProfileId, approved: PenSnapshot? = viewedPen) =
-        enqueue("Restore", filename = backup.filename, title = book(backup.filename, backup.audioId)?.title ?: backup.filename, target = viewedProfile?.name) {
+        enqueue("Restore", filename = backup.filename, title = book(backup.filename, backup.audioId)?.title ?: backup.filename,
+            target = viewedProfile?.name, audioId = backup.audioId) {
             with(bookTransfers) { restore(backup, destination(expectedProfileId, approved)) }
         }
 
@@ -367,6 +397,11 @@ class ManagerApp : Application() {
         status = t(R.string.msg_phone_backups_deleted)
     }
 
+    fun deleteTitleBackups(confirmed: RemovalBackup, entry: CatalogEntry?) = work("Deleting phone backups") {
+        phoneAudio.deleteTitleBackups(confirmed, entry)
+        status = t(R.string.msg_phone_backups_deleted)
+    }
+
     fun clearPhoneAudio(includeBackups: Boolean) = work("Clearing phone audio") {
         if (includeBackups) phoneAudio.clearAll() else { phoneAudio.clearDownloads(); phoneAudio.clearTemporary() }
         status = if (includeBackups) t(R.string.msg_all_phone_audio_deleted) else t(R.string.msg_phone_downloads_deleted_pen_backups_kept)
@@ -381,9 +416,10 @@ class ManagerApp : Application() {
     }
 
     internal fun enqueue(label: String, entry: CatalogEntry? = null, filename: String = requireNotNull(entry).filename,
-                        title: String = entry?.let(::title) ?: filename, target: String? = null, action: TransferTask.() -> String) {
+                        title: String = entry?.let(::title) ?: filename, target: String? = null, audioId: Int? = entry?.id,
+                        action: TransferTask.() -> String) {
         if (working || readOnly()) return
-        queue.enqueue(label, filename, title, t(R.string.msg_preparing), entry?.cacheKey, target) {
+        queue.enqueue(label, filename, title, t(R.string.msg_preparing), entry?.cacheKey, target, audioId) {
             val result = runCatching { action() }
             val usage = runCatching { phoneStorage.updateUsage() }
             result.getOrThrow().also { usage.getOrThrow() }

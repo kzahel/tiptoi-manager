@@ -59,6 +59,38 @@ object PenIcons {
         lineIcon("Storage") { poly(4f, 6f, 20f, 6f, 20f, 18f, 4f, 18f, 4f, 6f); line(4f, 12f, 20f, 12f); line(7f, 9f, 8f, 9f); line(7f, 15f, 8f, 15f) }
     }
 
+    val Plus: ImageVector by lazy { lineIcon("Plus", width = 2.2f) { line(12f, 5f, 12f, 19f); line(5f, 12f, 19f, 12f) } }
+    val Grid: ImageVector by lazy {
+        lineIcon("Grid") {
+            poly(4f, 4f, 10f, 4f, 10f, 10f, 4f, 10f, 4f, 4f); poly(14f, 4f, 20f, 4f, 20f, 10f, 14f, 10f, 14f, 4f)
+            poly(4f, 14f, 10f, 14f, 10f, 20f, 4f, 20f, 4f, 14f); poly(14f, 14f, 20f, 14f, 20f, 20f, 14f, 20f, 14f, 14f)
+        }
+    }
+    val ListView: ImageVector by lazy {
+        lineIcon("List") {
+            poly(3f, 5f, 7f, 5f, 7f, 9f, 3f, 9f, 3f, 5f); line(10f, 7f, 21f, 7f)
+            poly(3f, 15f, 7f, 15f, 7f, 19f, 3f, 19f, 3f, 15f); line(10f, 17f, 21f, 17f)
+        }
+    }
+    val Refresh: ImageVector by lazy {
+        lineIcon("Refresh") { poly(20f, 11f, 18f, 7f, 14f, 4.5f, 9f, 5f, 5f, 8.5f, 4f, 13f); poly(20f, 5f, 20f, 11f, 14f, 11f); poly(4f, 13f, 6f, 17f, 10f, 19.5f, 15f, 19f, 19f, 15.5f) }
+    }
+    val Camera: ImageVector by lazy {
+        lineIcon("Camera") {
+            poly(3f, 8f, 7f, 8f, 9f, 5f, 15f, 5f, 17f, 8f, 21f, 8f, 21f, 19f, 3f, 19f, 3f, 8f)
+            poly(12f, 10f, 15f, 11.5f, 15f, 14.5f, 12f, 16f, 9f, 14.5f, 9f, 11.5f, 12f, 10f)
+        }
+    }
+    val Info: ImageVector by lazy {
+        lineIcon("Info") {
+            poly(12f, 3f, 18.4f, 5.6f, 21f, 12f, 18.4f, 18.4f, 12f, 21f, 5.6f, 18.4f, 3f, 12f, 5.6f, 5.6f, 12f, 3f)
+            line(12f, 11f, 12f, 16f); line(12f, 8f, 12f, 8.1f)
+        }
+    }
+    val Phone: ImageVector by lazy {
+        lineIcon("Phone") { poly(7f, 2.5f, 17f, 2.5f, 17f, 21.5f, 7f, 21.5f, 7f, 2.5f); line(11f, 18.5f, 13f, 18.5f) }
+    }
+
     private fun lineIcon(name: String, width: Float = 1.8f, block: PathBuilder.() -> Unit): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).path(
             fill = null,

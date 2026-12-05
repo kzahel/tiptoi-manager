@@ -1,0 +1,542 @@
+package io.github.kzahel.tiptoimanager.ui
+
+import io.github.kzahel.tiptoimanager.AudioReference
+import io.github.kzahel.tiptoimanager.AudioRetention
+import io.github.kzahel.tiptoimanager.BookInfo
+import io.github.kzahel.tiptoimanager.CatalogEntry
+import io.github.kzahel.tiptoimanager.CatalogLanguage
+import io.github.kzahel.tiptoimanager.CoverOverrides
+import io.github.kzahel.tiptoimanager.CoverPhotoCodec
+import io.github.kzahel.tiptoimanager.PenIdentity
+import io.github.kzahel.tiptoimanager.PenProfile
+import io.github.kzahel.tiptoimanager.PrimaryTitleAction
+import io.github.kzahel.tiptoimanager.ProductKind
+import io.github.kzahel.tiptoimanager.PublisherDetails
+import io.github.kzahel.tiptoimanager.RemovalBackup
+import io.github.kzahel.tiptoimanager.SavedPenFile
+import io.github.kzahel.tiptoimanager.TransferItem
+import io.github.kzahel.tiptoimanager.TransferQueueSnapshot
+import io.github.kzahel.tiptoimanager.TransferState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayInputStream
+import java.io.File
+
+class LibraryScreenModelTest {
+    @get:Rule val temp = TemporaryFolder()
+
+    private val mb = 1_000_000L
+    private fun entry(name: String, id: Int, size: Long = 40 * mb, version: String = "1") =
+        CatalogEntry(id, version, "https://cdn.ravensburger.de/db/applications/$name", name, size)
+    private fun file(name: String, id: Int?, size: Long = 40 * mb, problem: String? = null) =
+        SavedPenFile(name, size, id, problem, 1_700_000_000_000)
+    private fun profile(
+        id: String, name: String, files: List<SavedPenFile> = emptyList(), free: Long? = 2_000 * mb,
+        additions: List<CatalogEntry> = emptyList(), useFamily: Boolean = false,
+    ) = PenProfile(
+        id, PenIdentity("serial:$id", null, null, null, null), name, 1_700_000_000_000,
+        "f-$id", "tree", files, free, useFamily = useFamily, additions = additions, totalBytes = 4_000 * mb,
+    )
+    private fun book(article: String, title: String, file: String, series: String? = null, categories: List<String> = emptyList(),
+                     thumb: String? = null, description: String = "") =
+        BookInfo(article, title, series, description, "", 4, 7, thumb, null, listOf(AudioReference(file)), categories)
+    private fun backup(name: String, id: Int?, size: Long = 40 * mb, key: String? = "serial:a") =
+        RemovalBackup(File(temp.root, "b-$name"), name, size, id, 1_600_000_000_000, "0".repeat(64), "1".repeat(64), 1_750_000_000_000, key)
+
+    private val farm = entry("Bauernhof.gme", 101)
+    private val witch = entry("Hexenwald.gme", 202)
+    private val logic = entry("Logik.gme", 303)
+    private val support = entry("WissenManage.gme", 14999)
+
+    private val books = listOf(
+        book("10001", "Farm life", "Bauernhof.gme", series = "Wieso? Weshalb? Warum?", categories = listOf("Bücher"),
+            thumb = "https://cdn.ravensburger.de/images/farm.jpg", description = "Animals on the farm."),
+        book("10002", "Witch forest contest", "Hexenwald.gme", categories = listOf("Spiele")),
+        book("20002", "Logic pyramid (special)", "Logik.gme", thumb = "https://cdn.ravensburger.de/images/l2.jpg", description = "Special edition."),
+        book("20001", "Logic pyramid", "Logik.gme", description = "First edition."),
+    )
+
+    private inner class Lookup(
+        val catalog: List<CatalogEntry>,
+        val overrides: Map<String, CoverArt> = emptyMap(),
+        val pages: Map<String, PublisherDetails> = emptyMap(),
+    ) : TitleLookup {
+        override fun catalogEntry(filename: String, id: Int?) = catalog.find { it.filename.equals(filename, true) }
+        // Like LibraryStore.books: a file whose observed ID contradicts the CSV gets no metadata.
+        override fun books(filename: String, id: Int?): List<BookInfo> {
+            val entry = catalogEntry(filename, id)
+            if (id != null && entry != null && entry.id != id) return emptyList()
+            return books.filter { b -> b.audioFiles.any { it.filename.equals(filename, true) } }
+        }
+        override fun book(filename: String, id: Int?) = books(filename, id).takeIf { it.map { b -> b.title }.distinct().size == 1 }
+            ?.minByOrNull { it.article.toLong() }
+        override fun coverBook(filename: String, id: Int?) = book(filename, id)
+            ?: books(filename, id).sortedBy { it.article.toLong() }.firstOrNull { it.thumbUrl != null }
+        override fun cover(book: BookInfo) = book.thumbUrl?.let(CoverArt::Remote)
+        override fun coverOverride(filename: String) = overrides[filename.lowercase()]
+        override fun publisherDetails(article: String) = pages[article]
+    }
+
+    private val catalog = listOf(farm, witch, logic, support)
+    private fun snapshot(
+        catalog: List<CatalogEntry> = this.catalog,
+        profiles: List<PenProfile> = emptyList(),
+        viewed: String? = profiles.firstOrNull()?.id,
+        connected: Boolean = false,
+        backups: List<RemovalBackup> = emptyList(),
+        transfers: TransferQueueSnapshot = TransferQueueSnapshot(),
+        languages: Set<CatalogLanguage> = CatalogLanguage.DEFAULT,
+        cached: Map<String, Long> = emptyMap(),
+        retention: AudioRetention = AudioRetention.TRANSFER_ONLY,
+        family: List<CatalogEntry> = emptyList(),
+    ) = LibrarySnapshot(
+        catalog = catalog, profiles = profiles, viewedProfileId = viewed, penConnected = connected, family = family,
+        backups = backups, cachedDownloads = cached, transfers = transfers, catalogLanguages = languages, audioRetention = retention,
+    )
+
+    private fun library(snapshot: LibrarySnapshot, lookup: TitleLookup = Lookup(snapshot.catalog)) = buildLibraryScreenModel(snapshot, lookup)
+    private fun LibraryScreenModel.names(browse: LibraryBrowseState = LibraryBrowseState()) = visible(browse).map { it.filename }
+    private fun transfer(id: Long, name: String, state: TransferState, entry: CatalogEntry? = null, percent: Int? = null) =
+        TransferItem(id, "Install", entry?.cacheKey, name, name, "Blue", state, "Copying to pen", percent, audioId = entry?.id)
+
+    // -------------------------------------------------------------------------------------------
+    // Library list: no cap, view mode, filters, search, languages
+    // -------------------------------------------------------------------------------------------
+
+    @Test fun everyCatalogEntryIsVisibleWithNoEightyItemCap() {
+        val big = (1..321).map { entry("Title_%03d.gme".format(it), it % 999 + 1) }
+        val model = library(snapshot(catalog = big))
+        assertTrue(model.catalogLoaded)
+        assertEquals(321, model.items.size)
+        assertEquals(321, model.visible(LibraryBrowseState(viewMode = LibraryViewMode.GRID)).size)
+        assertEquals(321, model.visible(LibraryBrowseState(viewMode = LibraryViewMode.LIST)).size)
+        assertEquals(321, model.items.map { it.key }.distinct().size)
+        assertEquals("Title 001", model.items.first().title)
+        assertEquals("Title 321", model.items.last().title)
+    }
+
+    @Test fun viewModeTogglesWithoutChangingQueryOrFilter() {
+        val start = LibraryBrowseState(query = "farm", filter = LibraryFilter.BOOKS)
+        assertEquals(LibraryViewMode.GRID, start.viewMode)
+        val list = start.copy(viewMode = start.viewMode.toggled())
+        assertEquals(LibraryViewMode.LIST, list.viewMode)
+        assertEquals(LibraryViewMode.GRID, list.viewMode.toggled())
+        assertEquals("farm", list.query)
+        assertEquals(LibraryFilter.BOOKS, list.filter)
+    }
+
+    @Test fun emptyCatalogIsUnloaded() {
+        val model = library(snapshot(catalog = emptyList()))
+        assertFalse(model.catalogLoaded)
+        assertTrue(model.items.isEmpty())
+    }
+
+    @Test fun filterChipsCoverOnPenGamesBooksQueuedAndBackups() {
+        val pen = profile("a", "Blue", files = listOf(file("Bauernhof.gme", 101), file("Mondbasis.gme", 777)), additions = listOf(logic))
+        val model = library(snapshot(profiles = listOf(pen), backups = listOf(backup("Hexenwald.gme", 202))))
+        fun names(filter: LibraryFilter) = model.names(LibraryBrowseState(filter = filter)).toSet()
+
+        assertEquals(setOf("Bauernhof.gme", "Hexenwald.gme", "Logik.gme", "WissenManage.gme", "Mondbasis.gme"), names(LibraryFilter.ALL))
+        assertEquals(setOf("Bauernhof.gme", "Mondbasis.gme"), names(LibraryFilter.ON_PEN))
+        assertEquals(setOf("Hexenwald.gme"), names(LibraryFilter.GAMES))
+        assertEquals(setOf("Bauernhof.gme"), names(LibraryFilter.BOOKS))
+        assertEquals(setOf("Logik.gme"), names(LibraryFilter.QUEUED))
+        assertEquals(setOf("Hexenwald.gme"), names(LibraryFilter.BACKUPS))
+        assertEquals(1, model.count(LibraryFilter.QUEUED))
+        assertEquals(1, model.count(LibraryFilter.BACKUPS))
+
+        val byName = model.items.associateBy { it.filename }
+        assertEquals(LibraryStatus.ON_PEN, byName.getValue("Bauernhof.gme").status)
+        assertEquals(LibraryStatus.QUEUED, byName.getValue("Logik.gme").status)
+        assertEquals(LibraryStatus.BACKUP, byName.getValue("Hexenwald.gme").status)
+        assertEquals(LibraryStatus.NONE, byName.getValue("WissenManage.gme").status)
+        with(byName.getValue("Mondbasis.gme")) {
+            assertEquals(ProductKind.CUSTOM, kind)
+            assertNull(language)
+            assertNull(entry)
+            assertNull(quickAction)
+        }
+        assertEquals(ProductKind.GAME, byName.getValue("Hexenwald.gme").kind)
+    }
+
+    @Test fun searchMatchesPublisherTitleSeriesFilenameEditionsAndAudioId() {
+        val model = library(snapshot())
+        fun search(query: String) = model.names(LibraryBrowseState(query = query)).toSet()
+        assertEquals(setOf("Bauernhof.gme"), search("farm LIFE"))
+        assertEquals(setOf("Bauernhof.gme"), search("weshalb"))
+        assertEquals(setOf("Bauernhof.gme"), search("bauernhof"))
+        assertEquals(setOf("Hexenwald.gme"), search("202"))
+        assertEquals(emptySet<String>(), search("20"))
+        // Disagreeing edition titles fall back to the filename title but stay searchable.
+        assertEquals(setOf("Logik.gme"), search("special"))
+        assertEquals(setOf("Logik.gme"), search("pyramid"))
+        assertEquals(emptySet<String>(), search("nothing like this"))
+        assertEquals(setOf("Hexenwald.gme"), model.names(LibraryBrowseState(query = "witch", filter = LibraryFilter.GAMES)).toSet())
+        assertEquals(emptySet<String>(), model.names(LibraryBrowseState(query = "witch", filter = LibraryFilter.BOOKS)).toSet())
+    }
+
+    @Test fun catalogLanguagesNeverSilentlyHideGermanTitles() {
+        val pen = profile("a", "Blue", files = listOf(file("Mondbasis.gme", 777)))
+        val german = library(snapshot(profiles = listOf(pen)))
+        assertNull(german.languageNotice)
+        assertEquals(5, german.visible(LibraryBrowseState()).size)
+
+        val germanAndFrench = library(snapshot(profiles = listOf(pen), languages = setOf(CatalogLanguage.DE, CatalogLanguage.FR)))
+        assertEquals(CatalogLanguageNotice(listOf(CatalogLanguage.FR), liveHidden = false), germanAndFrench.languageNotice)
+        assertEquals(5, germanAndFrench.visible(LibraryBrowseState()).size)
+
+        val italianOnly = library(snapshot(profiles = listOf(pen), languages = setOf(CatalogLanguage.IT)))
+        assertEquals(CatalogLanguageNotice(listOf(CatalogLanguage.IT), liveHidden = true), italianOnly.languageNotice)
+        assertEquals(listOf("Mondbasis.gme"), italianOnly.names())
+
+        assertEquals(CatalogLanguage.DEFAULT, library(snapshot(languages = emptySet())).catalogLanguages)
+    }
+
+    @Test fun quickActionInstallsWhenConnectedAndQueuesWhenUnplugged() {
+        val pen = profile("a", "Blue", files = listOf(file("Bauernhof.gme", 101)), additions = listOf(logic))
+        val connected = library(snapshot(profiles = listOf(pen), connected = true)).items.associateBy { it.filename }
+        assertNull(connected.getValue("Bauernhof.gme").quickAction)
+        assertEquals(QuickAction.INSTALL, connected.getValue("Hexenwald.gme").quickAction)
+        assertEquals(QuickAction.INSTALL, connected.getValue("Logik.gme").quickAction)
+
+        val unplugged = library(snapshot(profiles = listOf(pen), connected = false)).items.associateBy { it.filename }
+        assertEquals(QuickAction.QUEUE, unplugged.getValue("Hexenwald.gme").quickAction)
+        assertNull(unplugged.getValue("Logik.gme").quickAction)
+
+        assertNull(library(snapshot()).items.first().quickAction)
+
+        val busy = TransferQueueSnapshot(active = transfer(1, "Hexenwald.gme", TransferState.RUNNING, witch))
+        val transferring = library(snapshot(profiles = listOf(pen), connected = true, transfers = busy)).items.associateBy { it.filename }
+        assertTrue(transferring.getValue("Hexenwald.gme").transferring)
+        assertNull(transferring.getValue("Hexenwald.gme").quickAction)
+    }
+
+    @Test fun localCoverOverrideWinsOverPublisherArtwork() {
+        val local = CoverArt.Local("/data/cover.jpg", 1)
+        val model = library(snapshot(), Lookup(catalog, overrides = mapOf("bauernhof.gme" to local)))
+        val byName = model.items.associateBy { it.filename }
+        assertEquals(local, byName.getValue("Bauernhof.gme").cover)
+        assertEquals(CoverArt.Remote("https://cdn.ravensburger.de/images/l2.jpg"), byName.getValue("Logik.gme").cover)
+        assertNull(byName.getValue("Hexenwald.gme").cover)
+    }
+
+    // -------------------------------------------------------------------------------------------
+    // Title Details
+    // -------------------------------------------------------------------------------------------
+
+    private fun detail(route: AppRoute.TitleDetail, snapshot: LibrarySnapshot, edition: Int? = null, lookup: TitleLookup = Lookup(snapshot.catalog)) =
+        buildTitleDetailModel(route, snapshot, lookup, edition)
+
+    @Test fun primaryActionFollowsConnectionQueueBackupAndTransfer() {
+        val route = AppRoute.TitleDetail("Hexenwald.gme", 202)
+        val pen = profile("a", "Blue")
+        assertEquals(PrimaryTitleAction.INSTALL_NOW, detail(route, snapshot(profiles = listOf(pen), connected = true)).primaryAction)
+        assertEquals(PrimaryTitleAction.QUEUE_FOR_PEN, detail(route, snapshot(profiles = listOf(pen))).primaryAction)
+
+        val queued = pen.copy(additions = listOf(witch))
+        assertEquals(PrimaryTitleAction.QUEUED_FOR_PEN, detail(route, snapshot(profiles = listOf(queued))).primaryAction)
+        // Family selection counts for pens that use it.
+        val familyPen = pen.copy(useFamily = true)
+        assertEquals(PrimaryTitleAction.QUEUED_FOR_PEN, detail(route, snapshot(profiles = listOf(familyPen), family = listOf(witch))).primaryAction)
+
+        val withBackup = snapshot(profiles = listOf(pen), connected = true, backups = listOf(backup("Hexenwald.gme", 202)))
+        assertEquals(PrimaryTitleAction.RESTORE_OFFLINE, detail(route, withBackup).primaryAction)
+        assertTrue(detail(route, withBackup).phoneCopies.canRestore)
+
+        val installed = pen.copy(files = listOf(file("Hexenwald.gme", 202)))
+        with(detail(route, snapshot(profiles = listOf(installed), connected = true))) {
+            assertEquals(PrimaryTitleAction.INSTALLED, primaryAction)
+            assertTrue(removable)
+            assertFalse(protectedFile)
+            assertEquals("Blue", penName)
+        }
+    }
+
+    @Test fun activeAndWaitingTransfersRenderInline() {
+        val route = AppRoute.TitleDetail("Hexenwald.gme", 202)
+        val pen = profile("a", "Blue")
+        val running = TransferQueueSnapshot(active = transfer(7, "Hexenwald.gme", TransferState.RUNNING, witch, percent = 42))
+        with(detail(route, snapshot(profiles = listOf(pen), connected = true, transfers = running))) {
+            assertEquals(PrimaryTitleAction.TRANSFERRING, primaryAction)
+            assertEquals(InlineTransfer(7, "Install", "Copying to pen", 42, waiting = false, position = 0, target = "Blue"), transfer)
+        }
+        val waiting = TransferQueueSnapshot(
+            active = transfer(1, "Bauernhof.gme", TransferState.RUNNING, farm),
+            queued = listOf(transfer(2, "Logik.gme", TransferState.QUEUED, logic), transfer(3, "Hexenwald.gme", TransferState.QUEUED, witch)),
+        )
+        with(detail(route, snapshot(profiles = listOf(pen), connected = true, transfers = waiting)).transfer!!) {
+            assertEquals(3L, id)
+            assertTrue(this.waiting)
+            assertEquals(2, position)
+        }
+        // Finished outcomes are not inline transfers.
+        val done = TransferQueueSnapshot(recent = listOf(transfer(9, "Hexenwald.gme", TransferState.COMPLETED, witch)))
+        assertNull(detail(route, snapshot(profiles = listOf(pen), connected = true, transfers = done)).transfer)
+    }
+
+    @Test fun supportFileIsProtectedFromRemoval() {
+        val pen = profile("a", "Blue", files = listOf(file("WissenManage.gme", 14999)))
+        with(detail(AppRoute.TitleDetail("WissenManage.gme", 14999), snapshot(profiles = listOf(pen), connected = true))) {
+            assertEquals(PrimaryTitleAction.INSTALLED, primaryAction)
+            assertFalse(removable)
+            assertTrue(protectedFile)
+            assertEquals(ProductKind.TITLE, kind)
+        }
+    }
+
+    @Test fun multipleEditionsKeepTheFilenameTitleUntilTheUserChooses() {
+        val route = AppRoute.TitleDetail("Logik.gme", 303)
+        val pages = mapOf("20002" to PublisherDetails("9783473000000", 24, null, 1))
+        val lookup = Lookup(catalog, pages = pages)
+        val representative = detail(route, snapshot(), lookup = lookup)
+        assertTrue(representative.hasMultipleEditions)
+        assertTrue(representative.editionTitlesDisagree)
+        assertEquals(listOf("20001", "20002"), representative.editions.map { it.article })
+        assertEquals("Logik", representative.title)
+        // The first image-bearing edition is the representative cover, but nothing is invented.
+        assertEquals(1, representative.selectedEdition)
+        assertEquals(CoverArt.Remote("https://cdn.ravensburger.de/images/l2.jpg"), representative.cover)
+        assertNull(representative.description)
+        assertEquals("9783473000000", representative.editions[1].isbn)
+        assertEquals(24, representative.editions[1].pages)
+
+        val chosen = detail(route, snapshot(), edition = 0, lookup = lookup)
+        assertEquals(0, chosen.selectedEdition)
+        assertEquals("Logik", chosen.title)
+        assertEquals("First edition.", chosen.description)
+        assertNull(chosen.cover)
+        // Out-of-range choices fall back to the representative edition.
+        assertEquals(1, detail(route, snapshot(), edition = 9, lookup = lookup).selectedEdition)
+    }
+
+    @Test fun singleEditionShowsPublisherDetailsAndLocalPhotoOnlyWhenUnmatched() {
+        val farmDetail = detail(AppRoute.TitleDetail("Bauernhof.gme", 101), snapshot())
+        assertEquals("Farm life", farmDetail.title)
+        assertEquals("Animals on the farm.", farmDetail.description)
+        assertEquals(4, farmDetail.ageFrom)
+        assertFalse(farmDetail.hasMultipleEditions)
+        assertFalse(farmDetail.canChooseLocalCover)
+        assertEquals(ProductKind.BOOK, farmDetail.kind)
+
+        val witchDetail = detail(AppRoute.TitleDetail("Hexenwald.gme", 202), snapshot())
+        assertTrue(witchDetail.canChooseLocalCover)
+        assertFalse(witchDetail.hasLocalCover)
+
+        val local = CoverArt.Local("/data/x.jpg", 3)
+        val overridden = detail(AppRoute.TitleDetail("Hexenwald.gme", 202), snapshot(), lookup = Lookup(catalog, overrides = mapOf("hexenwald.gme" to local)))
+        assertEquals(local, overridden.cover)
+        assertTrue(overridden.hasLocalCover)
+        assertTrue(overridden.canChooseLocalCover)
+    }
+
+    @Test fun customFileReusingACatalogFilenameStaysCustom() {
+        val pen = profile("a", "Blue", files = listOf(file("Bauernhof.gme", 555)))
+        val customBackup = backup("Bauernhof.gme", 555)
+        val running = transfer(7, "Bauernhof.gme", TransferState.RUNNING, farm)
+        val snapshot = snapshot(profiles = listOf(pen), connected = true, backups = listOf(customBackup),
+            transfers = TransferQueueSnapshot(active = running))
+        val customRoute = AppRoute.TitleDetail("Bauernhof.gme", 555)
+        val publisherRoute = AppRoute.TitleDetail("Bauernhof.gme", 101)
+        val items = library(snapshot).items
+        with(items.single { it.route == customRoute }) {
+            assertTrue(onPen)
+            assertTrue(hasBackup)
+            assertFalse(transferring)
+            assertEquals("Bauernhof", title)
+            assertNull(cover)
+        }
+        with(items.single { it.route == publisherRoute }) {
+            assertFalse(onPen)
+            assertFalse(hasBackup)
+            assertTrue(transferring)
+        }
+        with(detail(customRoute, snapshot)) {
+            assertNull(entry)
+            assertEquals(555, audioId)
+            assertEquals(PrimaryTitleAction.INSTALLED, primaryAction)
+            assertFalse(canInstall)
+            assertEquals(ProductKind.CUSTOM, kind)
+            assertNull(cover)
+            assertNull(description)
+            assertNull(transfer)
+        }
+        with(detail(publisherRoute, snapshot)) {
+            assertEquals(101, audioId)
+            assertEquals("Farm life", title)
+            assertNull(installedFile)
+            assertFalse(removable)
+            assertTrue(filenameConflict)
+            assertNull(phoneCopies.backup)
+            assertEquals(7L, transfer?.id)
+        }
+        val moon = detail(AppRoute.TitleDetail("Mondbasis.gme", 777), snapshot(profiles = listOf(profile("a", "Blue")), connected = true))
+        assertEquals(PrimaryTitleAction.INSTALL_NOW, moon.primaryAction)
+        assertFalse(moon.canInstall)
+        assertTrue(moon.canChooseLocalCover)
+    }
+
+    @Test fun multiPenOptionsAppearOnlyWithASecondPen() {
+        val route = AppRoute.TitleDetail("Hexenwald.gme", 202)
+        val blue = profile("a", "Blue", files = listOf(file("Hexenwald.gme", 202)))
+        val green = profile("b", "Green")
+        val single = detail(route, snapshot(profiles = listOf(blue), connected = true))
+        assertFalse(single.showMultiPenControls)
+        assertTrue(single.penOptions.isEmpty())
+
+        val two = detail(route, snapshot(profiles = listOf(blue, green), connected = true))
+        assertTrue(two.showMultiPenControls)
+        assertEquals(listOf("a", "b"), two.penOptions.map { it.profileId })
+        assertTrue(two.penOptions[0].installed)
+        assertFalse(two.penOptions[1].selected)
+        assertFalse(two.allPensChecked)
+
+        val both = detail(route, snapshot(profiles = listOf(blue, green.copy(additions = listOf(witch))), connected = true))
+        assertTrue(both.allPensChecked)
+        assertFalse(both.allPensSelected)
+    }
+
+    @Test fun phoneCopiesReflectDownloadsBackupsAndRetention() {
+        val route = AppRoute.TitleDetail("Hexenwald.gme", 202)
+        val pen = profile("a", "Blue")
+        val keep = detail(route, snapshot(profiles = listOf(pen), retention = AudioRetention.KEEP))
+        assertTrue(keep.phoneCopies.canSaveDownload)
+        assertFalse(keep.phoneCopies.any)
+
+        val transferOnly = detail(route, snapshot(profiles = listOf(pen), retention = AudioRetention.TRANSFER_ONLY))
+        assertFalse(transferOnly.phoneCopies.canSaveDownload)
+
+        val cached = detail(route, snapshot(profiles = listOf(pen), cached = mapOf(witch.cacheKey to witch.size), retention = AudioRetention.KEEP))
+        assertEquals(witch.size, cached.phoneCopies.downloadBytes)
+        assertFalse(cached.phoneCopies.canSaveDownload)
+        // A partial download (wrong length) is not a phone copy.
+        assertNull(detail(route, snapshot(profiles = listOf(pen), cached = mapOf(witch.cacheKey to 5L))).phoneCopies.downloadBytes)
+
+        val mine = backup("Hexenwald.gme", 202, key = "serial:a")
+        val other = backup("Hexenwald.gme", 202, key = "serial:z")
+        val withBackups = detail(route, snapshot(profiles = listOf(pen), backups = listOf(other, mine)))
+        assertEquals(mine, withBackups.phoneCopies.backup)
+        assertFalse("restoring needs a connected pen", withBackups.phoneCopies.canRestore)
+    }
+
+    @Test fun spaceCheckUsesTheViewedPensFreeBytes() {
+        val route = AppRoute.TitleDetail("Hexenwald.gme", 202)
+        assertEquals(false, detail(route, snapshot(profiles = listOf(profile("a", "Blue", free = 40 * mb)), connected = true)).fitsOnPen)
+        assertEquals(true, detail(route, snapshot(profiles = listOf(profile("a", "Blue", free = 400 * mb)), connected = true)).fitsOnPen)
+        assertNull(detail(route, snapshot(profiles = listOf(profile("a", "Blue", free = null)), connected = true)).fitsOnPen)
+    }
+
+    // -------------------------------------------------------------------------------------------
+    // Local cover overrides
+    // -------------------------------------------------------------------------------------------
+
+    /** Output size scales with dimension × quality so bounds handling is observable. */
+    private class FakeCodec : CoverPhotoCodec {
+        val calls = mutableListOf<Pair<Int, Int>>()
+        override fun encode(source: File, maxDimension: Int, quality: Int): ByteArray {
+            require(source.inputStream().use { it.read() } == 'I'.code) { "not an image" }
+            calls += maxDimension to quality
+            return ByteArray(maxDimension * quality) { 7 }
+        }
+    }
+
+    private fun image(size: Int = 1000) = ByteArray(size) { if (it == 0) 'I'.code.toByte() else 1 }
+
+    @Test fun coverOverrideRoundTripIsKeyedByNormalizedFilenameHash() {
+        val dir = File(temp.root, "cover-overrides")
+        val overrides = CoverOverrides(dir, FakeCodec())
+        overrides.load()
+        assertNull(overrides.overrideFile("Mondbasis.gme"))
+        val revision = overrides.revision.value
+
+        val stored = overrides.setOverride("Mondbasis.gme", ByteArrayInputStream(image()))
+        assertEquals(dir.canonicalFile, stored.canonicalFile.parentFile)
+        assertTrue(stored.name.matches(Regex("[0-9a-f]{64}\\.jpg")))
+        assertFalse(stored.name.contains("Mondbasis", ignoreCase = true))
+        assertEquals(stored, overrides.overrideFile("  mondbasis.GME "))
+        assertTrue(overrides.hasOverride("MONDBASIS.gme"))
+        assertNotEquals(revision, overrides.revision.value)
+        assertEquals(720 * 85, stored.length().toInt())
+        val firstStamp = overrides.overridePhoto("Mondbasis.gme")!!.second
+        val firstModified = stored.lastModified()
+        overrides.setOverride("Mondbasis.gme", ByteArrayInputStream(image()))
+        assertTrue(stored.setLastModified(firstModified))
+        assertNotEquals(firstStamp, overrides.overridePhoto("Mondbasis.gme")!!.second)
+
+        // A reloaded store finds it again; an unrelated title has none.
+        val reloaded = CoverOverrides(dir, FakeCodec()).apply { load() }
+        assertEquals(stored, reloaded.overrideFile("Mondbasis.gme"))
+        assertNull(reloaded.overrideFile("Bauernhof.gme"))
+
+        // Path-like names never escape the directory.
+        val sneaky = overrides.setOverride("../../evil.gme", ByteArrayInputStream(image()))
+        assertEquals(dir.canonicalFile, sneaky.canonicalFile.parentFile)
+    }
+
+    @Test fun coverOverridesStayWithinDimensionAndByteBounds() {
+        val codec = FakeCodec()
+        val overrides = CoverOverrides(File(temp.root, "covers"), codec, maxDimension = 720, maxBytes = 20_000)
+        val stored = overrides.setOverride("Big.gme", ByteArrayInputStream(image()))
+        assertTrue(stored.length() <= 20_000)
+        assertEquals(360 to 55, codec.calls.last())
+        assertTrue(codec.calls.all { (dimension, _) -> dimension <= 720 })
+
+        val tiny = CoverOverrides(File(temp.root, "tiny"), FakeCodec(), maxBytes = 100)
+        try { tiny.setOverride("Big.gme", ByteArrayInputStream(image())); fail("expected too large") } catch (_: IllegalStateException) {}
+        assertNull(tiny.overrideFile("Big.gme"))
+
+        val limited = CoverOverrides(File(temp.root, "limited"), FakeCodec(), maxInputBytes = 500)
+        try { limited.setOverride("Big.gme", ByteArrayInputStream(image(501))); fail("expected input cap") } catch (_: IllegalArgumentException) {}
+        try { limited.setOverride("Big.gme", ByteArrayInputStream(ByteArray(0))); fail("expected empty input") } catch (_: IllegalArgumentException) {}
+        try { limited.setOverride("Big.gme", ByteArrayInputStream("not an image".toByteArray())); fail("expected decode failure") } catch (_: IllegalArgumentException) {}
+        assertNull(limited.overrideFile("Big.gme"))
+        assertTrue(File(temp.root, "limited").listFiles().orEmpty().isEmpty())
+
+        limited.setOverride("Big.gme", ByteArrayInputStream(image(500)))
+        val before = limited.overridePhoto("Big.gme")!!
+        val original = before.first.readBytes()
+        val tooLong = ByteArrayInputStream(image(10_000))
+        try { limited.setOverride("Big.gme", tooLong); fail("expected input cap") } catch (_: IllegalArgumentException) {}
+        assertEquals(10_000 - 501, tooLong.available())
+        assertEquals(before, limited.overridePhoto("Big.gme"))
+        assertTrue(original.contentEquals(before.first.readBytes()))
+        assertEquals(listOf(before.first), before.first.parentFile?.listFiles()?.toList())
+    }
+
+    @Test fun removingAnOverrideTouchesNothingElse() {
+        val root = temp.newFolder("files")
+        val downloads = File(root, "downloads").apply { mkdirs() }
+        val backups = File(root, "pen-backups/one").apply { mkdirs() }
+        val download = File(downloads, "abc.gme").apply { writeText("audio") }
+        val backupFile = File(backups, "content.gme").apply { writeText("backup") }
+        val overrides = CoverOverrides(File(root, "cover-overrides"), FakeCodec())
+        val moon = overrides.setOverride("Mondbasis.gme", ByteArrayInputStream(image()))
+        val farm = overrides.setOverride("Bauernhof.gme", ByteArrayInputStream(image()))
+
+        assertTrue(overrides.removeOverride("MONDBASIS.GME"))
+        assertFalse(moon.exists())
+        assertNull(overrides.overrideFile("Mondbasis.gme"))
+        assertFalse(overrides.removeOverride("Mondbasis.gme"))
+        assertTrue(farm.exists())
+        assertNotNull(overrides.overrideFile("Bauernhof.gme"))
+        assertEquals("audio", download.readText())
+        assertEquals("backup", backupFile.readText())
+    }
+
+    @Test fun loadRemovesInterruptedWrites() {
+        val dir = File(temp.root, "cover-overrides").apply { mkdirs() }
+        val partial = File(dir, "0".repeat(64) + ".jpg.part").apply { writeText("x") }
+        val stray = File(dir, "notes.txt").apply { writeText("x") }
+        val overrides = CoverOverrides(dir, FakeCodec())
+        overrides.load()
+        assertFalse(partial.exists())
+        assertTrue("unrelated files are never deleted", stray.exists())
+    }
+}

@@ -8,9 +8,9 @@ import io.github.kzahel.tiptoimanager.ManagerApp
 import io.github.kzahel.tiptoimanager.MultiPenDisclosure
 import io.github.kzahel.tiptoimanager.PenPlan
 import io.github.kzahel.tiptoimanager.PenProfile
-import io.github.kzahel.tiptoimanager.PenSessionState
 import io.github.kzahel.tiptoimanager.PenStorageSummary
 import io.github.kzahel.tiptoimanager.ProductKind
+import io.github.kzahel.tiptoimanager.PublisherDetails
 import io.github.kzahel.tiptoimanager.ResolvedTapRequest
 import io.github.kzahel.tiptoimanager.classifyProductKind
 import io.github.kzahel.tiptoimanager.summarizePenStorage
@@ -20,10 +20,13 @@ import io.github.kzahel.tiptoimanager.summarizePenStorage
  * JVM-tested, and the screens render these snapshots without reaching into stores.
  */
 
-/** Artwork source: a cached publisher image or a bundled demo drawable. */
+/** Artwork source: a user's local cover photo, a cached publisher image, or a bundled demo drawable. */
 sealed interface CoverArt {
     data class Remote(val url: String) : CoverArt
     data class Resource(val drawable: Int) : CoverArt
+
+    /** An app-private cover override ([io.github.kzahel.tiptoimanager.CoverOverrides]); [stamp] changes on replace. */
+    data class Local(val path: String, val stamp: Long) : CoverArt
 }
 
 /** One installed file, keyed by filename and audio ID together. */
@@ -95,7 +98,20 @@ interface TitleLookup {
     fun book(filename: String, id: Int?): BookInfo?
     fun coverBook(filename: String, id: Int?): BookInfo?
     fun cover(book: BookInfo): CoverArt?
+
+    /** Every publisher edition sharing this file (see `LibraryStore.books`). */
+    fun books(filename: String, id: Int?): List<BookInfo> = listOfNotNull(book(filename, id))
+
+    /** The user's local cover photo for this filename, which wins over publisher artwork. */
+    fun coverOverride(filename: String): CoverArt? = null
+
+    fun publisherDetails(article: String): PublisherDetails? = null
+    fun publisherDetailsPending(article: String): Boolean = false
 }
+
+/** Local override first, then the publisher (or demo) cover of [book], else `null` for fallback art. */
+fun TitleLookup.resolveCover(filename: String, book: BookInfo?): CoverArt? =
+    coverOverride(filename) ?: book?.let(::cover)
 
 private const val INSTALL_MARGIN_BYTES = 1_048_576L
 
@@ -117,10 +133,10 @@ fun buildPenScreenModel(
     val viewed = summary(profile)
 
     val titles = profile.files.map { file ->
-        val entry = lookup.catalogEntry(file.name, file.id)
+        val entry = lookup.catalogEntry(file.name, file.id)?.takeIf { it.matchesTitleFile(file.name, file.id) }
         // Observed headers win: an unreadable or conflicting file keeps a filename-derived title.
         val readable = file.problem == null
-        val book = if (readable) lookup.book(file.name, file.id ?: entry?.id) else null
+        val book = if (readable) lookup.book(file.name, file.id) else null
         PenTitle(
             filename = file.name,
             audioId = file.id,
@@ -128,7 +144,7 @@ fun buildPenScreenModel(
             kind = classifyProductKind(book, file.name, file.id, inCatalog = entry != null),
             sizeBytes = file.size,
             modifiedAt = file.modifiedAt,
-            cover = if (readable) lookup.coverBook(file.name, file.id)?.let(lookup::cover) else null,
+            cover = lookup.resolveCover(entry?.filename ?: file.name, if (readable) lookup.coverBook(file.name, file.id) else null),
             removable = BookActions.removable(file.name, file.id),
             sharesAudioId = file.id != null && profile.files.any { it.id == file.id && !it.name.equals(file.name, true) },
         )
@@ -144,7 +160,7 @@ fun buildPenScreenModel(
                 title = book?.title ?: entry?.title,
                 sizeBytes = entry?.size,
                 kind = entry?.let { classifyProductKind(book, it.filename, it.id, inCatalog = true) } ?: ProductKind.TITLE,
-                cover = entry?.let { lookup.coverBook(it.filename, it.id) }?.let(lookup::cover),
+                cover = entry?.let { lookup.resolveCover(it.filename, lookup.coverBook(it.filename, it.id)) },
             )
         }
 
@@ -171,24 +187,18 @@ fun buildPenScreenModel(
 
 /** Lookups backed by the app's library; demo mode uses the bundled sample covers. */
 fun ManagerApp.titleLookup(): TitleLookup = object : TitleLookup {
+    private val demo = demoMode
     override fun catalogEntry(filename: String, id: Int?) = this@titleLookup.catalogEntry(filename, id)
     override fun book(filename: String, id: Int?) = this@titleLookup.book(filename, id)
     override fun coverBook(filename: String, id: Int?) = this@titleLookup.coverBook(filename, id)
+    override fun books(filename: String, id: Int?): List<BookInfo> =
+        if (demo) listOfNotNull(DemoLibrary.book(filename)) else this@titleLookup.books(filename, id)
     override fun cover(book: BookInfo): CoverArt? =
-        if (demoMode) CoverArt.Resource(DemoLibrary.cover(book.article))
+        if (demo) CoverArt.Resource(DemoLibrary.cover(book.article))
         else (book.thumbUrl ?: book.coverUrl)?.let(CoverArt::Remote)
-}
-
-/** Slice 5 entry point: one model for Pen Home and Pen Storage from the current session snapshot. */
-fun ManagerApp.penScreenModel(session: PenSessionState, dismissedTapIds: Set<Int>): PenScreenModel {
-    val profile = session.viewedProfile
-    return buildPenScreenModel(
-        profiles = session.knownProfiles,
-        viewedProfileId = session.selectedProfileId,
-        connectedIdentityKey = session.displayConnection?.identity?.key,
-        plan = profile?.let { PenPlan.create(it, targets(it)) },
-        tapRequests = if (session.viewedPen != null) pendingTapRequests else emptyList(),
-        dismissedTapIds = dismissedTapIds,
-        lookup = titleLookup(),
-    )
+    // Demo mode never shows the household's own photos.
+    override fun coverOverride(filename: String): CoverArt? = if (demo) null else
+        coverOverrides.overridePhoto(filename)?.let { (file, stamp) -> CoverArt.Local(file.path, stamp) }
+    override fun publisherDetails(article: String) = if (demo) null else metadata.page(article)
+    override fun publisherDetailsPending(article: String) = article in pendingPublisherPages
 }

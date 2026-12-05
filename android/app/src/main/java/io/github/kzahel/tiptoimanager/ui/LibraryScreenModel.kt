@@ -1,0 +1,529 @@
+package io.github.kzahel.tiptoimanager.ui
+
+import io.github.kzahel.tiptoimanager.AudioRetention
+import io.github.kzahel.tiptoimanager.BookActions
+import io.github.kzahel.tiptoimanager.BookInfo
+import io.github.kzahel.tiptoimanager.CatalogEntry
+import io.github.kzahel.tiptoimanager.CatalogLanguage
+import io.github.kzahel.tiptoimanager.MultiPenDisclosure
+import io.github.kzahel.tiptoimanager.PenProfile
+import io.github.kzahel.tiptoimanager.PrimaryTitleAction
+import io.github.kzahel.tiptoimanager.ProductKind
+import io.github.kzahel.tiptoimanager.RemovalBackup
+import io.github.kzahel.tiptoimanager.SavedPenFile
+import io.github.kzahel.tiptoimanager.TransferItem
+import io.github.kzahel.tiptoimanager.TransferQueueSnapshot
+import io.github.kzahel.tiptoimanager.classifyProductKind
+import io.github.kzahel.tiptoimanager.latestBackup
+import io.github.kzahel.tiptoimanager.resolvePrimaryTitleAction
+import io.github.kzahel.tiptoimanager.sameSelection
+import java.util.Locale
+
+/*
+ * Immutable inputs for the Library and Title Details screens. No Compose imports: the builders,
+ * search and filters are JVM-tested, and the screens only render these snapshots. There is no
+ * item cap anywhere; the lazy grid/list renders every catalog entry on demand.
+ */
+
+enum class LibraryViewMode {
+    GRID, LIST;
+
+    fun toggled(): LibraryViewMode = if (this == GRID) LIST else GRID
+}
+
+enum class LibraryFilter { ALL, ON_PEN, GAMES, BOOKS, QUEUED, BACKUPS }
+
+/** Query, filter chip and layout. Hoisted by the caller so they survive navigation. */
+data class LibraryBrowseState(
+    val query: String = "",
+    val filter: LibraryFilter = LibraryFilter.ALL,
+    val viewMode: LibraryViewMode = LibraryViewMode.GRID,
+)
+
+/** One badge per card, in priority order. */
+enum class LibraryStatus { ON_PEN, QUEUED, BACKUP, NONE }
+
+/** The card's `+` button: install on the connected pen, or queue for the viewed pen's next connect. */
+enum class QuickAction { INSTALL, QUEUE }
+
+/** A catalog entry, a custom/unlisted file on the viewed pen, or an unlisted phone backup. */
+data class LibraryItem(
+    /** Unique and stable across recompositions (lazy list key). */
+    val key: String,
+    val filename: String,
+    val audioId: Int?,
+    val title: String,
+    val series: String?,
+    val kind: ProductKind,
+    val sizeBytes: Long,
+    val cover: CoverArt?,
+    val entry: CatalogEntry?,
+    /** Feed this title came from; `null` for custom or unlisted files, which are always visible. */
+    val language: CatalogLanguage?,
+    val onPen: Boolean,
+    val queued: Boolean,
+    val hasBackup: Boolean,
+    val downloaded: Boolean,
+    val transferring: Boolean,
+    val quickAction: QuickAction?,
+    /** Lowercased title, series, edition titles, filename-derived title and filename. */
+    val searchText: String,
+) {
+    val status: LibraryStatus
+        get() = when {
+            onPen -> LibraryStatus.ON_PEN
+            queued -> LibraryStatus.QUEUED
+            hasBackup -> LibraryStatus.BACKUP
+            else -> LibraryStatus.NONE
+        }
+    val route: AppRoute.TitleDetail get() = AppRoute.TitleDetail(filename, audioId)
+    val coverSeed: Int get() = audioId ?: filename.lowercase().hashCode()
+}
+
+/** Selected catalog languages without a live publisher feed, shown instead of silently hiding titles. */
+data class CatalogLanguageNotice(
+    val pending: List<CatalogLanguage>,
+    /** No live feed is selected, so publisher titles are hidden (custom files stay). */
+    val liveHidden: Boolean,
+)
+
+data class LibraryScreenModel(
+    val items: List<LibraryItem> = emptyList(),
+    val catalogLoaded: Boolean = false,
+    val refreshing: Boolean = false,
+    val metadataNotice: String? = null,
+    val catalogLanguages: Set<CatalogLanguage> = CatalogLanguage.DEFAULT,
+    val penConnected: Boolean = false,
+    val penName: String? = null,
+) {
+    val languageNotice: CatalogLanguageNotice?
+        get() {
+            val pending = catalogLanguages.filterNot { it.liveSupported }.sortedBy { it.ordinal }
+            val liveHidden = catalogLanguages.none { it.liveSupported }
+            return if (pending.isEmpty() && !liveHidden) null else CatalogLanguageNotice(pending, liveHidden)
+        }
+
+    fun visible(browse: LibraryBrowseState): List<LibraryItem> =
+        filterLibraryItems(items, browse.query, browse.filter, catalogLanguages)
+
+    /** Chip counts over the language-visible items (before search). */
+    fun count(filter: LibraryFilter): Int = filterLibraryItems(items, "", filter, catalogLanguages).size
+}
+
+/**
+ * Language first (custom/unlisted files always pass), then [filter], then every whitespace
+ * token of [query] must appear in the item's search text. An all-digit token also matches the
+ * audio ID exactly, so `209` finds ID 209 without matching every title containing "209".
+ */
+fun filterLibraryItems(
+    items: List<LibraryItem>,
+    query: String,
+    filter: LibraryFilter,
+    languages: Set<CatalogLanguage>,
+): List<LibraryItem> {
+    val tokens = query.trim().lowercase(Locale.ROOT).split(Regex("\\s+")).filter { it.isNotEmpty() }
+    return items.filter { item ->
+        (item.language == null || item.language in languages) &&
+            when (filter) {
+                LibraryFilter.ALL -> true
+                LibraryFilter.ON_PEN -> item.onPen
+                LibraryFilter.GAMES -> item.kind == ProductKind.GAME
+                LibraryFilter.BOOKS -> item.kind == ProductKind.BOOK
+                LibraryFilter.QUEUED -> item.queued && !item.onPen
+                LibraryFilter.BACKUPS -> item.hasBackup
+            } &&
+            tokens.all { token ->
+                token in item.searchText || (token.all(Char::isDigit) && token.toIntOrNull() == item.audioId)
+            }
+    }
+}
+
+/** Everything the Library and Title Details builders read, captured once per change. */
+data class LibrarySnapshot(
+    val catalog: List<CatalogEntry> = emptyList(),
+    val profiles: List<PenProfile> = emptyList(),
+    val viewedProfileId: String? = null,
+    /** The viewed pen is plugged in and scanned right now. */
+    val penConnected: Boolean = false,
+    val family: List<CatalogEntry> = emptyList(),
+    /** Verified removal backups, newest first. */
+    val backups: List<RemovalBackup> = emptyList(),
+    /** Phone download file names (cache keys) to their byte length. */
+    val cachedDownloads: Map<String, Long> = emptyMap(),
+    val transfers: TransferQueueSnapshot = TransferQueueSnapshot(),
+    val catalogLanguages: Set<CatalogLanguage> = CatalogLanguage.DEFAULT,
+    val audioRetention: AudioRetention = AudioRetention.TRANSFER_ONLY,
+    val metadataNotice: String? = null,
+    val refreshing: Boolean = false,
+    val demoMode: Boolean = false,
+) {
+    val viewed: PenProfile? get() = profiles.find { it.id == viewedProfileId }
+
+    /** Same as `PenProfiles.targets`: the family selection (when used) plus this pen's additions. */
+    fun targets(profile: PenProfile): List<CatalogEntry> =
+        ((if (profile.useFamily) family else emptyList()) + profile.additions)
+            .distinctBy { Triple(it.filename.lowercase(), it.id, it.cacheKey) }
+
+    fun cached(entry: CatalogEntry): Boolean = !demoMode && cachedDownloads[entry.cacheKey] == entry.size
+
+    fun backup(filename: String, audioId: Int?, entry: CatalogEntry?): RemovalBackup? {
+        if (demoMode) return null
+        val profile = viewed
+        return latestBackup(backups.filter { it.audioId == audioId }, filename,
+            profile?.fingerprint, profile?.identity?.key, profile?.fingerprints.orEmpty(), entry)
+    }
+}
+
+private fun filenameTitle(filename: String) = filename.removeSuffix(".gme").removeSuffix(".GME").replace('_', ' ')
+
+private fun TransferItem.concerns(filename: String, audioId: Int?, entry: CatalogEntry?): Boolean =
+    this.audioId == audioId &&
+        (this.filename.equals(filename, true) || entry?.matchesFile(this.filename, audioId) == true)
+
+/** The running or waiting transfer for this title, if any (never a finished one). */
+internal fun TransferQueueSnapshot.forTitle(filename: String, audioId: Int?, entry: CatalogEntry?): TransferItem? =
+    active?.takeIf { it.concerns(filename, audioId, entry) } ?: queued.firstOrNull { it.concerns(filename, audioId, entry) }
+
+private fun searchText(vararg parts: String?, editions: List<BookInfo> = emptyList()): String =
+    (parts.toList() + editions.flatMap { listOf(it.title, it.series) }).filterNotNull().filter { it.isNotBlank() }
+        .distinct().joinToString("\n").lowercase(Locale.ROOT)
+
+fun buildLibraryScreenModel(snapshot: LibrarySnapshot, lookup: TitleLookup): LibraryScreenModel {
+    val viewed = snapshot.viewed
+    val files = viewed?.files.orEmpty()
+    val targets = viewed?.let(snapshot::targets).orEmpty()
+    val connected = snapshot.penConnected && viewed != null
+
+    fun quick(entry: CatalogEntry?, onPen: Boolean, queued: Boolean, transferring: Boolean): QuickAction? = when {
+        entry == null || onPen || transferring -> null
+        connected -> QuickAction.INSTALL
+        viewed != null && !queued -> QuickAction.QUEUE
+        else -> null
+    }
+
+    val catalogItems = snapshot.catalog.map { entry ->
+        val book = lookup.book(entry.filename, entry.id)
+        val coverBook = lookup.coverBook(entry.filename, entry.id)
+        val onPen = files.any { entry.matchesTitleFile(it.name, it.id) }
+        val nameInUse = files.any { entry.conflictsWithFile(it.name, it.id) }
+        val queued = !onPen && targets.any { sameSelection(it, entry) }
+        val transferring = snapshot.transfers.forTitle(entry.filename, entry.id, entry) != null
+        LibraryItem(
+            key = "catalog:${entry.cacheKey}",
+            filename = entry.filename,
+            audioId = entry.id,
+            title = book?.title ?: entry.title,
+            series = book?.series,
+            kind = classifyProductKind(book ?: coverBook, entry.filename, entry.id, inCatalog = true),
+            sizeBytes = entry.size,
+            cover = lookup.resolveCover(entry.filename, coverBook),
+            entry = entry,
+            // The public CSV (`tiptoi2.csv`) is the German `de_DE` feed.
+            language = CatalogLanguage.DE,
+            onPen = onPen,
+            queued = queued,
+            hasBackup = snapshot.backup(entry.filename, entry.id, entry) != null,
+            downloaded = snapshot.cached(entry),
+            transferring = transferring,
+            quickAction = if (nameInUse) null else quick(entry, onPen, queued, transferring),
+            searchText = searchText(book?.title, book?.series, entry.title, entry.filename,
+                editions = lookup.books(entry.filename, entry.id)),
+        )
+    }
+
+    val unlisted = { name: String, id: Int? -> snapshot.catalog.none { it.matchesTitleFile(name, id) } }
+    val penItems = files.filter { unlisted(it.name, it.id) }.map { file ->
+        val readable = file.problem == null
+        val book = if (readable) lookup.book(file.name, file.id) else null
+        val coverBook = if (readable) lookup.coverBook(file.name, file.id) else null
+        LibraryItem(
+            key = "pen:${file.name.lowercase(Locale.ROOT)}#${file.id}",
+            filename = file.name,
+            audioId = file.id,
+            title = book?.title ?: filenameTitle(file.name),
+            series = book?.series,
+            kind = classifyProductKind(book ?: coverBook, file.name, file.id, inCatalog = false),
+            sizeBytes = file.size,
+            cover = lookup.resolveCover(file.name, coverBook),
+            entry = null,
+            language = null,
+            onPen = true,
+            queued = false,
+            hasBackup = snapshot.backup(file.name, file.id, null) != null,
+            downloaded = false,
+            transferring = snapshot.transfers.forTitle(file.name, file.id, null) != null,
+            quickAction = null,
+            searchText = searchText(book?.title, book?.series, filenameTitle(file.name), file.name),
+        )
+    }
+
+    val penKeys = penItems.map { it.filename.lowercase(Locale.ROOT) to it.audioId }.toSet()
+    val backupItems = (if (snapshot.demoMode) emptyList() else snapshot.backups)
+        .distinctBy { it.filename.lowercase(Locale.ROOT) to it.audioId }
+        .filter { unlisted(it.filename, it.audioId) && (it.filename.lowercase(Locale.ROOT) to it.audioId) !in penKeys }
+        .map { backup ->
+            val book = lookup.book(backup.filename, backup.audioId)
+            val coverBook = lookup.coverBook(backup.filename, backup.audioId)
+            LibraryItem(
+                key = "backup:${backup.filename.lowercase(Locale.ROOT)}#${backup.audioId}",
+                filename = backup.filename,
+                audioId = backup.audioId,
+                title = book?.title ?: filenameTitle(backup.filename),
+                series = book?.series,
+                kind = classifyProductKind(book ?: coverBook, backup.filename, backup.audioId, inCatalog = false),
+                sizeBytes = backup.size,
+                cover = lookup.resolveCover(backup.filename, coverBook),
+                entry = null,
+                language = null,
+                onPen = false,
+                queued = false,
+                hasBackup = true,
+                downloaded = false,
+                transferring = snapshot.transfers.forTitle(backup.filename, backup.audioId, null) != null,
+                quickAction = null,
+                searchText = searchText(book?.title, book?.series, filenameTitle(backup.filename), backup.filename),
+            )
+        }
+
+    val items = (catalogItems + penItems + backupItems).sortedWith(compareBy({ it.title.lowercase(Locale.ROOT) }, { it.key }))
+    return LibraryScreenModel(
+        items = items,
+        catalogLoaded = snapshot.catalog.isNotEmpty(),
+        refreshing = snapshot.refreshing,
+        metadataNotice = snapshot.metadataNotice,
+        catalogLanguages = snapshot.catalogLanguages.ifEmpty { CatalogLanguage.DEFAULT },
+        penConnected = connected,
+        penName = viewed?.name,
+    )
+}
+
+// ---------------------------------------------------------------------------------------------
+// Title Details
+// ---------------------------------------------------------------------------------------------
+
+/** One publisher product sharing this audio file; ISBN and pages only when verified on its page. */
+data class EditionInfo(
+    val article: String,
+    val title: String,
+    val series: String?,
+    val description: String,
+    val ageFrom: Int?,
+    val ageTo: Int?,
+    val cover: CoverArt?,
+    val isbn: String?,
+    val pages: Int?,
+    val detailsPending: Boolean,
+    val publisherUrl: String,
+)
+
+/** A running or waiting transfer, rendered inline on Title Details. */
+data class InlineTransfer(
+    val id: Long,
+    val action: String,
+    val stage: String,
+    val percent: Int?,
+    /** Waiting behind other work; [position] is 1-based among waiting items. */
+    val waiting: Boolean,
+    val position: Int,
+    val target: String?,
+)
+
+data class PhoneCopies(
+    /** Size of a verified phone download, or `null` when none is saved. */
+    val downloadBytes: Long?,
+    val backup: RemovalBackup?,
+    /** Keep downloads is on and this catalog title has no phone copy yet. */
+    val canSaveDownload: Boolean,
+    /** A verified backup exists, the pen is connected, and the title is not on it. */
+    val canRestore: Boolean,
+) {
+    val any: Boolean get() = downloadBytes != null || backup != null
+}
+
+data class TitleDetailModel(
+    val filename: String,
+    val audioId: Int?,
+    val title: String,
+    val series: String?,
+    val description: String?,
+    val kind: ProductKind,
+    val sizeBytes: Long,
+    val ageFrom: Int?,
+    val ageTo: Int?,
+    val cover: CoverArt?,
+    val hasLocalCover: Boolean,
+    /** Custom or unmatched titles (no publisher artwork), or one that already has a local photo. */
+    val canChooseLocalCover: Boolean,
+    val entry: CatalogEntry?,
+    val primaryAction: PrimaryTitleAction,
+    /** A catalog entry exists to download (custom files can only be restored from a backup). */
+    val canInstall: Boolean,
+    val transfer: InlineTransfer?,
+    val viewedProfileId: String?,
+    val viewedPenFingerprint: String?,
+    val penName: String?,
+    val penConnected: Boolean,
+    val knownPenCount: Int,
+    val installedFile: SavedPenFile?,
+    val removable: Boolean,
+    /** The shared support file (`WissenManage.gme` / ID 14999): never offered for removal. */
+    val protectedFile: Boolean,
+    /** Another file on the pen uses the same audio ID (companion content may depend on it). */
+    val sharesAudioId: Boolean,
+    val filenameConflict: Boolean,
+    /** Free space on the viewed pen covers this title plus a 1 MiB margin; `null` when unknown. */
+    val fitsOnPen: Boolean?,
+    val editions: List<EditionInfo>,
+    val selectedEdition: Int,
+    val editionTitlesDisagree: Boolean,
+    val penOptions: List<MultiPenDisclosure.PenSelectionOption>,
+    val phoneCopies: PhoneCopies,
+    val audioRetention: AudioRetention,
+    val catalogVersion: String?,
+    /** Filesystem modified date of the pen file: never install or playback history. */
+    val modifiedAt: Long?,
+    val problem: String?,
+    val demoMode: Boolean = false,
+) {
+    val route: AppRoute.TitleDetail get() = AppRoute.TitleDetail(filename, audioId)
+    val coverSeed: Int get() = audioId ?: filename.lowercase().hashCode()
+    val coverFilename: String get() = entry?.filename ?: filename
+    val edition: EditionInfo? get() = editions.getOrNull(selectedEdition)
+    val hasMultipleEditions: Boolean get() = editions.size > 1
+
+    /** Progressive disclosure: pen checkboxes only once a second pen is known. */
+    val showMultiPenControls: Boolean
+        get() = MultiPenDisclosure.showMultiPenControls(knownPenCount) && penOptions.isNotEmpty()
+    val allPensSelected: Boolean get() = MultiPenDisclosure.isSelectedForAllPens(penOptions)
+
+    /** "All pens" reads as checked when every pen has the title selected or installed. */
+    val allPensChecked: Boolean get() = penOptions.isNotEmpty() && penOptions.all { it.selected || it.installed }
+}
+
+private val articleOrder = compareBy<BookInfo>({ it.article.toLongOrNull() ?: Long.MAX_VALUE }, { it.article })
+private const val INSTALL_MARGIN = 1_048_576L
+
+/**
+ * Resolves one title by filename and audio ID together. A route stays bound to this identity
+ * even when a different file with the same name is present.
+ * [selectedEdition] is the user's edition choice; `null` shows the representative edition.
+ */
+fun buildTitleDetailModel(
+    route: AppRoute.TitleDetail,
+    snapshot: LibrarySnapshot,
+    lookup: TitleLookup,
+    selectedEdition: Int? = null,
+): TitleDetailModel {
+    val viewed = snapshot.viewed
+    val files = viewed?.files.orEmpty()
+    val routeName = route.filename
+    val audioId = route.audioId
+    val entry = snapshot.catalog.find { it.matchesTitleFile(routeName, audioId) }
+    val file = files.find { it.name.equals(routeName, true) && it.id == audioId }
+        ?: entry?.let { e -> files.find { e.matchesTitleFile(it.name, it.id) } }
+    val filename = file?.name ?: entry?.filename ?: routeName
+    val backup = snapshot.backup(entry?.filename ?: filename, audioId, entry)
+    val readable = file?.problem == null
+    val filenameConflict = file == null && files.any {
+        it.name.equals(filename, true) || entry?.conflictsWithFile(it.name, it.id) == true
+    }
+
+    val metadataName = entry?.filename ?: filename
+    val editionBooks = if (readable) lookup.books(metadataName, audioId).sortedWith(articleOrder) else emptyList()
+    val book = if (readable) lookup.book(metadataName, audioId) else null
+    val coverBook = if (readable) lookup.coverBook(metadataName, audioId) else null
+    val editions = editionBooks.map { info ->
+        val page = lookup.publisherDetails(info.article)
+        EditionInfo(
+            article = info.article, title = info.title, series = info.series,
+            description = info.description.ifBlank { info.shortDescription },
+            ageFrom = info.ageFrom, ageTo = info.ageTo,
+            cover = lookup.cover(info),
+            isbn = page?.isbn, pages = page?.pages,
+            detailsPending = page == null && lookup.publisherDetailsPending(info.article),
+            publisherUrl = info.publisherUrl,
+        )
+    }
+    val representative = editions.indexOfFirst { it.article == coverBook?.article }.coerceAtLeast(0)
+    val chosen = selectedEdition?.takeIf { it in editions.indices }
+    val shownIndex = chosen ?: representative
+    val shown = editions.getOrNull(shownIndex)
+    val disagree = editions.map { it.title }.distinct().size > 1
+    // With disagreeing titles nothing is invented: details appear only for an edition the user chose.
+    val describing = if (disagree) chosen?.let(editions::get) else shown
+
+    val localCover = lookup.coverOverride(metadataName)
+    // An edition the user chose without artwork shows fallback art, never another edition's cover.
+    val publisherCover = if (shown != null) shown.cover else coverBook?.let(lookup::cover)
+
+    val transferItem = snapshot.transfers.forTitle(filename, audioId, entry)
+    val transfer = transferItem?.let { item ->
+        val waiting = snapshot.transfers.active?.id != item.id
+        InlineTransfer(
+            id = item.id, action = item.action, stage = item.stage, percent = item.percent, waiting = waiting,
+            position = if (waiting) snapshot.transfers.queued.indexOfFirst { it.id == item.id } + 1 else 0,
+            target = item.target,
+        )
+    }
+    val connected = snapshot.penConnected && viewed != null
+    val installed = file != null
+    val queued = entry != null && viewed != null && snapshot.targets(viewed).any { sameSelection(it, entry) }
+    val action = resolvePrimaryTitleAction(
+        installedOnPen = installed,
+        queuedForPen = queued,
+        isTransferring = transfer != null,
+        penConnected = connected,
+        hasOfflineBackup = backup != null,
+    )
+    val size = file?.size ?: backup?.size ?: entry?.size ?: 0L
+    val cachedBytes = entry?.takeIf(snapshot::cached)?.size
+    val penOptions = if (entry != null && MultiPenDisclosure.showMultiPenControls(snapshot.profiles.size)) {
+        MultiPenDisclosure.penSelectionOptions(entry, snapshot.profiles, snapshot.family)
+    } else emptyList()
+
+    return TitleDetailModel(
+        filename = filename,
+        audioId = audioId,
+        title = book?.title?.takeUnless { disagree } ?: entry?.title ?: filenameTitle(filename),
+        series = describing?.series ?: book?.series?.takeUnless { disagree },
+        description = describing?.description?.takeIf { it.isNotBlank() },
+        kind = classifyProductKind(book ?: coverBook, filename, audioId, inCatalog = entry != null),
+        sizeBytes = size,
+        ageFrom = describing?.ageFrom,
+        ageTo = describing?.ageTo,
+        cover = localCover ?: publisherCover,
+        hasLocalCover = localCover != null,
+        canChooseLocalCover = !snapshot.demoMode && (localCover != null || publisherCover == null),
+        entry = entry,
+        primaryAction = action,
+        canInstall = entry != null,
+        transfer = transfer,
+        viewedProfileId = viewed?.id,
+        viewedPenFingerprint = viewed?.fingerprint,
+        penName = viewed?.name,
+        penConnected = connected,
+        knownPenCount = snapshot.profiles.size,
+        installedFile = file,
+        removable = file != null && BookActions.removable(file.name, file.id),
+        protectedFile = file != null && !BookActions.removable(file.name, file.id),
+        sharesAudioId = file?.id != null && files.any { it.id == file.id && !it.name.equals(file.name, true) },
+        filenameConflict = filenameConflict,
+        fitsOnPen = viewed?.free?.let { it >= size + INSTALL_MARGIN },
+        editions = editions,
+        selectedEdition = shownIndex,
+        editionTitlesDisagree = disagree,
+        penOptions = penOptions,
+        phoneCopies = PhoneCopies(
+            downloadBytes = cachedBytes,
+            backup = backup,
+            canSaveDownload = !snapshot.demoMode && transfer == null && entry != null && cachedBytes == null &&
+                snapshot.audioRetention == AudioRetention.KEEP,
+            canRestore = backup != null && connected && !installed && !filenameConflict && transfer == null,
+        ),
+        audioRetention = snapshot.audioRetention,
+        catalogVersion = entry?.version,
+        modifiedAt = file?.modifiedAt,
+        problem = file?.problem,
+        demoMode = snapshot.demoMode,
+    )
+}

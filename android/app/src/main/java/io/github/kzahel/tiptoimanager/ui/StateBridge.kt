@@ -5,7 +5,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import io.github.kzahel.tiptoimanager.ManagerApp
 import io.github.kzahel.tiptoimanager.ObservableState
+import io.github.kzahel.tiptoimanager.PenPlan
+import io.github.kzahel.tiptoimanager.PenSessionState
 
 /**
  * Observes a store snapshot (`PenSessionStore`, `LibraryStore`, `PhoneStorageStore`,
@@ -28,4 +31,61 @@ fun <T> ObservableState<T>.collectAsComposeState(): State<T> {
         onDispose { source.removeListener(listener) }
     }
     return state
+}
+
+/** Each screen re-resolves its cover sources after a local attach, replacement, or removal. */
+@Composable
+private fun ManagerApp.observedTitleLookup(): TitleLookup {
+    val coverRevision = coverOverrides.revision.collectAsComposeState().value
+    return remember(this, demoMode, coverRevision) { titleLookup() }
+}
+
+@Composable
+fun ManagerApp.librarySnapshot(refreshing: Boolean = false): LibrarySnapshot {
+    val session = penSession.state.collectAsComposeState().value
+    val libraryState = library.state.collectAsComposeState().value
+    val phoneState = phoneStorage.state.collectAsComposeState().value
+    val transfers = transferQueue.collectAsComposeState().value
+    val demo = session.demoMode
+    val cachedDownloads = remember(this, demo, phoneState, transfers.recent.firstOrNull()?.id) {
+        if (demo) emptyMap() else downloads.listFiles().orEmpty().filter { it.isFile }.associate { it.name to it.length() }
+    }
+    return LibrarySnapshot(
+        catalog = libraryState.catalog,
+        profiles = session.knownProfiles,
+        viewedProfileId = session.selectedProfileId,
+        penConnected = session.viewedPen != null,
+        family = session.familySelection,
+        backups = if (demo) emptyList() else phoneState.backups,
+        cachedDownloads = cachedDownloads,
+        transfers = transfers,
+        catalogLanguages = catalogLanguages.collectAsComposeState().value,
+        audioRetention = phoneState.audioRetention,
+        metadataNotice = libraryState.metadataNotice,
+        refreshing = refreshing,
+        demoMode = demo,
+    )
+}
+
+@Composable
+fun ManagerApp.libraryScreenModel(refreshing: Boolean = false): LibraryScreenModel =
+    buildLibraryScreenModel(librarySnapshot(refreshing), observedTitleLookup())
+
+@Composable
+fun ManagerApp.titleDetailModel(route: AppRoute.TitleDetail, selectedEdition: Int? = null): TitleDetailModel =
+    buildTitleDetailModel(route, librarySnapshot(), observedTitleLookup(), selectedEdition)
+
+/** One model for Pen Home and Pen Storage from the current session snapshot. */
+@Composable
+fun ManagerApp.penScreenModel(session: PenSessionState, dismissedTapIds: Set<Int>): PenScreenModel {
+    val profile = session.viewedProfile
+    return buildPenScreenModel(
+        profiles = session.knownProfiles,
+        viewedProfileId = session.selectedProfileId,
+        connectedIdentityKey = session.displayConnection?.identity?.key,
+        plan = profile?.let { PenPlan.create(it, targets(it)) },
+        tapRequests = if (session.viewedPen != null) pendingTapRequests else emptyList(),
+        dismissedTapIds = dismissedTapIds,
+        lookup = observedTitleLookup(),
+    )
 }
