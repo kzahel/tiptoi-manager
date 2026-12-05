@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -164,6 +166,8 @@ fun LibraryScreen(
     contentPadding: PaddingValues = PaddingValues(),
 ) {
     var showLanguages by rememberSaveable { mutableStateOf(false) }
+    val gridState = rememberLazyGridState()
+    val listState = rememberLazyListState()
     val visible = remember(model, browse.query, browse.filter) { model.visible(browse) }
 
     Column(modifier.fillMaxSize().testTag(LibraryTags.LIBRARY)) {
@@ -236,8 +240,8 @@ fun LibraryScreen(
             when {
                 !model.catalogLoaded && model.items.isEmpty() -> EmptyLibrary(model.refreshing, onRefreshCatalog, contentPadding)
                 visible.isEmpty() -> NoMatches(browse, onBrowseChange, contentPadding)
-                browse.viewMode == LibraryViewMode.GRID -> LibraryGrid(visible, onOpenTitle, onQuickAction, contentPadding)
-                else -> LibraryList(visible, onOpenTitle, onQuickAction, contentPadding)
+                browse.viewMode == LibraryViewMode.GRID -> LibraryGrid(visible, gridState, onOpenTitle, onQuickAction, contentPadding)
+                else -> LibraryList(visible, listState, onOpenTitle, onQuickAction, contentPadding)
             }
         }
     }
@@ -350,13 +354,14 @@ private fun NoMatches(browse: LibraryBrowseState, onBrowseChange: (LibraryBrowse
 @Composable
 private fun LibraryGrid(
     items: List<LibraryItem>,
+    state: LazyGridState,
     onOpenTitle: (AppRoute.TitleDetail) -> Unit,
     onQuickAction: (LibraryItem, QuickAction) -> Unit,
     contentPadding: PaddingValues,
 ) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
-        state = rememberLazyGridState(),
+        state = state,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp + contentPadding.calculateBottomPadding()),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -371,12 +376,13 @@ private fun LibraryGrid(
 @Composable
 private fun LibraryList(
     items: List<LibraryItem>,
+    state: LazyListState,
     onOpenTitle: (AppRoute.TitleDetail) -> Unit,
     onQuickAction: (LibraryItem, QuickAction) -> Unit,
     contentPadding: PaddingValues,
 ) {
     LazyColumn(
-        state = rememberLazyListState(),
+        state = state,
         contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp + contentPadding.calculateBottomPadding()),
         modifier = Modifier.fillMaxSize().testTag(LibraryTags.LIST),
     ) {

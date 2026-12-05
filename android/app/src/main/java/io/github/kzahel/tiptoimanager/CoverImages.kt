@@ -8,6 +8,24 @@ import android.util.LruCache
 import java.io.File
 import java.util.concurrent.Executors
 
+internal val COVER_BUCKETS = intArrayOf(192, 512, 1024)
+
+/** Quantizes requested cover widths so tiles of similar sizes share one RAM bitmap without re-decoding. */
+internal fun coverBucket(pixels: Int): Int = when {
+    pixels <= 192 -> 192
+    pixels <= 512 -> 512
+    else -> 1024
+}
+
+/**
+ * Lookup order for [bucket]: exact match first, then larger cached bitmaps (no re-decode needed),
+ * then smaller cached bitmaps (usable immediately as a zero-flicker placeholder while upgrading).
+ */
+internal fun coverLookupOrder(bucket: Int): List<Pair<Int, Boolean>> =
+    listOf(bucket to true) +
+        COVER_BUCKETS.filter { it > bucket }.map { it to true } +
+        COVER_BUCKETS.filter { it < bucket }.sortedDescending().map { it to false }
+
 class CoverImages(private val directory: File) {
     private val worker = Executors.newFixedThreadPool(2)
     private val main = Handler(Looper.getMainLooper())
@@ -21,9 +39,37 @@ class CoverImages(private val directory: File) {
     fun clearFailures() { failed.clear() }
     fun file(url: String): File = File(directory, sha256(url.toByteArray()) + ".img")
 
-    /** A decoded cover already in the memory cache, without starting any work. */
-    fun cached(url: String?, pixels: Int): Bitmap? =
-        url?.takeIf(PublisherUrls::image)?.let { memory.get("$it@${target(pixels)}") }
+    /** A decoded cover already in the memory cache at or above the needed bucket, without starting work. */
+    fun cached(url: String?, pixels: Int): Bitmap? = cachedBest(url, pixels)?.takeIf { it.second }?.first
+
+    /**
+     * Best already-decoded cover in RAM for [url]: returns `(bitmap, sufficient)`. When `sufficient`
+     * is `true`, the bitmap is at or above [pixels]'s bucket and no background decode is needed; when
+     * `false`, it is a smaller cached version suitable for zero-flicker display while upgrading.
+     */
+    fun cachedBest(url: String?, pixels: Int): Pair<Bitmap, Boolean>? {
+        val valid = url?.takeIf(PublisherUrls::image) ?: return null
+        return lookupMemory(valid, pixels)
+    }
+
+    /** Best already-decoded local cover override in RAM for `(path, stamp)` to avoid flicker across screens. */
+    fun cachedBestLocal(path: String, stamp: Long, pixels: Int): Pair<Bitmap, Boolean>? =
+        lookupMemory(localPrefix(path, stamp), pixels)
+
+    /** Stores a decoded local cover override in the bounded RAM cache. */
+    fun putLocal(path: String, stamp: Long, pixels: Int, bitmap: Bitmap) {
+        memory.put("${localPrefix(path, stamp)}@${target(pixels)}", bitmap)
+    }
+
+    private fun localPrefix(path: String, stamp: Long) = "local:$path#$stamp"
+
+    private fun lookupMemory(prefix: String, pixels: Int): Pair<Bitmap, Boolean>? {
+        val bucket = target(pixels)
+        for ((candidate, sufficient) in coverLookupOrder(bucket)) {
+            memory.get("$prefix@$candidate")?.let { return it to sufficient }
+        }
+        return null
+    }
 
     /**
      * Main-thread callback API for Compose: [onResult] runs once on the main thread with the
@@ -32,9 +78,9 @@ class CoverImages(private val directory: File) {
      */
     fun request(url: String?, pixels: Int, onResult: (Bitmap?) -> Unit): () -> Unit {
         if (url == null || !PublisherUrls.image(url)) { onResult(null); return {} }
+        cachedBest(url, pixels)?.takeIf { it.second }?.let { onResult(it.first); return {} }
         val target = target(pixels)
         val key = "$url@$target"
-        memory.get(key)?.let { onResult(it); return {} }
         if (key in failed) { onResult(null); return {} }
         var active = true
         val listener: (Bitmap?) -> Unit = { if (active) onResult(it) }
@@ -45,7 +91,7 @@ class CoverImages(private val directory: File) {
         }
     }
 
-    private fun target(pixels: Int) = pixels.coerceIn(48, 1024)
+    private fun target(pixels: Int) = coverBucket(pixels)
 
     private fun enqueue(url: String, target: Int, key: String, listener: (Bitmap?) -> Unit) {
         pending[key]?.let { it.add(listener); return }

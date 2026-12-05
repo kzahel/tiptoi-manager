@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -209,6 +210,8 @@ private val NavigatorSaver = Saver<AppNavigator, ArrayList<String>>(
     restore = { AppNavigator(NavigationCodec.decode(it) ?: NavigationState()) },
 )
 
+private fun routeStateKey(tab: TopTab, index: Int, route: AppRoute): String = "${tab.name}:$index:$route"
+
 /**
  * The whole app in Compose: three tabs over [PenScaffold], every route wired to [ManagerApp]
  * through its existing safety checks, styled bottom sheets for confirmations, and system Back
@@ -218,6 +221,20 @@ private val NavigatorSaver = Saver<AppNavigator, ArrayList<String>>(
 fun PenLibraryApp(app: ManagerApp, controller: AppController) {
     val navigator = rememberSaveable(saver = NavigatorSaver) { AppNavigator() }
     val nav by navigator.state.collectAsComposeState()
+    val stateHolder = rememberSaveableStateHolder()
+    val seenRouteKeys = remember { mutableSetOf<String>() }
+    val activeRouteKeys = remember(nav) {
+        nav.stacks.flatMap { (tab, stack) -> stack.mapIndexed { index, route -> routeStateKey(tab, index, route) } }.toSet()
+    }
+    val currentRouteKey = routeStateKey(nav.tab, nav.stack.lastIndex, nav.current)
+    LaunchedEffect(activeRouteKeys) {
+        seenRouteKeys.addAll(activeRouteKeys)
+        val removed = seenRouteKeys.filter { it !in activeRouteKeys }
+        removed.forEach { key ->
+            stateHolder.removeState(key)
+            seenRouteKeys.remove(key)
+        }
+    }
     val session = app.penSession.state.collectAsComposeState().value
     val status by app.appStatus.collectAsComposeState()
     val transfers by app.transferQueue.collectAsComposeState()
@@ -266,6 +283,9 @@ fun PenLibraryApp(app: ManagerApp, controller: AppController) {
         // and lazily laid out items are never hidden underneath, and taps cannot land on the bar.
         val inner = PaddingValues()
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().testTag(AppTags.CONTENT)) {
+            // SaveableStateProvider keeps each tab's and back-stack entry's scroll position, search,
+            // and filter state alive while child routes (such as TitleDetail) are pushed on top.
+            stateHolder.SaveableStateProvider(currentRouteKey) {
             when (val route = nav.current) {
                 AppRoute.ConnectWizard -> ConnectRoute(app, controller, session.pen != null && !session.demoMode, inner,
                     onBack = { navigator.back() }, onFinish = { navigator.push(AppRoute.PenHome) })
@@ -322,6 +342,7 @@ fun PenLibraryApp(app: ManagerApp, controller: AppController) {
                     loadLicenses = controller.platform::loadLicenses,
                     contentPadding = inner,
                 )
+            }
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter))
         }

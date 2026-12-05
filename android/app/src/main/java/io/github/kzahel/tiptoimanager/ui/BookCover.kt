@@ -26,6 +26,7 @@ import io.github.kzahel.tiptoimanager.AndroidCoverPhotoCodec
 import io.github.kzahel.tiptoimanager.CoverImages
 import io.github.kzahel.tiptoimanager.ProductKind
 import io.github.kzahel.tiptoimanager.R
+import io.github.kzahel.tiptoimanager.coverBucket
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -100,36 +101,49 @@ fun BookCover(
 
 /** Decodes an app-private cover override off the main thread; a replaced photo has a new stamp. */
 @Composable
-private fun rememberLocalCoverBitmap(art: CoverArt.Local, pixels: Int): ImageBitmap? = key(art, pixels) {
-    val bitmap by produceState<ImageBitmap?>(null) {
-        var decoded: Bitmap? = null
-        try {
-            withContext(localCoverDecoder) {
-                decoded = runCatching { AndroidCoverPhotoCodec.decode(File(art.path), pixels) }.getOrNull()
+private fun rememberLocalCoverBitmap(art: CoverArt.Local, pixels: Int): ImageBitmap? {
+    val covers = LocalCoverImages.current
+    val bucket = coverBucket(pixels)
+    return key(covers, art, bucket) {
+        val initial = covers?.cachedBestLocal(art.path, art.stamp, bucket)
+        val bitmap by produceState(initial?.first?.asImageBitmap()) {
+            if (initial?.second == true) return@produceState
+            var decoded: Bitmap? = null
+            try {
+                withContext(localCoverDecoder) {
+                    decoded = runCatching { AndroidCoverPhotoCodec.decode(File(art.path), bucket) }.getOrNull()
+                }
+                val result = decoded
+                if (result != null) {
+                    covers?.putLocal(art.path, art.stamp, bucket, result)
+                    value = result.asImageBitmap()
+                    decoded = null // Owned by the cache/renderer now.
+                }
+            } finally {
+                decoded?.recycle()
             }
-            value = decoded?.asImageBitmap()
-            decoded = null // The renderer now owns the bitmap lifetime.
-        } finally {
-            decoded?.recycle()
         }
+        bitmap
     }
-    bitmap
 }
 
 @Composable
 private fun rememberCoverBitmap(url: String, pixels: Int): ImageBitmap? {
     val covers = LocalCoverImages.current
-    return key(covers, url, pixels) {
-        val bitmap by produceState(covers?.cached(url, pixels)?.asImageBitmap()) {
-            if (covers == null || value != null) return@produceState
+    val bucket = coverBucket(pixels)
+    return key(covers, url, bucket) {
+        val initial = covers?.cachedBest(url, bucket)
+        val bitmap by produceState(initial?.first?.asImageBitmap()) {
+            if (covers == null || initial?.second == true) return@produceState
             var cancel: (() -> Unit)? = null
             try {
                 // CoverImages requests and listener removal run on the composition's main dispatcher.
-                value = suspendCancellableCoroutine { continuation ->
-                    cancel = covers.request(url, pixels) { result ->
+                val fetched = suspendCancellableCoroutine { continuation ->
+                    cancel = covers.request(url, bucket) { result ->
                         if (continuation.isActive) continuation.resume(result?.asImageBitmap())
                     }
                 }
+                if (fetched != null) value = fetched
             } finally {
                 cancel?.invoke()
             }
