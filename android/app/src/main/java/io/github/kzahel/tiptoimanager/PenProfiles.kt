@@ -32,7 +32,7 @@ data class SavedPenFile(val name: String, val size: Long, val id: Int?, val prob
 data class PenProfile(val id: String, val identity: PenIdentity, val name: String, val lastSeen: Long,
     val fingerprint: String, val tree: String, val files: List<SavedPenFile>, val free: Long?,
     val useFamily: Boolean = true, val additions: List<CatalogEntry> = emptyList(), val fingerprints: Set<String> = setOf(fingerprint),
-    val totalBytes: Long? = null, val autoInstallQueued: Boolean = false, val autoInstallTapped: Boolean = false) {
+    val totalBytes: Long? = null, val autoInstallQueued: Boolean = false, val autoInstallTapped: Boolean = true) {
     val bytes: Long get() = files.sumOf { it.size }
 }
 
@@ -62,7 +62,7 @@ class PenProfiles(private val file: File) {
                     json.getBoolean("useFamily"), entries(json.getJSONArray("additions")),
                     json.optJSONArray("fingerprints")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: setOf(json.getString("fingerprint")),
                     json.optLong("totalBytes").takeIf { it > 0 }, json.optBoolean("autoInstallQueued", false),
-                    json.optBoolean("autoInstallTapped", false))
+                    json.optBoolean("autoInstallTapped", true))
             }
             require(records.map { it.id }.distinct().size == records.size && records.map { it.identity.key }.distinct().size == records.size)
             val collection = entries(root.getJSONArray("family"))
@@ -75,7 +75,7 @@ class PenProfiles(private val file: File) {
         val previous = all.find { it.identity.key == identity.key }
         val profile = PenProfile(previous?.id ?: UUID.randomUUID().toString(), identity, previous?.name ?: nextName(), now,
             fingerprint, tree, files, free, previous?.useFamily ?: true, previous?.additions.orEmpty(), previous?.fingerprints.orEmpty() + fingerprint,
-            totalBytes?.takeIf { it > 0 } ?: previous?.totalBytes, previous?.autoInstallQueued ?: false, previous?.autoInstallTapped ?: false)
+            totalBytes?.takeIf { it > 0 } ?: previous?.totalBytes, previous?.autoInstallQueued ?: false, previous?.autoInstallTapped ?: true)
         save(all.filterNot { it.id == profile.id } + profile, family)
         return profile
     }

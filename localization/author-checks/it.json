@@ -1,5 +1,5 @@
 {
-  "author": "claude-opus-5-5-slice6",
+  "author": "antigravity-m3-hw-polish",
   "locale": "it",
   "resources": {
     "app_cover_failed": {
@@ -1308,9 +1308,9 @@
       "translationHash": "4d7c7fd9f6d6fb9583637bf352dd557c3c9dbd38671ed9744f6357e47df16316"
     },
     "more_auto_explainer": {
-      "sourceHash": "777c1b253e2bcd841ed144ed44f9e8e3db6b703aa3d3f7a421f054c43613b9ec",
+      "sourceHash": "b9a886b3bf52818fa48eccdc939d333f8f291fb42299ff1590ea4ccdcb54916d",
       "terminologyHash": "4811c9658094304fcc44f0e2c7752031a1a90b1e386041489f62eb47302c61cb",
-      "translationHash": "aa1958f9af201a2a4036b55320639f8a527a26c560a01c49bf896f3e09128b5a"
+      "translationHash": "72dad49d8e156c89e7aa035b8f8359e2c5c741c4f83ad052c883ebb6591949fc"
     },
     "more_auto_for_1_s": {
       "sourceHash": "61054b06a33d688cb3786f47406898d5b06da75768b777583cb514ac3da1347e",

@@ -8,6 +8,9 @@ import io.github.kzahel.tiptoimanager.PenPlan
 import io.github.kzahel.tiptoimanager.PenProfile
 import io.github.kzahel.tiptoimanager.ProductKind
 import io.github.kzahel.tiptoimanager.ResolvedTapRequest
+import io.github.kzahel.tiptoimanager.TransferItem
+import io.github.kzahel.tiptoimanager.TransferQueueSnapshot
+import io.github.kzahel.tiptoimanager.TransferState
 import io.github.kzahel.tiptoimanager.SavedPenFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -136,5 +139,21 @@ class PenScreenModelTest {
         assertFalse(waiting.canInstallNow)
 
         assertNull(build(listOf(profile("a", "Blue", files = listOf(file("Bauernhof.gme", 101)), additions = listOf(farm))), "a", "serial:a").waiting)
+    }
+
+    @Test fun activeTransfersAttachToTapPromptsAndWaitingSync() {
+        val pen = profile("a", "Blue", additions = listOf(farm))
+        val tapTransfer = TransferItem(1L, "Install", null, game.filename, "Witch forest", "Blue",
+            TransferState.RUNNING, "Copying to pen", percent = 45, audioId = game.id)
+        val syncTransfer = TransferItem(2L, "Sync", null, "@selection", "Selected books", "Blue",
+            TransferState.QUEUED, "Queued")
+        val model = buildPenScreenModel(
+            profiles = listOf(pen), viewedProfileId = "a", connectedIdentityKey = "serial:a",
+            plan = PenPlan.create(pen, pen.additions), tapRequests = listOf(ResolvedTapRequest.Ready(202, game)),
+            dismissedTapIds = emptySet(), lookup = lookup,
+            transfers = TransferQueueSnapshot(active = tapTransfer, queued = listOf(syncTransfer)),
+        )
+        assertEquals(tapTransfer, model.tapPrompts.single().transfer)
+        assertTrue(model.waiting!!.syncing)
     }
 }

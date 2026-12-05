@@ -203,10 +203,17 @@ public catalog and the publisher file's GME header. The catalog filename for
 that edition was absent from the pen. The inspection was read-only.
 [Publisher audio downloads](https://service.ravensburger.de/tiptoi%C2%AE/tiptoi%C2%AE_Audiodateien/Audiodateien_tiptoi%C2%AE_Adventskalender/Mein_gro%C3%9Fer_Adventskalender_49232)
 
-This is evidence for one readable request on the tested pen. A controlled
-before-and-after test remains open, along with behavior after repeat taps,
-different missing titles, power cycles, and successful installs. Do not yet
-assume a multi-item queue or modify `system/download.log`.
+On 2026-12-05, a controlled remove → unplug → tap → reconnect → install →
+playback test on a physical Pixel 9 (Android 17) and fourth-generation pen
+confirmed end-to-end behavior for two books (*Wir entdecken die Musik*, audio ID
+`274`, and *Unsere Jahreszeiten*, audio ID `77`). Each missing-book tap updated
+`system/download.log` to the newly tapped book (replacing the prior entry on
+reconnect), the app recognized completion via pen inventory without ever
+modifying `system/download.log`, and both 1-tap and hands-free auto-install
+produced verified `.gme` files that played normally after unplugging. Tapping
+multiple different missing titles back-to-back before connecting and full
+power-off persistence remain unverified; do not assume a multi-item queue or
+modify `system/download.log`.
 
 The app's display scan now reads this file strictly read-only through
 `PenVolume.readSystemFile`. That read uses only child queries and an `"r"`

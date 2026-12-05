@@ -54,7 +54,7 @@ class MoreScreenModelTest {
         val model = build()
         assertTrue(model.autoLoadingAvailable)
         assertTrue(model.autoInstallQueued)
-        assertFalse(model.autoInstallTapped)
+        assertTrue(model.autoInstallTapped)
         assertEquals(AppLanguage.GERMAN, model.appLanguage)
         assertEquals(ThemePreference.DARK, model.theme)
         assertTrue(model.canInstallCustom)

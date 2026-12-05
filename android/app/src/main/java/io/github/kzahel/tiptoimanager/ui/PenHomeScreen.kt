@@ -443,27 +443,39 @@ private fun TapReadyCard(
                     )
                 }
             }
+            val transfer = prompt.transfer
+            val transferring = transfer != null
+            if (transfer != null) {
+                TransferProgress(transfer)
+            }
             Row(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = MinTouchTarget)
-                    .toggleable(value = autoInstall, role = Role.Checkbox, onValueChange = onAutoInstallChange)
+                    .toggleable(value = autoInstall, enabled = !transferring, role = Role.Checkbox, onValueChange = onAutoInstallChange)
                     .testTag(PenScreenTags.TAP_AUTO_INSTALL),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Checkbox(checked = autoInstall, onCheckedChange = null)
+                Checkbox(checked = autoInstall, enabled = !transferring, onCheckedChange = null)
                 Text(PenCopy.AUTO_INSTALL_TAPPED, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 12.dp))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                 OutlinedButton(
                     onClick = onCancel,
+                    enabled = !transferring,
                     modifier = Modifier.heightIn(min = MinTouchTarget).testTag(PenScreenTags.TAP_CANCEL),
                 ) { Text(stringResource(R.string.ui_cancel)) }
                 Button(
                     onClick = onInstall,
+                    enabled = !transferring,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.secondary, contentColor = colors.onSecondary),
                     modifier = Modifier.heightIn(min = MinTouchTarget).testTag(PenScreenTags.TAP_INSTALL),
-                ) { Text(PenCopy.PUT_ON_PEN) }
+                ) {
+                    Text(
+                        transfer?.stage?.takeIf { it.isNotBlank() }
+                            ?: if (transferring) stringResource(R.string.lib_badge_queued) else PenCopy.PUT_ON_PEN,
+                    )
+                }
             }
         }
     }
@@ -542,7 +554,7 @@ private fun WaitingCard(
                 }
                 Button(
                     onClick = onInstall,
-                    enabled = waiting.canInstallNow,
+                    enabled = waiting.canInstallNow && !waiting.syncing,
                     modifier = Modifier.heightIn(min = MinTouchTarget).testTag(PenScreenTags.WAITING_INSTALL),
                 ) { Text(PenCopy.installWaiting(waiting.count)) }
             }

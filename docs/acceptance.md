@@ -3,6 +3,28 @@
 Evidence is limited to the operations listed here. Raw screenshots,
 inventories, phone endpoints and pen identity data stay private.
 
+## Physical Pixel 9 + 4th-gen pen M3 Compose hardware check — 2026-12-05
+
+Tested on a physical Pixel 9 (Android 17) over a StarTech USB-C hub with a
+USB-A-to-micro-USB cable connected to a real fourth-generation tiptoi pen,
+upgrading the existing preview package (`io.github.kzahel.tiptoimanager.debug`)
+in place from `versionCode=17` (`0.3.0`) to M3 Compose (`9ae7fe2` and the
+follow-up polish commit).
+
+| Check | Evidence |
+| --- | --- |
+| In-place upgrade & read-only UI | Preserved the saved pen profile, `Keep downloads` retention setting, and existing phone removal backup. Light and Dark modes, live `api.tiptoi.ravensburger.com` German covers, `DE ▾` Catalog Languages sheet, and zero warnings/errors in `logcat` verified on device. |
+| Zero-tap USB auto-reconnect & live capacity | Plugging the pen into the hub triggered automatic USB reconnect without re-opening the SAF picker. Pen Home and Storage reported live free space and total capacity (`28% free`, progress bar, `~N titles fit`). Unplugging transitioned cleanly to `Disconnected` while preserving the observed capacity bar. |
+| Verified-backup removal & pen confirmation | Used Title Details → **Remove…** to remove two books (*Wir entdecken die Musik*, Audio ID 274, 58.8 MB; *Unsere Jahreszeiten*, Audio ID 77, 51.8 MB). Both saved SHA-256-verified backups on the phone (visible in **More → Removal backups** and showing `Restore to pen (Offline)`) before deleting from the pen. After unplugging, tapping each book's start symbol on the pen announced missing audio. |
+| `system/download.log` 1-tap install & real playback | Tapping *Wir entdecken die Musik* (Audio ID 274) and reconnecting replaced the previous `download.log` entry and surfaced the **Your child tapped a missing title** hero card on Pen Home. Tapping **Put on pen** completed `.part` staging, full SHA-256 read-back verification, and rename in ~15 s and cleared the card without modifying `system/download.log`. After unplugging, tapping *Wir entdecken die Musik* played audio normally on the pen. |
+| Hands-free auto-load & real playback | With **Auto-load child-tapped missing books** enabled, tapping *Unsere Jahreszeiten* (Audio ID 77) while unplugged and reconnecting auto-detected the missing title and completed verified install hands-free in ~13 s (zero taps on the phone). After unplugging, tapping *Unsere Jahreszeiten* played audio normally on the pen. |
+
+**Remaining physical & household checks:** Repeat the full everyday parent flow
+on a second household phone (first-time SAF connect and follow-up UX review),
+check multi-tap back-to-back behavior before connecting, test full pen power-off
+persistence for `system/download.log`, and verify background/screen-off transfer
+and second-pen recognition on real hardware.
+
 ## M3 final Compose audit — 2026-12-05
 
 Scope covers the six M3 commits in `790d327..2384d8b` and the Slice 7

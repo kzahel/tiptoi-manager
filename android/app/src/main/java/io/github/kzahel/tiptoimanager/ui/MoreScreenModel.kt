@@ -46,7 +46,7 @@ data class MoreScreenModel(
     val penName: String? = null,
     val penConnected: Boolean = false,
     val autoInstallQueued: Boolean = false,
-    val autoInstallTapped: Boolean = false,
+    val autoInstallTapped: Boolean = true,
     val catalogLanguages: Set<CatalogLanguage> = CatalogLanguage.DEFAULT,
     val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val theme: ThemePreference = ThemePreference.SYSTEM,

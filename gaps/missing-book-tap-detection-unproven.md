@@ -1,21 +1,22 @@
-# Missing-book tap detection only partially verified
+# Missing-book tap detection multi-tap and power-cycle behavior unverified
 
-When a child taps an uninstalled book's start symbol on a 4th-gen pen, the
-official charging station later fetches that book automatically. On 2026-12-04,
-a read-only ADB inspection via Android's External Storage DocumentsProvider
-returned two bytes (`d1 00`) from `system/download.log` after a tap on a
-mini-book from the 2022 *Mein großer Adventskalender* — decoding as
-little-endian audio ID `209`, matching both the public catalog and the
-publisher GME header ([`research.md`](../docs/topics/research.md#missing-book-requests)).
+Single-book `system/download.log` detection, 1-tap install, hands-free
+auto-load, and post-install playback were verified end-to-end on a physical
+Pixel 9 (Android 17) and fourth-generation tiptoi pen on 2026-12-05
+([`acceptance.md`](../docs/acceptance.md), [`research.md`](../docs/topics/research.md#missing-book-requests)):
+- Removing *Wir entdecken die Musik* (Audio ID `274`) and tapping its start
+  symbol replaced the prior `download.log` entry (`209`), surfaced the tap hero
+  card on reconnect, installed with SHA-256 read-back verification, cleared the
+  card via pen inventory without writing `system/download.log`, and played audio
+  normally after unplugging.
+- Tapping *Unsere Jahreszeiten* (Audio ID `77`) while unplugged and reconnecting
+  with **Auto-load child-tapped missing books** enabled replaced the `274`
+  entry, installed hands-free with read-back verification, and played audio
+  normally after unplugging.
 
-What remains unverified: a controlled before-and-after USB diff, behavior after
-repeat taps or multiple different missing titles before connecting, persistence
-across power cycles, and what happens after a successful install (the app
-should recognize completion via inventory and leave `system/download.log`
-untouched).
+What remains unverified: tapping two or more different missing titles
+back-to-back before connecting (whether `download.log` keeps only the latest ID
+or queues multiple entries) and whether an unfulfilled request persists across a
+full pen power-off/on cycle.
 
-Direction: prototype the confirmation & opt-in auto-install UX in M2 mocks,
-run the controlled multi-tap/power-cycle hardware check, and only enable the
-automatic path once unambiguous single/multi-request behavior is proven.
-
-Found 2026-11-01; single-request `system/download.log` evidence added 2026-12-04.
+Found 2026-11-01; single-request hardware cycle and hands-free auto-load verified 2026-12-05.

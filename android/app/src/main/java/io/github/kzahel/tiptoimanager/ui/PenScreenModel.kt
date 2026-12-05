@@ -12,6 +12,8 @@ import io.github.kzahel.tiptoimanager.PenStorageSummary
 import io.github.kzahel.tiptoimanager.ProductKind
 import io.github.kzahel.tiptoimanager.PublisherDetails
 import io.github.kzahel.tiptoimanager.ResolvedTapRequest
+import io.github.kzahel.tiptoimanager.TransferItem
+import io.github.kzahel.tiptoimanager.TransferQueueSnapshot
 import io.github.kzahel.tiptoimanager.classifyProductKind
 import io.github.kzahel.tiptoimanager.summarizePenStorage
 
@@ -64,6 +66,7 @@ data class TapPrompt(
     val sizeBytes: Long?,
     val kind: ProductKind,
     val cover: CoverArt?,
+    val transfer: TransferItem? = null,
 )
 
 /** Planned additions for the viewed pen that are not on it yet. */
@@ -73,6 +76,7 @@ data class WaitingTitles(
     val conflicts: Int,
     /** Connected, conflict-free, recognized serial, and enough free space (+1 MiB margin). */
     val canInstallNow: Boolean,
+    val syncing: Boolean = false,
 ) {
     val count: Int get() = titles.size
 }
@@ -83,7 +87,7 @@ data class PenScreenModel(
     val storage: PenStorageSummary? = null,
     val titles: List<PenTitle> = emptyList(),
     val tapPrompts: List<TapPrompt> = emptyList(),
-    val autoInstallTapped: Boolean = false,
+    val autoInstallTapped: Boolean = true,
     val waiting: WaitingTitles? = null,
 ) {
     val connected: Boolean get() = viewed?.connected == true
@@ -123,6 +127,7 @@ fun buildPenScreenModel(
     tapRequests: List<ResolvedTapRequest>,
     dismissedTapIds: Set<Int>,
     lookup: TitleLookup,
+    transfers: TransferQueueSnapshot = TransferQueueSnapshot(),
 ): PenScreenModel {
     fun summary(profile: PenProfile) = PenSummary(
         profile.id, profile.name, connectedIdentityKey != null && profile.identity.key == connectedIdentityKey,
@@ -161,9 +166,12 @@ fun buildPenScreenModel(
                 sizeBytes = entry?.size,
                 kind = entry?.let { classifyProductKind(book, it.filename, it.id, inCatalog = true) } ?: ProductKind.TITLE,
                 cover = entry?.let { lookup.resolveCover(it.filename, lookup.coverBook(it.filename, it.id)) },
+                transfer = entry?.let { transfers.forTitle(it.filename, it.id, it) },
             )
         }
 
+    val syncingSelection = (listOfNotNull(transfers.active) + transfers.queued)
+        .any { it.action == "Sync" && it.filename == "@selection" }
     val waiting = plan?.takeIf { it.profileId == profile.id && it.additions.isNotEmpty() }?.let { current ->
         val fits = profile.free == null || profile.free >= current.bytes + INSTALL_MARGIN_BYTES
         WaitingTitles(
@@ -171,6 +179,7 @@ fun buildPenScreenModel(
             bytes = current.bytes,
             conflicts = current.conflicts,
             canInstallNow = viewed.connected && current.conflicts == 0 && profile.identity.hasSerial && fits,
+            syncing = syncingSelection,
         )
     }
 

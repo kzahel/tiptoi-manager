@@ -1063,7 +1063,7 @@
     <string name="more_auto_for_1_s">"For %1$s"</string>
     <string name="more_auto_queued">"Auto-install queued titles on connect"</string>
     <string name="more_auto_tapped">"Auto-load child-tapped missing books"</string>
-    <string name="more_auto_explainer">"Off by default. When on, titles load only if the match is unambiguous, they fit with a safety margin, and no existing file would be overwritten."</string>
+    <string name="more_auto_explainer">"Child-tapped missing books load automatically by default; queued titles stay off until you turn them on. Automatic loading runs only when the match is unambiguous, fits with a safety margin, and would not overwrite an existing file."</string>
     <string name="more_auto_no_pen">"Connect a pen to set automatic loading for it."</string>
     <string name="more_section_catalog">"Catalog &amp; language"</string>
     <string name="more_appearance">"Appearance"</string>

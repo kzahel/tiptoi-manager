@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -264,7 +265,7 @@ fun PenLibraryApp(app: ManagerApp, controller: AppController) {
         // The navigation bar and transfer pill are opaque, so content stops above them: scrolled
         // and lazily laid out items are never hidden underneath, and taps cannot land on the bar.
         val inner = PaddingValues()
-        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).testTag(AppTags.CONTENT)) {
+        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().testTag(AppTags.CONTENT)) {
             when (val route = nav.current) {
                 AppRoute.ConnectWizard -> ConnectRoute(app, controller, session.pen != null && !session.demoMode, inner,
                     onBack = { navigator.back() }, onFinish = { navigator.push(AppRoute.PenHome) })

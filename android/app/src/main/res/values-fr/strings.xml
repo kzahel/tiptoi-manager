@@ -683,7 +683,7 @@
     <string name="more_auto_for_1_s">"Pour %1$s"</string>
     <string name="more_auto_queued">"Installer automatiquement les titres en attente à la connexion"</string>
     <string name="more_auto_tapped">"Charger automatiquement les livres manquants touchés par l’enfant"</string>
-    <string name="more_auto_explainer">"Désactivé par défaut. Une fois activé, les titres ne sont chargés que si la correspondance est sans ambiguïté, s’ils tiennent avec une marge de sécurité et si aucun fichier existant n’est écrasé."</string>
+    <string name="more_auto_explainer">"Les livres manquants touchés par l’enfant se chargent automatiquement par défaut ; les titres en attente restent désactivés tant que vous ne les activez pas. Le chargement automatique ne se lance que si la correspondance est sans ambiguïté, s’ils tiennent avec une marge de sécurité et si aucun fichier existant n’est écrasé."</string>
     <string name="more_auto_no_pen">"Connectez un stylet pour régler son chargement automatique."</string>
     <string name="more_section_catalog">"Catalogue et langue"</string>
     <string name="more_appearance">"Apparence"</string>

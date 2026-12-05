@@ -406,7 +406,7 @@ private fun kindGlyph(kind: ProductKind): ImageVector = when (kind) {
     ProductKind.GAME -> PenIcons.More
     ProductKind.AUDIO -> PenIcons.Transfer
     ProductKind.CUSTOM -> PenIcons.Pen
-    ProductKind.TITLE -> PenIcons.Check
+    ProductKind.TITLE -> PenIcons.File
 }
 
 private fun DrawScope.drawCoverPattern(palette: CoverPalette, pattern: Int) {
@@ -456,7 +456,7 @@ private fun transferAction(item: TransferItem): String = taskText(item.action)
 private fun percentText(item: TransferItem): String? = item.percent?.let { "$it%" }
 
 @Composable
-private fun TransferProgress(item: TransferItem, modifier: Modifier = Modifier) {
+internal fun TransferProgress(item: TransferItem, modifier: Modifier = Modifier) {
     val percent = item.percent
     if (percent != null) {
         LinearProgressIndicator(progress = { percent / 100f }, modifier = modifier.fillMaxWidth())

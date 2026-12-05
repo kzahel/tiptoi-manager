@@ -667,7 +667,7 @@
     <string name="more_auto_for_1_s">"Für %1$s"</string>
     <string name="more_auto_queued">"Vorgemerkte Titel beim Verbinden automatisch installieren"</string>
     <string name="more_auto_tapped">"Vom Kind angetippte fehlende Bücher automatisch laden"</string>
-    <string name="more_auto_explainer">"Standardmäßig aus. Wenn aktiviert, werden Titel nur geladen, wenn die Zuordnung eindeutig ist, sie mit Sicherheitsreserve passen und keine vorhandene Datei überschrieben würde."</string>
+    <string name="more_auto_explainer">"Vom Kind angetippte fehlende Bücher werden standardmäßig automatisch geladen; vorgemerkte Titel bleiben aus, bis du sie aktivierst. Automatisches Laden startet nur, wenn die Zuordnung eindeutig ist, sie mit Sicherheitsreserve passen und keine vorhandene Datei überschrieben würde."</string>
     <string name="more_auto_no_pen">"Verbinde einen Stift, um das automatische Laden für ihn einzustellen."</string>
     <string name="more_section_catalog">"Katalog und Sprache"</string>
     <string name="more_appearance">"Darstellung"</string>

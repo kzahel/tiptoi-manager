@@ -682,7 +682,7 @@
     <string name="more_auto_for_1_s">"Per %1$s"</string>
     <string name="more_auto_queued">"Installa automaticamente i titoli in coda al collegamento"</string>
     <string name="more_auto_tapped">"Carica automaticamente i libri mancanti toccati dal bambino"</string>
-    <string name="more_auto_explainer">"Disattivato per impostazione predefinita. Se attivo, i titoli vengono caricati solo se la corrispondenza è univoca, se ci stanno con un margine di sicurezza e se nessun file esistente verrebbe sovrascritto."</string>
+    <string name="more_auto_explainer">"I libri mancanti toccati dal bambino si caricano automaticamente per impostazione predefinita; i titoli in coda restano disattivati finché non li attivi. Il caricamento automatico si avvia solo se la corrispondenza è univoca, se ci stanno con un margine di sicurezza e se nessun file esistente verrebbe sovrascritto."</string>
     <string name="more_auto_no_pen">"Collega una penna per impostarne il caricamento automatico."</string>
     <string name="more_section_catalog">"Catalogo e lingua"</string>
     <string name="more_appearance">"Aspetto"</string>

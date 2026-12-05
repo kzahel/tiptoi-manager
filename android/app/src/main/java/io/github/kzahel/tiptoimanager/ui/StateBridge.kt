@@ -79,6 +79,7 @@ fun ManagerApp.titleDetailModel(route: AppRoute.TitleDetail, selectedEdition: In
 @Composable
 fun ManagerApp.penScreenModel(session: PenSessionState, dismissedTapIds: Set<Int>): PenScreenModel {
     val profile = session.viewedProfile
+    val transfers = transferQueue.collectAsComposeState().value
     return buildPenScreenModel(
         profiles = session.knownProfiles,
         viewedProfileId = session.selectedProfileId,
@@ -87,5 +88,6 @@ fun ManagerApp.penScreenModel(session: PenSessionState, dismissedTapIds: Set<Int
         tapRequests = if (session.viewedPen != null) pendingTapRequests else emptyList(),
         dismissedTapIds = dismissedTapIds,
         lookup = observedTitleLookup(),
+        transfers = transfers,
     )
 }

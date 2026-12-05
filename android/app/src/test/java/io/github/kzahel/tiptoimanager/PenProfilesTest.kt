@@ -120,7 +120,7 @@ class PenProfilesTest {
         val profile = PenProfiles(file).apply { load() }.all.single()
         assertNull(profile.totalBytes)
         assertFalse(profile.autoInstallQueued)
-        assertFalse(profile.autoInstallTapped)
+        assertTrue(profile.autoInstallTapped)
         assertEquals(setOf("f"), profile.fingerprints)
     }
 
@@ -131,8 +131,8 @@ class PenProfilesTest {
         val one = store.observe(PenIdentity.parse(bytes), sha256(bytes), "content://fixture/tree", emptyList(), 1_000, 1, 4_000_000_000)
         val two = observe(store, "CD654321")
         store.setAutoInstallQueued(one.id, true)
-        store.setAutoInstallTapped(two.id, true)
-        // A reconnect without capacity information keeps the known capacity and the opt-ins.
+        store.setAutoInstallTapped(one.id, false)
+        // A reconnect without capacity information keeps the known capacity and explicit auto-load choices.
         observe(store, "AB123456")
         val loaded = PenProfiles(file).apply { load() }
         val first = loaded.all.single { it.id == one.id }; val second = loaded.all.single { it.id == two.id }
@@ -141,7 +141,10 @@ class PenProfilesTest {
         assertFalse(second.autoInstallQueued); assertTrue(second.autoInstallTapped)
         assertNull(second.totalBytes)
         store.setAutoInstallQueued(one.id, false)
-        assertFalse(PenProfiles(file).apply { load() }.all.single { it.id == one.id }.autoInstallQueued)
+        store.setAutoInstallTapped(two.id, false)
+        val reloaded = PenProfiles(file).apply { load() }
+        assertFalse(reloaded.all.single { it.id == one.id }.autoInstallQueued)
+        assertFalse(reloaded.all.single { it.id == two.id }.autoInstallTapped)
         assertThrows(IllegalArgumentException::class.java) { store.setAutoInstallTapped("missing", true) }
     }
 
