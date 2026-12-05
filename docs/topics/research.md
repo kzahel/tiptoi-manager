@@ -191,14 +191,22 @@ serials, rewrite that file, or copy it to another pen.
 
 ### Missing-book requests
 
-The documented station workflow is to tap a missing book's start symbol, wait
-for the missing-audio announcement to finish, and dock the pen. Some state must
-carry the request to the station, but its representation has not been proven.
+Ravensburger documents tapping a missing book's start symbol, waiting for the
+missing-audio announcement to finish, and docking the pen.
+[Station workflow](https://service.ravensburger.de/tiptoi%C2%AE/Produkte_FAQs/tiptoi%C2%AE_Ladestation)
 
-An empty `system/download.log` was observed. It is a candidate for investigation,
-not a verified queue format. A requested before/after experiment did not yet
-establish a changed request file. Do not assume a persistent multi-item queue,
-an ID encoding, or request-consumption behavior.
+An earlier inspection found an empty `system/download.log`. On 2026-12-04,
+after a reported tap on a mini-book from the 2022 *Mein großer Adventskalender*,
+Android's External Storage DocumentsProvider returned two bytes from that file
+over ADB. `d1 00` decodes as little-endian audio ID `209`, which matches both the
+public catalog and the publisher file's GME header. The catalog filename for
+that edition was absent from the pen. The inspection was read-only.
+[Publisher audio downloads](https://service.ravensburger.de/tiptoi%C2%AE/tiptoi%C2%AE_Audiodateien/Audiodateien_tiptoi%C2%AE_Adventskalender/Mein_gro%C3%9Fer_Adventskalender_49232)
+
+This is evidence for one readable request on the tested pen. A controlled
+before-and-after test remains open, along with behavior after repeat taps,
+different missing titles, power cycles, and successful installs. Do not yet
+assume a multi-item queue or modify `system/download.log`.
 
 ### Playback history and cleanup
 

@@ -1,15 +1,21 @@
-# Missing-book tap detection unproven
+# Missing-book tap detection only partially verified
 
 When a child taps an uninstalled book's start symbol on a 4th-gen pen, the
-official charging station later fetches that book automatically. However, how
-the pen persists that pending request over USB has not been established:
-`system/download.log` was observed empty and a prior before/after experiment
-did not yet prove a changed file
-([`research.md`](../docs/topics/research.md#missing-book-requests)).
+official charging station later fetches that book automatically. On 2026-12-04,
+a read-only ADB inspection via Android's External Storage DocumentsProvider
+returned two bytes (`d1 00`) from `system/download.log` after a tap on a
+mini-book from the 2022 *Mein großer Adventskalender* — decoding as
+little-endian audio ID `209`, matching both the public catalog and the
+publisher GME header ([`research.md`](../docs/topics/research.md#missing-book-requests)).
 
-Direction: run a controlled before/after USB filesystem diff on a real pen
-after tapping a missing book's start symbol (and letting the announcement
-finish). Only build an automatic "load tapped book" prompt once the on-pen
-format is verified.
+What remains unverified: a controlled before-and-after USB diff, behavior after
+repeat taps or multiple different missing titles before connecting, persistence
+across power cycles, and what happens after a successful install (the app
+should recognize completion via inventory and leave `system/download.log`
+untouched).
 
-Found 2026-11-01 while investigating pen metadata and charging-station behavior; revisited 2026-12-04 for "plug in, tap OK" roadmap.
+Direction: prototype the confirmation & opt-in auto-install UX in M2 mocks,
+run the controlled multi-tap/power-cycle hardware check, and only enable the
+automatic path once unambiguous single/multi-request behavior is proven.
+
+Found 2026-11-01; single-request `system/download.log` evidence added 2026-12-04.

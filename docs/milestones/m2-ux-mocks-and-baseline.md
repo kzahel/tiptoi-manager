@@ -6,6 +6,8 @@ tapping through an interactive prototype on a real phone over Tailscale before
 writing Jetpack Compose screens in M3.
 
 Related: [`../plan.md`](../plan.md), [`../topics/navigation.md`](../topics/navigation.md),
+[`../topics/ux-review.md`](../topics/ux-review.md),
+[`../../mocks/index.html`](../../mocks/index.html),
 [`../../gaps/single-pen-flow-complexity.md`](../../gaps/single-pen-flow-complexity.md),
 [`../../gaps/browse-80-item-cap-and-full-rerender.md`](../../gaps/browse-80-item-cap-and-full-rerender.md).
 

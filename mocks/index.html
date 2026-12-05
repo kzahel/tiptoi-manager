@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Pen Library — M2 Interactive UX Wireframes &amp; Review Studio</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="studio-app" id="studioApp">
+    <!-- Top Studio Header -->
+    <header class="studio-header">
+      <div class="studio-brand">
+        <button class="icon-btn mobile-only" id="btnToggleStories" aria-label="Open stories" title="Stories">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <span class="brand-badge" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="26" height="26">
+            <rect width="36" height="36" rx="9" fill="#174E3F"/>
+            <path d="M10 26L23 10l4 3-13 16-5 1 1-4z" fill="#F28A3E"/>
+            <circle cx="26" cy="26" r="7" fill="#006B5E" stroke="#FFF3D9" stroke-width="1.6"/>
+            <path d="M26 22v8M26 24l-2.5 2M26 25l2.5 2" stroke="#FFF3D9" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <div>
+          <div class="brand-title">Pen Library <span class="brand-pill">M2 UX Wireframes</span></div>
+          <div class="brand-sub">Interactive Compose + Material 3 prototype · Dec 2026 roadmap</div>
+        </div>
+      </div>
+
+      <div class="studio-actions">
+        <button class="studio-btn ghost desktop-only" id="btnFocusMode" title="Toggle Phone Focus mode">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01"/></svg>
+          <span id="focusModeLabel">Phone Focus</span>
+        </button>
+        <button class="studio-btn ghost mobile-only" id="btnToggleNotes" title="Story guide &amp; feedback">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>Notes (<span id="mobileNoteCount">0</span>)</span>
+        </button>
+        <button class="studio-btn primary" id="btnOpenExport">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Export Feedback</span>
+          <span class="count-pill" id="exportCountPill">0</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main 3-Pane Studio Workspace -->
+    <div class="studio-body">
+      <!-- Left Rail: Guided User Stories -->
+      <aside class="story-rail" id="storyRail" aria-label="User journeys and stories">
+        <div class="rail-header">
+          <div>
+            <h2>User Journeys</h2>
+            <p>Pick a story to load its state &amp; walk through together</p>
+          </div>
+          <button class="icon-btn mobile-only" id="btnCloseStories" aria-label="Close stories">✕</button>
+        </div>
+        <div class="story-list" id="storyList"></div>
+        <div class="rail-footer">
+          <div class="status-note">
+            <strong>Baseline synced:</strong> Includes v0.3.0 anonymous German covers (317/320), M1 TransferQueue, Dec 3 user-test findings, and <code>download.log</code> tap evidence.
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center Stage: Mock State Bar + Interactive Phone Viewport -->
+      <main class="stage-pane">
+        <!-- Mock State Controls Bar -->
+        <section class="state-bar" aria-label="Interactive prototype state controls">
+          <div class="state-group">
+            <span class="state-label">Theme</span>
+            <div class="seg-control" role="group" aria-label="Theme">
+              <button class="seg-btn" data-set-theme="light">☀️ Light</button>
+              <button class="seg-btn" data-set-theme="dark">🌙 Dark</button>
+            </div>
+          </div>
+
+          <div class="state-group">
+            <span class="state-label">Household</span>
+            <div class="seg-control" role="group" aria-label="Pen count">
+              <button class="seg-btn" data-set-pens="1">1 Pen</button>
+              <button class="seg-btn" data-set-pens="2">2 Pens</button>
+            </div>
+          </div>
+
+          <div class="state-group">
+            <span class="state-label">USB</span>
+            <button class="state-toggle" id="btnToggleUsb">🔌 Connected</button>
+          </div>
+
+          <div class="state-group">
+            <span class="state-label">Pen Tap</span>
+            <button class="state-toggle" id="btnToggleTap">✨ Tap Request</button>
+          </div>
+
+          <div class="state-group">
+            <span class="state-label">Lang</span>
+            <div class="seg-control compact" role="group" aria-label="Language preview">
+              <button class="seg-btn" data-set-lang="en">EN</button>
+              <button class="seg-btn" data-set-lang="de">DE</button>
+              <button class="seg-btn" data-set-lang="fr">FR</button>
+              <button class="seg-btn" data-set-lang="it">IT</button>
+            </div>
+          </div>
+
+          <div class="state-group">
+            <span class="state-label">Text</span>
+            <button class="state-toggle" id="btnToggleFont">Aa Normal</button>
+          </div>
+        </section>
+
+        <!-- Interactive Android Phone Simulator -->
+        <div class="phone-stage">
+          <div class="phone-bezel" id="phoneBezel">
+            <div class="phone-shell" id="phoneShell" data-theme="light" data-font="normal">
+              <!-- Android Status Bar -->
+              <div class="android-status-bar">
+                <span class="status-time">09:41</span>
+                <div class="camera-dot" aria-hidden="true"></div>
+                <div class="status-icons">
+                  <span id="statusUsbIcon" class="status-usb-pill" title="USB Pen Attached">USB</span>
+                  <span>5G</span>
+                  <span class="battery-icon"><span></span></span>
+                </div>
+              </div>
+
+              <!-- Dynamic App Screen Container -->
+              <div class="phone-viewport" id="phoneViewport" role="application" aria-label="Pen Library App Prototype">
+                <!-- Rendered by app.js -->
+              </div>
+
+              <!-- Persistent Floating Transfer Pill (Non-blocking!) -->
+              <div class="floating-transfer-bar hidden" id="floatingTransferBar">
+                <!-- Rendered by app.js -->
+              </div>
+
+              <!-- Material 3 Bottom Navigation Bar (3 clean tabs) -->
+              <nav class="m3-bottom-nav" id="m3BottomNav" aria-label="App navigation">
+                <!-- Rendered by app.js -->
+              </nav>
+
+              <!-- Material 3 Bottom Sheet Scrim & Container -->
+              <div class="m3-sheet-backdrop hidden" id="sheetBackdrop">
+                <div class="m3-sheet" id="sheetContent" role="dialog" aria-modal="true"></div>
+              </div>
+
+              <!-- Snackbar / Toast -->
+              <div class="m3-snackbar hidden" id="phoneSnackbar" role="status"></div>
+
+              <!-- Android Gesture Pill -->
+              <div class="android-gesture-bar" aria-hidden="true"><span></span></div>
+            </div>
+          </div>
+
+          <!-- Quick Screen Jump Pills under Phone -->
+          <div class="screen-jump-bar" id="screenJumpBar" aria-label="Quick screen shortcuts"></div>
+        </div>
+      </main>
+
+      <!-- Right Panel: Story Guide, Before/After, Decisions & Feedback Notes -->
+      <aside class="feedback-pane" id="feedbackPane" aria-label="Story guide and feedback">
+        <div class="rail-header">
+          <div>
+            <span class="story-kicker" id="panelStoryKicker">STORY 1 OF 8</span>
+            <h2 id="panelStoryTitle">Story Title</h2>
+          </div>
+          <button class="icon-btn mobile-only" id="btnCloseNotes" aria-label="Close notes">✕</button>
+        </div>
+
+        <div class="feedback-scroll" id="feedbackScroll">
+          <!-- Story Overview & Before/After -->
+          <section class="panel-card">
+            <p class="story-summary" id="panelStorySummary"></p>
+            <div class="diff-grid" id="panelBeforeAfter"></div>
+            <div class="try-it-box" id="panelTryIt"></div>
+          </section>
+
+          <!-- Key Design Decisions for this Story -->
+          <section class="panel-card">
+            <div class="card-heading-row">
+              <h3>Decisions to Agree On</h3>
+              <span class="muted-hint">Saved locally</span>
+            </div>
+            <div class="decisions-list" id="panelDecisions"></div>
+          </section>
+
+          <!-- Collaborative Feedback Notes -->
+          <section class="panel-card">
+            <div class="card-heading-row">
+              <h3>Your Feedback on This Story</h3>
+              <span class="muted-hint" id="storyNotesCount">0 notes</span>
+            </div>
+
+            <form class="note-form" id="noteForm">
+              <div class="note-meta-row">
+                <div class="chip-row" id="reviewerChips" role="group" aria-label="Who is leaving feedback">
+                  <button type="button" class="mini-chip active" data-reviewer="Parent A">Parent A</button>
+                  <button type="button" class="mini-chip" data-reviewer="Parent B">Parent B</button>
+                  <button type="button" class="mini-chip" data-reviewer="Both">Both</button>
+                </div>
+                <select id="noteSentiment" class="mini-select" aria-label="Feedback tag">
+                  <option value="love">❤️ Love it</option>
+                  <option value="tweak">✏️ Tweak</option>
+                  <option value="question">❓ Question</option>
+                  <option value="concern">⚠️ Concern</option>
+                </select>
+              </div>
+              <textarea id="noteInput" rows="3" placeholder="What feels great, confusing, or missing here? (Tagged with current screen &amp; theme)"></textarea>
+              <div class="note-form-footer">
+                <span class="note-context-tag" id="noteContextTag">Screen: Pen · Light · 1 Pen</span>
+                <button type="submit" class="studio-btn primary small">Add Note</button>
+              </div>
+            </form>
+
+            <div class="notes-list" id="storyNotesList"></div>
+          </section>
+        </div>
+
+        <div class="pane-nav-footer">
+          <button class="studio-btn ghost" id="btnPrevStory">← Previous</button>
+          <button class="studio-btn primary" id="btnNextStory">Next Story →</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Export Feedback Modal -->
+  <div class="modal-backdrop hidden" id="exportModal">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="exportModalTitle">
+      <div class="modal-header">
+        <div>
+          <h2 id="exportModalTitle">Review &amp; Export UX Feedback</h2>
+          <p>Copy or download your decisions &amp; notes as Markdown to lock the M2 design baseline.</p>
+        </div>
+        <button class="icon-btn" id="btnCloseExport" aria-label="Close export modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <pre class="export-preview" id="exportPreview"></pre>
+      </div>
+      <div class="modal-footer">
+        <button class="studio-btn danger-ghost" id="btnClearFeedback">Reset All Notes</button>
+        <div class="modal-footer-right">
+          <button class="studio-btn ghost" id="btnCopyFeedback">📋 Copy Markdown</button>
+          <button class="studio-btn primary" id="btnDownloadFeedback">⬇️ Download .md</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

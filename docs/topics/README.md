@@ -39,6 +39,8 @@ When a milestone in [`milestones/`](../milestones/) lands:
   persisted SAF grants, and read-only connection diagnostics.
 - [Navigation](navigation.md) — Current Android screen structure and
   responsibilities (being revisited in M2/M3).
+- [UI/UX review](ux-review.md) — First household user-test findings, pain
+  points, and UX redesign ideas informing M2 mocks.
 - [Book metadata and covers](book-metadata.md) — Publisher CSV + anonymous
   `api.tiptoi` catalog filename matching, conditional refresh, representative
   edition covers, ISBN/page parsing and cover caching.

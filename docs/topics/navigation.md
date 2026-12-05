@@ -46,3 +46,37 @@ process. Keep the pen connected for pen transfers.
 Installed files offer removal after confirmation and a verified local backup is
 required before deletion. Optional phone downloads live in the book's three-dot
 menu. See [cleanup](cleanup.md) for file dates and backup behavior.
+
+## Approved M2/M3 Target Navigation (Compose + Material 3 Rewrite)
+
+Approved 2026-12-05 based on the interactive M2 wireframes
+([`mocks/index.html`](../../mocks/index.html)) and household user-test findings
+([`ux-review.md`](ux-review.md)). This section defines the target UI for M3;
+the table above remains the shipped `v0.3.0` behavior until M3 slices cut over.
+
+- **Top-level navigation:** 3-tab Material 3 bottom bar (**Pen**, **Library**,
+  **More**), replacing the 13-screen hamburger drawer.
+- **Guided Connect Wizard:** 3-step Plug in → Allow Access (one sentence +
+  annotated Android SAF picker graphic pointing directly to **Allow**) → Ready.
+- **Pen Home:** Farm USB pen avatar, cleanly labeled Material 3 **Rename**
+  bottom sheet, at-a-glance **Storage Bar** (`% free`, GB, *"~N more titles
+  fit"*), searchable/sortable installed titles, 1-tap **"Install N waiting
+  (OK)"** hero banner when reconnecting with queued titles (plus opt-in per-pen
+  auto-install), and 1-tap prompt for verified `system/download.log` missing-book
+  taps (plus opt-in per-pen checkbox).
+- **Visual Library & Title Details:** Cover-forward 2-column **Grid** / **List**
+  toggle with zero 80-item cap, Books + Board Games product types, decoupled
+  **Catalog Languages** header pill + More setting (independent of App UI
+  language), one-tap **Put on pen** with **inline progress** on Title Details,
+  and a non-blocking **Floating Transfer Pill** opening the **Transfer Queue**
+  Material 3 bottom sheet.
+- **Default Retention:** **Transfer only** for brand-new installs (preserving
+  existing users' saved retention preference), so single-pen installs feel like
+  one step with no surprise phone copies.
+- **Progressive Multi-Pen Disclosure:** Hidden completely while 1 pen is known.
+  With 2+ pens, shows a top **Pen Switcher Pill**, simple **Pen Checkboxes**
+  (`All pens` + per-pen) replacing *Family collection + individual selection*,
+  and an additive **Sync Review** diff screen.
+- **Dialogs & Theming:** Replace stock `AlertDialog`s with styled Material 3
+  bottom sheets (distinct destructive styling) and full **Light / Dark / System**
+  Material 3 theming.
