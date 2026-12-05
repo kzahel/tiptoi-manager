@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "locale": "it",
+  "register": "Italiano naturale e conciso, adatto ai genitori. Tu informale e imperativo per istruzioni e pulsanti, come in Android. Penna è femminile (collegata, letta). Conservare Pen Library, tiptoi, Ravensburger, USB, HTTP, ISBN, SHA-256 e i nomi dei file.",
+  "terms": {
+    "pen": {
+      "sourceTerms": [
+        "pen",
+        "pens"
+      ],
+      "meaning": "The physical reading pen, never a drawing tool.",
+      "preferred": "penna (penna tiptoi)"
+    },
+    "cache": {
+      "sourceTerms": [
+        "cache",
+        "download",
+        "downloads"
+      ],
+      "meaning": "Phone copies for reuse, separate from pen content and removal backups.",
+      "preferred": "download / copie sul telefono"
+    },
+    "backup": {
+      "sourceTerms": [
+        "backup",
+        "backups",
+        "restore"
+      ],
+      "meaning": "Verified phone copy made before explicit removal from pen; restore is non-overwriting.",
+      "preferred": "copia di backup / ripristinare"
+    },
+    "selection": {
+      "sourceTerms": [
+        "selection",
+        "collection",
+        "family"
+      ],
+      "meaning": "An additive shared/per-pen selection; no automatic deletion.",
+      "preferred": "selezione di libri / selezione condivisa"
+    },
+    "filedate": {
+      "sourceTerms": [
+        "file date",
+        "file modified",
+        "last played"
+      ],
+      "meaning": "Filesystem modification date; never playback history.",
+      "preferred": "data di modifica del file / ultima riproduzione"
+    },
+    "install": {
+      "sourceTerms": [
+        "install",
+        "installed"
+      ],
+      "meaning": "Copy verified book audio onto connected pen.",
+      "preferred": "installare / trasferire sulla penna"
+    },
+    "title": {
+      "sourceTerms": [
+        "title",
+        "titles"
+      ],
+      "meaning": "A neutral product on the pen or in the catalog: book, board game, audio or custom file.",
+      "preferred": "titolo / titoli"
+    },
+    "boardgame": {
+      "sourceTerms": [
+        "board game",
+        "board games"
+      ],
+      "meaning": "A tiptoi game product, as opposed to a book.",
+      "preferred": "gioco da tavolo / giochi da tavolo"
+    },
+    "transferonly": {
+      "sourceTerms": [
+        "transfer only"
+      ],
+      "meaning": "Retention mode: the temporary phone download is discarded after a verified install.",
+      "preferred": "Solo trasferimento"
+    },
+    "library": {
+      "sourceTerms": [
+        "library"
+      ],
+      "meaning": "The app's Library tab and the family's browsable titles, not a public library. The product name Pen Library is never translated.",
+      "preferred": "libreria"
+    }
+  }
+}

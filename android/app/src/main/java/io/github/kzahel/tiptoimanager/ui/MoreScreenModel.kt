@@ -1,5 +1,6 @@
 package io.github.kzahel.tiptoimanager.ui
 
+import io.github.kzahel.tiptoimanager.AppLocales
 import io.github.kzahel.tiptoimanager.AudioRetention
 import io.github.kzahel.tiptoimanager.AudioUsage
 import io.github.kzahel.tiptoimanager.Catalog
@@ -16,12 +17,12 @@ import java.util.Locale
 
 /** In-app display language (`UiText` override), independent of the catalog languages. */
 enum class AppLanguage(val tag: String) {
-    SYSTEM(""), ENGLISH("en"), GERMAN("de"), FRENCH("fr");
+    SYSTEM(""), ENGLISH("en"), GERMAN("de"), FRENCH("fr"), ITALIAN("it");
 
     companion object {
-        /** Accepts `""`, `de`, `de-DE`, or a comma-separated locale list; unknown tags read as [SYSTEM]. */
+        /** Accepts `""`, `it`, `it-IT`, or a comma-separated locale list; unknown tags read as [SYSTEM]. */
         fun fromTag(tag: String?): AppLanguage {
-            val primary = tag.orEmpty().substringBefore(',').substringBefore('-').substringBefore('_').trim().lowercase(Locale.ROOT)
+            val primary = AppLocales.primary(tag)
             return entries.firstOrNull { it.tag == primary } ?: SYSTEM
         }
     }

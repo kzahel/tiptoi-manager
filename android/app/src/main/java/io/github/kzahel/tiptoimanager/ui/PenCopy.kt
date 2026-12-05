@@ -1,100 +1,97 @@
 package io.github.kzahel.tiptoimanager.ui
 
+import io.github.kzahel.tiptoimanager.R
+import io.github.kzahel.tiptoimanager.p
+import io.github.kzahel.tiptoimanager.t
+
 /**
- * Interim English copy for the M3 Pen screens that has no string resource yet.
+ * Localized copy for the M3 Pen screens (Connect wizard, Pen Home, Pen Storage).
  *
- * Everything that already exists in `strings.xml` (for example `connect_*`, `ui_rename_pen`,
- * `ui_remove_from_1_s`) is used through `stringResource`. Only new phrases live here, in one
- * place, so the Slice 6 string expansion can move them into EN/DE/FR/IT resources without
- * hunting through screens or breaking `scripts/i18n.py check` in the meantime.
+ * Every phrase is an Android string resource translated into EN/DE/FR/IT and checked by
+ * `scripts/i18n.py check`. Properties are getters over [t]/[p], so they always resolve in the
+ * current app language (switching it recreates the activity) and Compose tests can assert the
+ * same localized text the screens show.
  */
 internal object PenCopy {
     // Connect wizard
-    const val STEP_PLUG_IN = "Plug in"
-    const val STEP_ALLOW = "Allow access"
-    const val STEP_READY = "Ready"
-    const val PEN_IS_PLUGGED_IN = "Pen is plugged in"
-    const val ALLOW_ONE_LINER =
-        "On Android’s next screen, don’t open any folders — just tap Allow / Use this folder at the bottom."
-    const val SAF_DIAGRAM_DESCRIPTION =
-        "Picture of Android’s folder screen. The Use this folder / Allow button at the bottom is highlighted."
+    val STEP_PLUG_IN get() = t(R.string.pen_step_plug_in)
+    val STEP_ALLOW get() = t(R.string.pen_step_allow)
+    val STEP_READY get() = t(R.string.pen_step_ready)
+    val PEN_IS_PLUGGED_IN get() = t(R.string.pen_is_plugged_in)
+    /** The Android button names, bolded inside [ALLOW_ONE_LINER]. */
+    val ALLOW_BUTTON_NAMES get() = t(R.string.pen_allow_button_names)
+    val ALLOW_ONE_LINER get() = t(R.string.pen_allow_one_liner_1_s, ALLOW_BUTTON_NAMES)
+    val SAF_DIAGRAM_DESCRIPTION get() = t(R.string.pen_saf_diagram_description)
+    // Sample drive, folder and file names drawn in the folder-picker diagram; real names, not translated.
     const val SAF_DRIVE = "TIPTOI"
     const val SAF_FOLDER = "system"
     const val SAF_FILE_1 = "Sample_forest.gme"
     const val SAF_FILE_2 = "Sample_space.gme"
-    const val SAF_CALLOUT = "Just tap this button"
-    const val SAF_ALLOW = "USE THIS FOLDER / ALLOW"
-    const val CABLE_POWER_NOTE =
-        "A charging light shows power only, not a data connection. Not every detection problem is the cable, so also try choosing the folder manually."
-    const val NOT_A_PEN = "That folder isn’t a tiptoi pen. Choose the pen’s top-level folder, without opening any subfolder."
+    val SAF_CALLOUT get() = t(R.string.pen_saf_callout)
+    val SAF_ALLOW get() = t(R.string.pen_saf_allow)
+    val CABLE_POWER_NOTE get() = t(R.string.pen_cable_power_note)
+    val NOT_A_PEN get() = t(R.string.pen_not_a_pen)
     fun readySummary(titles: Int, free: String?) =
-        listOfNotNull(if (titles == 1) "1 title installed" else "$titles titles installed", free?.let { "$it free" }).joinToString(" · ")
+        listOfNotNull(installedCount(titles), free?.let { t(R.string.ui_1_s_free, it) }).joinToString(" · ")
 
     // Pen Home
-    const val MY_PEN = "My pen"
-    const val CONNECTION_GUIDE = "Connection guide"
-    const val WELCOME_TITLE = "Welcome to Pen Library"
-    const val RENAME = "Rename"
-    const val SWITCH_PEN = "Switch pen"
-    const val CONNECTED = "Connected"
-    const val OFFLINE = "Offline"
-    fun disconnectedLastSeen(date: String) = "Disconnected · Last seen $date"
-    fun lastSeen(date: String) = "Last seen $date"
-    fun percentFree(percent: Int) = "$percent% free"
-    fun moreTitlesFit(count: Int) = if (count == 1) "~1 more title fits" else "~$count more titles fit"
-    fun installedCount(count: Int) = if (count == 1) "1 title installed" else "$count titles installed"
-    const val CAPACITY_UNKNOWN = "Total capacity unknown"
-    const val STORAGE_DETAILS = "Storage details"
+    val MY_PEN get() = t(R.string.pen_my_pen)
+    val CONNECTION_GUIDE get() = t(R.string.pen_connection_guide)
+    val WELCOME_TITLE get() = t(R.string.pen_welcome_title)
+    val RENAME get() = t(R.string.pen_rename)
+    val SWITCH_PEN get() = t(R.string.pen_switch_pen)
+    val CONNECTED get() = t(R.string.pen_connected)
+    val OFFLINE get() = t(R.string.pen_offline)
+    fun disconnectedLastSeen(date: String) = t(R.string.pen_disconnected_last_seen_1_s, date)
+    fun lastSeen(date: String) = t(R.string.pen_last_seen_1_s, date)
+    fun percentFree(percent: Int) = t(R.string.pen_percent_free_1_d, percent)
+    fun moreTitlesFit(count: Int) = p(R.plurals.pen_more_titles_fit, count, count)
+    fun installedCount(count: Int) = p(R.plurals.pen_titles_installed, count, count)
+    val CAPACITY_UNKNOWN get() = t(R.string.pen_capacity_unknown)
+    val STORAGE_DETAILS get() = t(R.string.pen_storage_details)
 
-    const val TAP_HEADLINE = "Your child tapped a missing title"
-    const val AUTO_INSTALL_TAPPED = "Always download & install tapped titles for this pen"
-    const val PUT_ON_PEN = "Put on pen"
-    const val TAP_REVIEW_HEADLINE = "A tapped title needs your review"
-    fun tapAmbiguous(audioId: Int, files: Int) =
-        "The pen asked for audio ID $audioId, which matches $files files. Pick the right one in the Library — it is never installed automatically."
-    fun tapUnknown(audioId: Int) =
-        "The pen asked for audio ID $audioId, which isn’t in this phone’s catalog. Refresh the catalog or add the title manually."
-    const val OPEN_LIBRARY = "Open Library"
-    const val DISMISS = "Dismiss"
+    val TAP_HEADLINE get() = t(R.string.pen_tap_headline)
+    val AUTO_INSTALL_TAPPED get() = t(R.string.pen_auto_install_tapped)
+    val PUT_ON_PEN get() = t(R.string.pen_put_on_pen)
+    val TAP_REVIEW_HEADLINE get() = t(R.string.pen_tap_review_headline)
+    fun tapAmbiguous(audioId: Int, files: Int) = p(R.plurals.pen_tap_ambiguous, files, audioId, files)
+    fun tapUnknown(audioId: Int) = t(R.string.pen_tap_unknown_1_d, audioId)
+    val OPEN_LIBRARY get() = t(R.string.pen_open_library)
+    val DISMISS get() = t(R.string.pen_dismiss)
 
-    fun waitingHeadline(count: Int, pen: String) =
-        if (count == 1) "1 title waiting for $pen" else "$count titles waiting for $pen"
-    fun waitingDetail(size: String, conflicts: Int) = when (conflicts) {
-        0 -> "$size · No conflicts"
-        1 -> "$size · 1 conflict needs review"
-        else -> "$size · $conflicts conflicts need review"
-    }
-    fun installWaiting(count: Int) = "Install $count waiting"
-    const val REVIEW = "Review"
-    fun waitingOffline(count: Int) =
-        if (count == 1) "1 title waiting for the next USB connect" else "$count titles waiting for the next USB connect"
+    fun waitingHeadline(count: Int, pen: String) = p(R.plurals.pen_waiting_headline, count, count, pen)
+    fun waitingDetail(size: String, conflicts: Int) =
+        if (conflicts == 0) t(R.string.pen_waiting_no_conflicts_1_s, size)
+        else p(R.plurals.pen_waiting_conflicts, conflicts, conflicts, size)
+    fun installWaiting(count: Int) = p(R.plurals.pen_install_waiting, count, count)
+    val REVIEW get() = t(R.string.pen_review)
+    fun waitingOffline(count: Int) = p(R.plurals.pen_waiting_offline, count, count)
     fun waitingOfflineDetail(pen: String, titles: List<String>) =
-        "Plug in $pen to install ${titles.joinToString(", ")} with one tap."
+        t(R.string.pen_waiting_offline_detail_1_s_2_s, pen, titles.joinToString(", "))
 
-    fun installedTitles(count: Int) = "Installed titles ($count)"
-    const val SORT_LARGEST = "Largest"
-    const val SORT_NEWEST = "Newest file"
-    const val SORT_OLDEST = "Oldest file"
-    const val SORT_OLDEST_LONG = "Oldest file date"
-    const val NO_TITLES = "No titles on this pen yet."
+    fun installedTitles(count: Int) = t(R.string.pen_installed_titles_1_d, count)
+    val SORT_LARGEST get() = t(R.string.pen_sort_largest)
+    val SORT_NEWEST get() = t(R.string.pen_sort_newest)
+    val SORT_OLDEST get() = t(R.string.pen_sort_oldest)
+    val SORT_OLDEST_LONG get() = t(R.string.pen_sort_oldest_long)
+    val NO_TITLES get() = t(R.string.pen_no_titles)
 
-    const val KIND_BOOK = "Book"
-    const val KIND_GAME = "Board game"
-    const val KIND_AUDIO = "Audio"
-    const val KIND_CUSTOM = "Custom"
-    const val KIND_TITLE = "Title"
+    val KIND_BOOK get() = t(R.string.kind_book)
+    val KIND_GAME get() = t(R.string.kind_game)
+    val KIND_AUDIO get() = t(R.string.kind_audio)
+    val KIND_CUSTOM get() = t(R.string.kind_custom)
+    val KIND_TITLE get() = t(R.string.kind_title)
 
     // Pen Storage
-    fun ofTotal(total: String) = "of $total"
-    fun percentAvailable(percent: Int) = "$percent% available"
-    const val HONEST_DATES_TITLE = "Honest dates"
-    const val HONEST_DATES =
-        "File dates show when audio was saved, not when a child last played it. Removing a title saves a verified phone backup first."
-    fun titlesOn(pen: String) = "Titles on $pen"
-    fun filesCount(count: Int) = if (count == 1) "1 file" else "$count files"
-    fun fileDate(date: String) = "File date $date"
-    fun connectToRemove(pen: String) = "Connect $pen to remove titles. Files can only be removed while the pen is plugged in."
+    fun ofTotal(total: String) = t(R.string.pen_of_total_1_s, total)
+    fun percentAvailable(percent: Int) = t(R.string.pen_percent_available_1_d, percent)
+    val HONEST_DATES_TITLE get() = t(R.string.pen_honest_dates_title)
+    val HONEST_DATES get() = t(R.string.pen_honest_dates)
+    fun titlesOn(pen: String) = t(R.string.pen_titles_on_1_s, pen)
+    fun filesCount(count: Int) = p(R.plurals.pen_files_count, count, count)
+    fun fileDate(date: String) = t(R.string.pen_file_date_1_s, date)
+    fun connectToRemove(pen: String) = t(R.string.pen_connect_to_remove_1_s, pen)
     fun removeBody(title: String, size: String, sharedWarning: String) =
-        "$title\nFrees $size on the pen. Before anything is deleted, a backup is saved on this phone and verified with SHA-256, so you can restore it offline later.$sharedWarning"
-    const val PROTECTED = "Protected"
+        t(R.string.pen_remove_body_1_s_2_s_3_s, title, size, sharedWarning)
+    val PROTECTED get() = t(R.string.pen_protected)
 }

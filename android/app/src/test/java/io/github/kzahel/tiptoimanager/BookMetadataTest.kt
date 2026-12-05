@@ -192,6 +192,46 @@ class BookMetadataTest {
         assertFalse(PublisherHttp.validHttpDate("Fri\r\nX-Injected: 1"))
     }
 
+    @Test fun routesCatalogEndpointsByLanguageAndAllowsOnlyLiveFeeds() {
+        assertEquals(PublisherUrls.CATALOG, PublisherUrls.catalogUrl(CatalogLanguage.DE))
+        assertEquals("https://api.tiptoi.ravensburger.com/api/v2/catalog/de_DE", PublisherUrls.catalogUrl(CatalogLanguage.DE))
+        // FR/IT answer HTTP 401 anonymously: no endpoint is resolved and the allowlist refuses them.
+        assertNull(PublisherUrls.catalogUrl(CatalogLanguage.FR))
+        assertNull(PublisherUrls.catalogUrl(CatalogLanguage.IT))
+        assertFalse(PublisherUrls.catalog("https://api.tiptoi.ravensburger.com/api/v2/catalog/it_IT"))
+        assertFalse(PublisherUrls.catalog("https://api.tiptoi.ravensburger.com/api/v2/catalog/fr_FR"))
+        assertFalse(PublisherUrls.catalog("https://api.tiptoi.ravensburger.com/api/v2/catalog/"))
+        assertFalse(PublisherUrls.catalog("https://api.tiptoi.ravensburger.com/api/v2/catalog/de_DE/"))
+        CatalogLanguage.entries.forEach { language ->
+            assertEquals(language.liveSupported, PublisherUrls.catalogUrl(language)?.let(PublisherUrls::catalog) == true)
+        }
+    }
+
+    @Test fun refreshFetchesOnlySelectedLiveCatalogsAndReportsUnavailableOnes() {
+        val directory = temporary.newFolder()
+        val fetcher = FakeCatalog(PublisherResponse(false, catalog.toByteArray(), null))
+        val store = BookMetadataStore(directory, fetcher = fetcher)
+
+        val regionalOnly = store.refresh(setOf(CatalogLanguage.FR, CatalogLanguage.IT))
+        assertTrue("No request to an unavailable regional feed", fetcher.requests.isEmpty())
+        assertEquals(emptySet<CatalogLanguage>(), regionalOnly.refreshed)
+        assertEquals(setOf(CatalogLanguage.FR, CatalogLanguage.IT), regionalOnly.unavailable)
+        assertTrue(store.books.isEmpty())
+
+        val all = store.refresh(CatalogLanguage.entries.toSet())
+        assertEquals(listOf(PublisherUrls.CATALOG to null), fetcher.requests)
+        assertEquals(setOf(CatalogLanguage.DE), all.refreshed)
+        assertEquals(setOf(CatalogLanguage.FR, CatalogLanguage.IT), all.unavailable)
+        assertEquals(3, store.books.size)
+        // German keeps the original cache names, so existing installs need no migration.
+        assertEquals(catalog, File(directory, "catalog.json").readText())
+        assertFalse(File(directory, "catalog-fr_FR.json").exists())
+        assertFalse(File(directory, "catalog-it_IT.json").exists())
+
+        val defaults = BookMetadataStore(directory) { _, _ -> error("No network expected") }.apply { loadCached() }
+        assertEquals(3, defaults.books.size)
+    }
+
     @Test fun restrictsImageAndPageAddresses() {
         assertTrue(PublisherUrls.image("https://cdn.ravensburger.de/images/book.jpg"))
         assertTrue(PublisherUrls.image("https://ravensburger.cloud/images/book.webp"))

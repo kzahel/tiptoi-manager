@@ -59,13 +59,25 @@ pages; their audio remains usable. A multi-edition match is labeled explicitly.
 
 - Publisher catalog: `https://api.tiptoi.ravensburger.com/api/v2/catalog/de_DE`
   (anonymous `GET`, no authorization header, exact host and path allowlist,
-  20 MB response limit).
+  20 MB response limit). `PublisherUrls.catalogUrl(CatalogLanguage)` resolves
+  the endpoint per catalog language and returns `null` for languages without
+  an anonymous feed (`fr_FR`, `it_IT` answer HTTP 401). The allowlist accepts
+  only a live language's exact path, so those feeds are never requested.
 - Product pages: `https://www.ravensburger.de/de-DE/pdp/ARTICLE`.
 - Images: HTTPS `/images/` URLs on `cdn.ravensburger.de` or `ravensburger.cloud`.
 
-Catalog refresh downloads the audio CSV and attempts metadata enrichment.
-The parsed catalog is saved as `catalog.json`. Its `Last-Modified` value,
-endpoint and SHA-256 are saved atomically in `catalog-meta.json`. Refresh sends
+Catalog refresh downloads the audio CSV and attempts metadata enrichment
+for every selected live catalog language (M3 Slice 6:
+`LibraryStore.refresh(languages)` → `BookMetadataStore.refresh(languages)`).
+Selected languages without a feed are skipped and returned as
+`CatalogRefresh.unavailable`; the refresh status then adds a localized
+"publisher catalog not available yet" sentence, and the Library keeps its
+pending-feed notice. Each language has its own cache and validator. German
+keeps the original names, so existing installs need no migration: the parsed
+catalog is saved as `catalog.json`. Its `Last-Modified` value,
+endpoint and SHA-256 are saved atomically in `catalog-meta.json`. A future
+live language uses `catalog-<code>.json` / `catalog-meta-<code>.json`, and
+`books` joins all cached languages in `CatalogLanguage` order. Refresh sends
 `If-Modified-Since` only when a cached catalog has loaded and `catalog.json`
 still exists with that exact SHA-256. A missing, truncated or altered file
 forces an unconditional fetch. HTTP `304 Not
@@ -257,3 +269,11 @@ ignored `.local/`; see [acceptance](../acceptance.md#anonymous-de-catalog--live-
   allowlists before rollout. Make the scope of each available feed visible
   and preserve installed and cached content when the user switches
   languages. English UI can ship independently of an English audio catalog.
+- **M3 Slice 6 plumbing (2026-12-05).** Endpoints, caches and refresh are
+  keyed by `CatalogLanguage`; only `de_DE` is live. Enabling a regional feed
+  later means flipping `liveSupported` once a verified anonymous or
+  publisher-sanctioned source exists, plus a locale-specific product-page
+  allowlist (`BookInfo.publisherUrl` and `PublisherUrls.page` are still
+  `de-DE` only). JVM tests cover the endpoint routing, the allowlist and the
+  guarantee that a FR/IT-only selection makes zero catalog requests. The UI
+  ships in EN/DE/FR/IT independently of these feeds.

@@ -28,10 +28,23 @@ data class BookInfo(val article: String, val title: String, val series: String?,
 data class PublisherDetails(val isbn: String?, val pages: Int?, val coverUrl: String?, val fetchedAt: Long)
 
 object PublisherUrls {
+    private const val CATALOG_HOST = "api.tiptoi.ravensburger.com"
+    private const val CATALOG_PATH = "/api/v2/catalog/"
     /** Anonymous German catalog used by the official tiptoi Manager 5.3; no OAuth is required. */
-    const val CATALOG = "https://api.tiptoi.ravensburger.com/api/v2/catalog/de_DE"
+    const val CATALOG = "https://$CATALOG_HOST$CATALOG_PATH" + "de_DE"
+
+    /**
+     * Endpoint for one catalog language, or `null` while that regional feed has no anonymous,
+     * publisher-supported source ([CatalogLanguage.liveSupported]). Only `de_DE` is live today;
+     * `fr_FR`/`it_IT` answer HTTP 401 without credentials and are never requested.
+     */
+    fun catalogUrl(language: CatalogLanguage): String? =
+        if (language.liveSupported) "https://$CATALOG_HOST$CATALOG_PATH${language.code}" else null
+
+    /** Strict allowlist: exactly a live language's catalog address, without query or credentials. */
     fun catalog(value: String): Boolean = valid(value) { uri ->
-        uri.host == "api.tiptoi.ravensburger.com" && uri.rawPath == "/api/v2/catalog/de_DE" && uri.rawQuery == null
+        uri.host == CATALOG_HOST && uri.rawQuery == null &&
+            CatalogLanguage.entries.any { it.liveSupported && uri.rawPath == CATALOG_PATH + it.code }
     }
     fun image(value: String): Boolean = valid(value) { uri ->
         uri.host in setOf("cdn.ravensburger.de", "ravensburger.cloud") && uri.path.startsWith("/images/")
@@ -180,9 +193,15 @@ object PublisherHttp {
     }
 }
 
+/** Outcome of [BookMetadataStore.refresh]: which selected catalogs were fetched and which were skipped. */
+data class CatalogRefresh(val refreshed: Set<CatalogLanguage>, val unavailable: Set<CatalogLanguage>)
+
 /**
- * German publisher metadata from the anonymous `de_DE` catalog. [clientId] and [clientSecret] are
- * retained only for source compatibility with existing build configuration; no OAuth is used.
+ * Publisher metadata per [CatalogLanguage]. Each live language has its own cached catalog and
+ * `If-Modified-Since` validator; German keeps the original `catalog.json`/`catalog-meta.json`
+ * names so existing caches stay valid. Languages without an anonymous feed are reported as
+ * unavailable and never requested. [clientId] and [clientSecret] are retained only for source
+ * compatibility with existing build configuration; no OAuth is used.
  */
 class BookMetadataStore(
     private val directory: File,
@@ -192,16 +211,29 @@ class BookMetadataStore(
         PublisherHttp.conditionalGet(url, CATALOG_LIMIT, PublisherUrls::catalog, since)
     },
 ) {
+    @Volatile private var byLanguage: Map<CatalogLanguage, List<BookInfo>> = emptyMap()
+    /** Every cached edition, in [CatalogLanguage] order. Joins stay filename-based. */
     @Volatile var books: List<BookInfo> = emptyList()
         private set
     private val pages = ConcurrentHashMap<String, PublisherDetails>()
     val attemptedPages: MutableSet<String> = ConcurrentHashMap.newKeySet()
-    private val catalogFile get() = File(directory, "catalog.json")
-    private val catalogMetaFile get() = File(directory, "catalog-meta.json")
+    private fun catalogFile(language: CatalogLanguage) =
+        File(directory, if (language == CatalogLanguage.DE) "catalog.json" else "catalog-${language.code}.json")
+    private fun catalogMetaFile(language: CatalogLanguage) =
+        File(directory, if (language == CatalogLanguage.DE) "catalog-meta.json" else "catalog-meta-${language.code}.json")
+
+    @Synchronized
+    private fun publish(language: CatalogLanguage, parsed: List<BookInfo>) {
+        byLanguage = byLanguage + (language to parsed)
+        books = CatalogLanguage.entries.flatMap { byLanguage[it].orEmpty() }
+    }
 
     fun loadCached() {
         directory.mkdirs()
-        if (catalogFile.exists()) runCatching { books = BookMetadataParser.parseCatalog(catalogFile.readText()) }
+        CatalogLanguage.entries.forEach { language ->
+            val file = catalogFile(language)
+            if (file.exists()) runCatching { publish(language, BookMetadataParser.parseCatalog(file.readText())) }
+        }
         directory.listFiles()?.filter { it.name.startsWith("page-") && it.extension == "json" }?.forEach { file ->
             runCatching {
                 val value = JSONObject(file.readText())
@@ -212,14 +244,32 @@ class BookMetadataStore(
     }
 
     /**
-     * Refreshes the catalog with `If-Modified-Since` when a validated cached copy exists. HTTP 304
-     * keeps the cache; an empty, invalid or failed response leaves cached metadata untouched.
+     * Refreshes every selected live catalog with `If-Modified-Since` when a validated cached copy
+     * exists. HTTP 304 keeps the cache; an empty, invalid or failed response leaves cached
+     * metadata untouched and is rethrown after the other selected catalogs were tried. Selected
+     * languages without an anonymous feed are returned as [CatalogRefresh.unavailable].
      */
-    fun refresh() {
+    fun refresh(languages: Set<CatalogLanguage> = CatalogLanguage.DEFAULT): CatalogRefresh {
         directory.mkdirs()
-        // The validator only counts if catalog.json still holds exactly the bytes it was saved with.
-        val since = if (books.isNotEmpty() && catalogFile.isFile) cachedLastModified(sha256(catalogFile.readBytes())) else null
-        val response = fetcher.fetch(PublisherUrls.CATALOG, since)
+        val selected = languages.sortedBy { it.ordinal }
+        val refreshed = mutableSetOf<CatalogLanguage>()
+        var failure: Throwable? = null
+        selected.forEach { language ->
+            val url = PublisherUrls.catalogUrl(language) ?: return@forEach
+            try { refresh(language, url); refreshed += language }
+            catch (error: Exception) { if (failure == null) failure = error }
+        }
+        failure?.let { throw it }
+        return CatalogRefresh(refreshed, selected.filter { PublisherUrls.catalogUrl(it) == null }.toSet())
+    }
+
+    private fun refresh(language: CatalogLanguage, url: String) {
+        val catalogFile = catalogFile(language)
+        val catalogMetaFile = catalogMetaFile(language)
+        // The validator only counts if the cache still holds exactly the bytes it was saved with.
+        val since = if (byLanguage[language].orEmpty().isNotEmpty() && catalogFile.isFile)
+            cachedLastModified(catalogMetaFile, url, sha256(catalogFile.readBytes())) else null
+        val response = fetcher.fetch(url, since)
         if (response.notModified) {
             check(since != null) { t(R.string.error_publisher_data_unavailable_http_1_d, 304) }
             attemptedPages.clear()
@@ -232,17 +282,17 @@ class BookMetadataStore(
         catalogMetaFile.delete()
         atomicWrite(catalogFile, response.body)
         response.lastModified?.takeIf(PublisherHttp::validHttpDate)?.let { value ->
-            val meta = JSONObject().put("url", PublisherUrls.CATALOG).put("lastModified", value)
+            val meta = JSONObject().put("url", url).put("lastModified", value)
                 .put("sha256", sha256(response.body))
             atomicWrite(catalogMetaFile, meta.toString().toByteArray(Charsets.UTF_8))
         }
-        books = parsed; attemptedPages.clear()
+        publish(language, parsed); attemptedPages.clear()
     }
 
-    private fun cachedLastModified(catalogSha256: String): String? = runCatching {
-        val meta = JSONObject(catalogMetaFile.readText())
+    private fun cachedLastModified(metaFile: File, url: String, catalogSha256: String): String? = runCatching {
+        val meta = JSONObject(metaFile.readText())
         meta.text("lastModified")?.takeIf {
-            meta.optString("url") == PublisherUrls.CATALOG && meta.optString("sha256") == catalogSha256 &&
+            meta.optString("url") == url && meta.optString("sha256") == catalogSha256 &&
                 PublisherHttp.validHttpDate(it)
         }
     }.getOrNull()

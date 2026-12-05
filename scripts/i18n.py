@@ -30,7 +30,7 @@ def check(root=ROOT):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', choices=['check', 'record-author-check'])
-    parser.add_argument('--locale', choices=['de','fr'])
+    parser.add_argument('--locale', choices=sorted(read_json(ROOT / CONFIG)['locales']))
     parser.add_argument('--author')
     args = parser.parse_args()
     try:

@@ -54,6 +54,36 @@
       ],
       "meaning": "Copy verified book audio onto connected pen.",
       "preferred": "installieren / auf den Stift übertragen"
+    },
+    "title": {
+      "sourceTerms": [
+        "title",
+        "titles"
+      ],
+      "meaning": "A neutral product on the pen or in the catalog: book, board game, audio or custom file.",
+      "preferred": "Titel"
+    },
+    "boardgame": {
+      "sourceTerms": [
+        "board game",
+        "board games"
+      ],
+      "meaning": "A tiptoi game product, as opposed to a book.",
+      "preferred": "Brettspiel / Brettspiele"
+    },
+    "transferonly": {
+      "sourceTerms": [
+        "transfer only"
+      ],
+      "meaning": "Retention mode: the temporary phone download is discarded after a verified install.",
+      "preferred": "Nur übertragen"
+    },
+    "library": {
+      "sourceTerms": [
+        "library"
+      ],
+      "meaning": "The app's Library tab and the family's browsable titles, not a public library. The product name Pen Library is never translated.",
+      "preferred": "Bibliothek"
     }
   }
 }

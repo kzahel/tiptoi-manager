@@ -348,9 +348,10 @@ class ManagerApp : Application() {
     }
 
     fun refreshCatalog() = work("Downloading catalog") {
-        library.refresh()
+        val unavailable = library.refresh(catalogLanguages.value)
         main.post { covers.clearFailures() }
-        status = p(R.plurals.msg_catalog_refreshed_1_d_content_files_including_companion_files, catalog.size, catalog.size)
+        val refreshed = p(R.plurals.msg_catalog_refreshed_1_d_content_files_including_companion_files, catalog.size, catalog.size)
+        status = if (unavailable.isEmpty()) refreshed else t(R.string.ui_two_sentences, refreshed, catalogUnavailableText(unavailable))
     }
 
     fun requestPublisherDetails(book: BookInfo) {

@@ -5,6 +5,8 @@ import java.io.File
 data class LibraryState(
     val catalog: List<CatalogEntry> = emptyList(),
     val metadataNotice: String? = null,
+    /** Selected catalog languages skipped by the last refresh because no anonymous feed exists yet. */
+    val unavailableCatalogs: Set<CatalogLanguage> = emptySet(),
     val pendingPublisherPages: Set<String> = emptySet(),
     val demoMode: Boolean = false,
 )
@@ -29,7 +31,12 @@ class LibraryStore(private val directory: File, val metadata: BookMetadataStore)
         state.publish(state.value.copy(catalog = if (enabled) DemoLibrary.entries else realCatalog, demoMode = enabled))
     }
 
-    internal fun refresh() {
+    /**
+     * Refreshes the station audio catalog, then publisher metadata for each selected live
+     * [CatalogLanguage]. Selected languages without an anonymous feed are never requested; they
+     * are returned (and kept in [LibraryState.unavailableCatalogs]) so the UI can say so honestly.
+     */
+    internal fun refresh(languages: Set<CatalogLanguage> = CatalogLanguage.DEFAULT): Set<CatalogLanguage> {
         val partial = File(directory, "catalog.part")
         try {
             Downloads.fetch(Catalog.URL, partial)
@@ -37,8 +44,10 @@ class LibraryStore(private val directory: File, val metadata: BookMetadataStore)
             check(parsed.isNotEmpty()) { t(R.string.error_the_catalog_contained_no_supported_content) }
             check(partial.renameTo(catalogFile)) { t(R.string.error_could_not_save_the_catalog) }
             updateCatalog(parsed)
-            val notice = runCatching { metadata.refresh() }.exceptionOrNull()?.message
-            synchronized(this) { state.publish(state.value.copy(metadataNotice = notice)) }
+            val unavailable = languages.filterNot { it.liveSupported }.toSet()
+            val notice = runCatching { metadata.refresh(languages) }.exceptionOrNull()?.message
+            synchronized(this) { state.publish(state.value.copy(metadataNotice = notice, unavailableCatalogs = unavailable)) }
+            return unavailable
         } finally { partial.delete() }
     }
 

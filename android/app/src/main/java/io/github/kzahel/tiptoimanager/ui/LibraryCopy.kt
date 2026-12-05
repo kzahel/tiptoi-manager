@@ -2,154 +2,152 @@ package io.github.kzahel.tiptoimanager.ui
 
 import io.github.kzahel.tiptoimanager.AudioRetention
 import io.github.kzahel.tiptoimanager.CatalogLanguage
+import io.github.kzahel.tiptoimanager.R
+import io.github.kzahel.tiptoimanager.catalogLanguageName
+import io.github.kzahel.tiptoimanager.catalogUnavailableText
+import io.github.kzahel.tiptoimanager.p
+import io.github.kzahel.tiptoimanager.t
 
 /**
- * Interim English copy for the M3 Library and Title Details screens that has no string
- * resource yet. Existing localized resources (`ui_load_catalog`, `ui_refresh_catalog`,
- * `ui_search_titles_or_ids`, `ui_file_details`, `ui_phone_copies`, `ui_age_range`, …) are used
- * through `stringResource`. Only new phrases live here so the Slice 6 EN/DE/FR/IT expansion can
- * move them into resources in one place without breaking `scripts/i18n.py check` meanwhile.
+ * Localized copy for the M3 Library and Title Details screens. Every phrase is an EN/DE/FR/IT
+ * string resource resolved through [t]/[p] in the current app language; see [PenCopy].
  */
 internal object LibraryCopy {
     // Library header and browsing
-    const val GRID_VIEW = "Grid view"
-    const val LIST_VIEW = "List view"
+    val GRID_VIEW get() = t(R.string.lib_grid_view)
+    val LIST_VIEW get() = t(R.string.lib_list_view)
+    /** Compact catalog codes (`DE + FR`) shown on the pill; the spoken description is localized. */
     fun catalogLanguagesPill(langs: Set<CatalogLanguage>) =
         langs.sortedBy { it.ordinal }.joinToString(" + ") { it.name }
     fun catalogLanguagesDescription(langs: Set<CatalogLanguage>) =
-        "Catalog languages: ${langs.sortedBy { it.ordinal }.joinToString(", ") { languageName(it) }}"
-    const val FILTER_ALL = "All"
-    const val FILTER_ON_PEN = "On pen"
-    const val FILTER_GAMES = "Board Games"
-    const val FILTER_BOOKS = "Books"
-    const val FILTER_QUEUED = "Queued"
-    const val FILTER_BACKUPS = "Backups"
-    fun withCount(label: String, count: Int) = "$label ($count)"
-    fun resultCount(count: Int) = if (count == 1) "1 title" else "$count titles"
-    const val CLEAR_SEARCH = "Clear search"
-    const val NO_MATCHING_TITLES = "No matching titles."
-    const val EMPTY_LIBRARY_TITLE = "Load your library"
-    const val EMPTY_LIBRARY_BODY =
-        "Download the publisher’s catalog once to browse every title with covers. Your pens and phone copies are not sent anywhere."
-    const val REFRESHING = "Refreshing catalog…"
-    const val METADATA_NOTICE_TITLE = "Book details unavailable"
+        t(R.string.lib_catalog_languages_description_1_s, langs.sortedBy { it.ordinal }.joinToString(", ") { languageName(it) })
+    val FILTER_ALL get() = t(R.string.lib_filter_all)
+    val FILTER_ON_PEN get() = t(R.string.lib_filter_on_pen)
+    val FILTER_GAMES get() = t(R.string.lib_filter_games)
+    val FILTER_BOOKS get() = t(R.string.lib_filter_books)
+    val FILTER_QUEUED get() = t(R.string.lib_filter_queued)
+    val FILTER_BACKUPS get() = t(R.string.lib_filter_backups)
+    fun withCount(label: String, count: Int) = t(R.string.lib_label_count_1_s_2_d, label, count)
+    fun resultCount(count: Int) = p(R.plurals.lib_result_count, count, count)
+    val CLEAR_SEARCH get() = t(R.string.lib_clear_search)
+    val NO_MATCHING_TITLES get() = t(R.string.lib_no_matching_titles)
+    val EMPTY_LIBRARY_TITLE get() = t(R.string.ui_load_your_library)
+    val EMPTY_LIBRARY_BODY get() = t(R.string.lib_empty_library_body)
+    val REFRESHING get() = t(R.string.lib_refreshing)
+    val METADATA_NOTICE_TITLE get() = t(R.string.lib_metadata_notice_title)
 
     // Status badges and card actions
-    const val BADGE_ON_PEN = "On pen"
-    const val BADGE_QUEUED = "Queued"
-    const val BADGE_BACKUP = "Backup"
-    const val BADGE_TRANSFERRING = "Transferring"
-    fun quickInstall(title: String) = "Put $title on pen"
-    fun quickQueue(title: String) = "Queue $title for next connect"
+    val BADGE_ON_PEN get() = t(R.string.lib_badge_on_pen)
+    val BADGE_QUEUED get() = t(R.string.lib_badge_queued)
+    val BADGE_BACKUP get() = t(R.string.lib_badge_backup)
+    val BADGE_TRANSFERRING get() = t(R.string.lib_badge_transferring)
+    fun quickInstall(title: String) = t(R.string.lib_quick_install_1_s, title)
+    fun quickQueue(title: String) = t(R.string.lib_quick_queue_1_s, title)
 
     // Catalog languages
-    const val CATALOG_LANGUAGES = "Catalog languages"
-    const val CATALOG_LANGUAGES_BODY =
-        "Which publisher catalogs to browse. This is independent of the app’s display language."
-    fun languageName(lang: CatalogLanguage) = when (lang) {
-        CatalogLanguage.DE -> "German"
-        CatalogLanguage.FR -> "French"
-        CatalogLanguage.IT -> "Italian"
-    }
-    fun languageRow(lang: CatalogLanguage) = "${languageName(lang)} (${lang.code})"
-    const val FEED_LIVE = "Live"
-    const val FEED_PENDING = "Publisher feed pending"
-    const val LAST_LANGUAGE = "Keep at least one catalog language selected."
+    val CATALOG_LANGUAGES get() = t(R.string.lib_catalog_languages)
+    val CATALOG_LANGUAGES_BODY get() = t(R.string.lib_catalog_languages_body)
+    fun languageName(lang: CatalogLanguage) = catalogLanguageName(lang)
+    fun languageRow(lang: CatalogLanguage) = t(R.string.lib_language_row_1_s_2_s, languageName(lang), lang.code)
+    val FEED_LIVE get() = t(R.string.lib_feed_live)
+    val FEED_PENDING get() = t(R.string.lib_feed_pending)
+    val LAST_LANGUAGE get() = t(R.string.lib_last_language)
+    /** Selected regional feeds without an anonymous publisher source yet (only shown while German is selected). */
     fun pendingNotice(pending: List<CatalogLanguage>) =
-        "${pending.joinToString(" and ") { languageName(it) }} publisher ${if (pending.size == 1) "feed isn’t" else "feeds aren’t"} live yet. " +
-            "German titles stay listed while German is selected."
-    const val LIVE_HIDDEN_NOTICE =
-        "No live catalog is selected, so publisher titles are hidden. Custom files on your pen still show. Select German to browse the catalog."
-    const val CHANGE = "Change"
+        t(R.string.ui_two_sentences, catalogUnavailableText(pending), t(R.string.lib_german_still_listed))
+    val LIVE_HIDDEN_NOTICE get() = t(R.string.lib_live_hidden_notice)
+    val CHANGE get() = t(R.string.lib_change)
 
     // Title Details: primary action area
-    fun installingOn(pen: String?) = if (pen != null) "Installing on $pen…" else "Working…"
-    fun transferAction(action: String, pen: String?) = if (pen != null) "$action · $pen" else action
-    fun waitingInQueue(position: Int) = if (position <= 1) "Waiting — next in queue" else "Waiting — #$position in queue"
-    fun installedOn(pen: String?) = if (pen != null) "Installed on $pen" else "On your pen"
-    const val INSTALLED_DETAIL = "Ready to play · Read-back verified"
-    fun installedOffline(pen: String?) = "Saved inventory${pen?.let { " of $it" }.orEmpty()} · Connect the pen to remove it"
-    const val REMOVE_ELLIPSIS = "Remove…"
-    const val SHARED_SUPPORT = "Shared support file — protected from removal"
-    const val PUT_ON_PEN = "Put on pen"
-    fun putOnPenSize(size: String) = "Put on pen ($size)"
+    fun installingOn(pen: String?) = if (pen != null) t(R.string.lib_installing_on_1_s, pen) else t(R.string.ui_working)
+    fun transferAction(action: String, pen: String?) = if (pen != null) t(R.string.ui_dot_1_s_2_s, action, pen) else action
+    fun waitingInQueue(position: Int) =
+        if (position <= 1) t(R.string.lib_waiting_next) else t(R.string.lib_waiting_position_1_d, position)
+    fun installedOn(pen: String?) = if (pen != null) t(R.string.lib_installed_on_1_s, pen) else t(R.string.ui_on_your_pen)
+    val INSTALLED_DETAIL get() = t(R.string.lib_installed_detail)
+    fun installedOffline(pen: String?) =
+        if (pen != null) t(R.string.lib_installed_offline_1_s, pen) else t(R.string.lib_installed_offline)
+    val REMOVE_ELLIPSIS get() = t(R.string.lib_remove_ellipsis)
+    val SHARED_SUPPORT get() = t(R.string.lib_shared_support)
+    val PUT_ON_PEN get() = t(R.string.pen_put_on_pen)
+    fun putOnPenSize(size: String) = t(R.string.lib_put_on_pen_1_s, size)
     fun retentionSubtitle(retention: AudioRetention, cached: Boolean) = when {
-        cached -> "Installs from this phone’s saved copy with SHA-256 read-back verification."
-        retention == AudioRetention.TRANSFER_ONLY -> "Transfer only: downloads, installs and verifies in one step. No phone copy is kept."
-        else -> "Keep downloads: saves a reusable phone copy, then installs with SHA-256 read-back verification."
+        cached -> t(R.string.lib_retention_cached)
+        retention == AudioRetention.TRANSFER_ONLY -> t(R.string.lib_retention_transfer_only)
+        else -> t(R.string.lib_retention_keep)
     }
-    fun notEnoughSpace(pen: String?) = "This title may not fit${pen?.let { " on $it" }.orEmpty()}. Free some space first."
-    const val NOT_IN_CATALOG = "This file isn’t in the publisher catalog, so it can’t be downloaded. Restore it from a phone backup or install a .gme file from More."
-    const val UNPLUGGED_TITLE = "Pen isn’t plugged in"
+    fun notEnoughSpace(pen: String?) =
+        if (pen != null) t(R.string.lib_not_enough_space_on_1_s, pen) else t(R.string.lib_not_enough_space)
+    val NOT_IN_CATALOG get() = t(R.string.lib_not_in_catalog)
+    val UNPLUGGED_TITLE get() = t(R.string.lib_unplugged_title)
     fun unpluggedBody(pen: String?) =
-        "Queue it now and install it with one tap when you connect${pen?.let { " $it" }.orEmpty()}."
-    const val NO_PEN_BODY = "Connect your pen once so the app can recognize it. Then titles can be queued while it’s unplugged."
-    const val QUEUE_FOR_NEXT_CONNECT = "Queue for next connect"
-    fun queuedFor(pen: String?) = if (pen != null) "Queued for $pen" else "Queued"
+        if (pen != null) t(R.string.lib_unplugged_body_1_s, pen) else t(R.string.lib_unplugged_body)
+    val NO_PEN_BODY get() = t(R.string.lib_no_pen_body)
+    val QUEUE_FOR_NEXT_CONNECT get() = t(R.string.lib_queue_for_next_connect)
+    fun queuedFor(pen: String?) = if (pen != null) t(R.string.lib_queued_for_1_s, pen) else BADGE_QUEUED
     fun queuedBody(pen: String?) =
-        "It will be ready for one-tap install as soon as you plug in${pen?.let { " $it" } ?: " your pen"}."
-    const val REMOVE_FROM_QUEUE = "Remove from queue"
-    const val RESTORE_OFFLINE = "Restore to pen (Offline)"
-    const val RESTORE_OFFLINE_BODY = "A verified backup of this title is saved on this phone, so no download is needed."
-    fun removeTitle(pen: String?) = if (pen != null) "Remove from $pen?" else "Remove from pen?"
+        if (pen != null) t(R.string.lib_queued_body_1_s, pen) else t(R.string.lib_queued_body)
+    val REMOVE_FROM_QUEUE get() = t(R.string.lib_remove_from_queue)
+    val RESTORE_OFFLINE get() = t(R.string.lib_restore_offline)
+    val RESTORE_OFFLINE_BODY get() = t(R.string.lib_restore_offline_body)
+    fun removeTitle(pen: String?) =
+        if (pen != null) t(R.string.ui_remove_from_1_s, pen) else t(R.string.ui_remove_from_pen)
 
     // Title Details: hero
-    fun editions(count: Int) = "$count editions"
-    const val ADD_LOCAL_PHOTO = "Add local photo cover"
-    const val CHANGE_LOCAL_PHOTO = "Change local photo cover"
-    const val ABOUT = "About this title"
-    const val EDITION_NOT_CHOSEN = "Several editions share this audio file. Choose yours to see its description."
+    fun editions(count: Int) = p(R.plurals.lib_editions, count, count)
+    val ADD_LOCAL_PHOTO get() = t(R.string.lib_add_local_photo)
+    val CHANGE_LOCAL_PHOTO get() = t(R.string.lib_change_local_photo)
+    val ABOUT get() = t(R.string.lib_about)
+    val EDITION_NOT_CHOSEN get() = t(R.string.lib_edition_not_chosen)
 
     // Multi-pen
-    const val WHICH_PENS = "Which pens should have this title?"
-    const val WHICH_PENS_BODY = "Checked pens get it on their next connect."
-    const val ALL_PENS = "All pens"
-    const val PEN_ON = "On pen"
-    const val PEN_QUEUED = "Queued"
-    const val PEN_NOT_SELECTED = "Not selected"
+    val WHICH_PENS get() = t(R.string.lib_which_pens)
+    val WHICH_PENS_BODY get() = t(R.string.lib_which_pens_body)
+    val ALL_PENS get() = t(R.string.lib_all_pens)
+    val PEN_ON get() = BADGE_ON_PEN
+    val PEN_QUEUED get() = BADGE_QUEUED
+    val PEN_NOT_SELECTED get() = t(R.string.lib_pen_not_selected)
 
     // Secondary actions and sheets
-    const val FILE_DETAILS = "File details"
-    const val PHONE_COPIES = "Phone copies"
-    const val EDITIONS_TITLE = "Choose your edition"
-    const val EDITIONS_BODY =
-        "The pen plays the same audio for each of these printed editions. Your choice only changes the cover and details shown here."
-    fun article(article: String) = "Article $article"
-    const val SELECTED = "Selected"
+    val FILE_DETAILS get() = t(R.string.ui_file_details)
+    val PHONE_COPIES get() = t(R.string.ui_phone_copies)
+    val EDITIONS_TITLE get() = t(R.string.lib_editions_title)
+    val EDITIONS_BODY get() = t(R.string.lib_editions_body)
+    fun article(article: String) = t(R.string.ui_article, article)
+    val SELECTED get() = t(R.string.lib_selected)
 
-    const val FILENAME = "Filename"
-    const val AUDIO_ID = "Audio ID"
-    const val CATALOG_VERSION = "Catalog version"
-    const val PRODUCT_TYPE = "Product type"
-    const val PUBLISHER_ARTICLE = "Publisher article"
-    const val ISBN = "ISBN (verified)"
-    const val PAGES = "Pages"
-    const val FILE_MODIFIED = "Pen file modified"
-    const val BACKUP_SAVED = "Phone backup saved"
-    const val NOT_AVAILABLE = "Not available"
-    const val LOADING = "Loading…"
-    const val UNREADABLE = "Unreadable header"
-    const val NOT_IN_CATALOG_SHORT = "Not in catalog"
+    val FILENAME get() = t(R.string.lib_filename)
+    val AUDIO_ID get() = t(R.string.lib_audio_id)
+    val CATALOG_VERSION get() = t(R.string.lib_catalog_version)
+    val PRODUCT_TYPE get() = t(R.string.lib_product_type)
+    val PUBLISHER_ARTICLE get() = t(R.string.lib_publisher_article)
+    val ISBN get() = t(R.string.lib_isbn_verified)
+    val PAGES get() = t(R.string.lib_pages)
+    val FILE_MODIFIED get() = t(R.string.lib_file_modified)
+    val BACKUP_SAVED get() = t(R.string.lib_backup_saved)
+    val NOT_AVAILABLE get() = t(R.string.lib_not_available)
+    val LOADING get() = t(R.string.lib_loading)
+    val UNREADABLE get() = t(R.string.msg_unreadable_header)
+    val NOT_IN_CATALOG_SHORT get() = t(R.string.lib_not_in_catalog_short)
 
-    const val PHONE_COPIES_BODY = "Audio saved on this phone. Deleting a phone copy never changes the pen."
-    const val DOWNLOAD_COPY = "Phone download"
-    const val BACKUP_COPY = "Verified pen backup"
-    fun savedSize(size: String) = "$size on this phone"
-    fun backupSaved(date: String, size: String) = "Saved $date · $size"
-    const val SAVE_PHONE_COPY = "Save a phone copy"
-    const val RESTORE_BACKUP = "Restore to pen"
-    const val DELETE_DOWNLOAD = "Delete phone download"
-    const val DELETE_BACKUPS = "Delete pen backups"
-    const val NO_PHONE_COPIES = "No copies of this title are saved on this phone."
-    const val TRANSFER_ONLY_NOTE = "Transfer only is on, so new downloads aren’t kept. Change it in More."
-    fun deleteDownloadBody(title: String, size: String) = "$title\n$size on this phone. The pen and pen backups are unchanged."
-    fun deleteBackupsBody(title: String) =
-        "$title\nDeleted backups can’t be restored. The pen and phone downloads are unchanged."
+    val PHONE_COPIES_BODY get() = t(R.string.lib_phone_copies_body)
+    val DOWNLOAD_COPY get() = t(R.string.lib_download_copy)
+    val BACKUP_COPY get() = t(R.string.lib_backup_copy)
+    fun savedSize(size: String) = t(R.string.lib_saved_size_1_s, size)
+    fun backupSaved(date: String, size: String) = t(R.string.lib_backup_saved_1_s_2_s, date, size)
+    val SAVE_PHONE_COPY get() = t(R.string.lib_save_phone_copy)
+    val RESTORE_BACKUP get() = t(R.string.ui_restore_to_pen)
+    val DELETE_DOWNLOAD get() = t(R.string.ui_delete_phone_download)
+    val DELETE_BACKUPS get() = t(R.string.ui_delete_pen_backups)
+    val NO_PHONE_COPIES get() = t(R.string.lib_no_phone_copies)
+    val TRANSFER_ONLY_NOTE get() = t(R.string.lib_transfer_only_note)
+    fun deleteDownloadBody(title: String, size: String) =
+        t(R.string.ui_1_s_2_s_on_this_phone_the_pen_and_pen_backups_are_unchanged, title, size)
+    fun deleteBackupsBody(title: String) = t(R.string.lib_delete_backups_body_1_s, title)
 
-    const val COVER_PHOTO_TITLE = "Local cover photo"
-    const val COVER_PHOTO_BODY =
-        "Pick a photo of your printed book or custom print-out. It stays only on this phone: it is never uploaded or copied to a pen."
-    const val CHOOSE_PHOTO = "Choose photo"
-    const val REMOVE_PHOTO = "Remove photo"
-    const val DONE = "Done"
+    val COVER_PHOTO_TITLE get() = t(R.string.lib_cover_photo_title)
+    val COVER_PHOTO_BODY get() = t(R.string.lib_cover_photo_body)
+    val CHOOSE_PHOTO get() = t(R.string.lib_choose_photo)
+    val REMOVE_PHOTO get() = t(R.string.lib_remove_photo)
+    val DONE get() = t(R.string.ui_done)
 }

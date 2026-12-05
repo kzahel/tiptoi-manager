@@ -291,7 +291,7 @@ private fun AllowAccessStep(
 /** Bolds the button names inside the one-sentence instruction. */
 private fun allowOneLiner() = buildAnnotatedString {
     val text = PenCopy.ALLOW_ONE_LINER
-    val emphasis = "Allow / Use this folder"
+    val emphasis = PenCopy.ALLOW_BUTTON_NAMES
     val start = text.indexOf(emphasis)
     if (start < 0) { append(text); return@buildAnnotatedString }
     append(text.substring(0, start))

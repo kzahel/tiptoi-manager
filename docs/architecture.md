@@ -94,6 +94,8 @@ keeping the pure domain logic intact.
    item cap, Material 3 light & dark themes follow System/Light/Dark, and Compose
    UI tests cover each screen plus a real-activity demo walkthrough.
 4. **Multi-locale catalog & i18n — M1 research / M3 implementation:**
-   Extend `scripts/i18n.py` localization from EN/DE/FR to include **Italian
-   (`it`)**, and decouple catalog/metadata endpoints from hardcoded `de_DE`
-   where Ravensburger provides FR/IT feeds.
+   The UI ships in EN/DE/FR/**IT** (M3 Slice 6). Compose copy is string
+   resources resolved through `UiText` in the in-app language, which
+   `AppLocales` and `res/xml/locales_config.xml` advertise. Catalog
+   endpoints, caches and refresh are keyed by `CatalogLanguage`; only `de_DE`
+   is live until Ravensburger provides usable FR/IT feeds.

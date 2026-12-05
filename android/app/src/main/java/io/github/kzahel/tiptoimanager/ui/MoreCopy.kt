@@ -1,122 +1,119 @@
 package io.github.kzahel.tiptoimanager.ui
 
-/**
- * Interim English copy for the app frame, Sync Review, More and Help & about that has no string
- * resource yet. Existing localized resources (`ui_clear_downloads`, `ui_forget_1_s`,
- * `ui_install_gme`, `ui_language`, `label_help_about`, …) are used through `stringResource`.
- * Only new phrases live here so the Slice 6 EN/DE/FR/IT expansion can move them into resources in
- * one place without breaking `scripts/i18n.py check` meanwhile.
+import io.github.kzahel.tiptoimanager.R
+import io.github.kzahel.tiptoimanager.p
+import io.github.kzahel.tiptoimanager.t
+
+/*
+ * Localized copy for the app frame, Sync Review, More and Help & about. Every phrase is an
+ * EN/DE/FR/IT string resource resolved through `t`/`p` in the current app language; see PenCopy.
  */
+
 internal object AppCopy {
-    const val TAB_PEN = "Pen"
+    val TAB_PEN get() = t(R.string.app_tab_pen)
     /** `ui_library` is the legacy all-caps drawer section header, so tabs and titles use this. */
-    const val TAB_LIBRARY = "Library"
-    const val TAB_MORE = "More"
-    const val WAIT_FOR_TRANSFER = "Wait for the current task to finish, then try again."
-    const val COVER_SAVED = "Cover photo saved on this phone."
-    const val COVER_REMOVED = "Cover photo removed."
-    fun coverFailed(detail: String?) = "Couldn’t use that photo" + (detail?.let { ": $it" } ?: ".")
-    const val DRIVE_SHEET_BODY = "Several removable drives are mounted. Choose the one that is your pen; an SD card is not a pen."
+    val TAB_LIBRARY get() = t(R.string.app_tab_library)
+    val TAB_MORE get() = t(R.string.app_tab_more)
+    val WAIT_FOR_TRANSFER get() = t(R.string.app_wait_for_transfer)
+    val COVER_SAVED get() = t(R.string.app_cover_saved)
+    val COVER_REMOVED get() = t(R.string.app_cover_removed)
+    fun coverFailed(detail: String?) =
+        if (detail != null) t(R.string.app_cover_failed_1_s, detail) else t(R.string.app_cover_failed)
+    val DRIVE_SHEET_BODY get() = t(R.string.app_drive_sheet_body)
 }
 
 internal object SyncCopy {
-    fun title(pen: String) = "Sync review · $pen"
-    const val ADDITIONS = "Titles to add"
-    fun additionsSummary(count: Int, size: String) = (if (count == 1) "1 title" else "$count titles") + " · $size"
-    fun alreadyInstalled(count: Int) = if (count == 1) "1 selected title is already on the pen." else "$count selected titles are already on the pen."
-    const val CONFLICTS = "Conflicts (refused)"
-    const val CONFLICT_FILENAME = "A different file with this name is on the pen. It will not be overwritten."
-    const val CONFLICT_LEGACY = "The pen has this title under an older filename spelling. It will not be overwritten."
-    const val CONFLICT_SELECTION = "Two selected versions use this filename. Keep only one selected."
-    const val EXTRA_SAFE_TITLE = "Extra files stay safe"
-    fun extraSafe(count: Int) = when (count) {
-        0 -> "Sync only adds missing titles. Nothing on the pen is changed or removed."
-        1 -> "1 file on the pen isn’t in this selection. Sync only adds titles, so it stays on the pen."
-        else -> "$count files on the pen aren’t in this selection. Sync only adds titles, so they stay on the pen."
-    }
-    fun syncButton(count: Int) = if (count == 1) "Sync 1 title" else "Sync $count titles"
-    fun spaceLine(free: String?, needed: String) = if (free == null) "Needs $needed · free space unknown" else "Needs $needed · $free free"
-    fun downloadsNeeded(count: Int) = when (count) {
-        0 -> "Everything is ready offline."
-        1 -> "1 title will be downloaded first."
-        else -> "$count titles will be downloaded first."
-    }
+    fun title(pen: String) = t(R.string.sync_title_1_s, pen)
+    val ADDITIONS get() = t(R.string.sync_additions)
+    fun additionsSummary(count: Int, size: String) = p(R.plurals.sync_additions_summary, count, count, size)
+    fun alreadyInstalled(count: Int) = p(R.plurals.sync_already_installed, count, count)
+    val CONFLICTS get() = t(R.string.sync_conflicts)
+    val CONFLICT_FILENAME get() = t(R.string.sync_conflict_filename)
+    val CONFLICT_LEGACY get() = t(R.string.sync_conflict_legacy)
+    val CONFLICT_SELECTION get() = t(R.string.sync_conflict_selection)
+    val EXTRA_SAFE_TITLE get() = t(R.string.sync_extra_safe_title)
+    fun extraSafe(count: Int) =
+        if (count == 0) t(R.string.sync_extra_safe_none) else p(R.plurals.sync_extra_safe, count, count)
+    fun syncButton(count: Int) = p(R.plurals.sync_button, count, count)
+    fun spaceLine(free: String?, needed: String) =
+        if (free == null) t(R.string.sync_space_unknown_1_s, needed) else t(R.string.sync_space_line_1_s_2_s, needed, free)
+    fun downloadsNeeded(count: Int) =
+        if (count == 0) t(R.string.sync_ready_offline_all) else p(R.plurals.sync_downloads_needed, count, count)
     fun blocked(block: SyncBlock, pen: String): String? = when (block) {
         SyncBlock.NONE -> null
-        SyncBlock.DEMO -> "This is a sample library. Exit the demo and connect a real pen to sync."
+        SyncBlock.DEMO -> t(R.string.sync_blocked_demo)
         SyncBlock.NOTHING_TO_ADD -> null
-        SyncBlock.OFFLINE -> "$pen isn’t connected. Plug it in to sync; nothing is written to a saved inventory."
-        SyncBlock.OTHER_PEN_CONNECTED -> "A different pen is connected. Plug in $pen to sync it."
-        SyncBlock.NOT_SELECTED -> "Switch to $pen first, then review again."
-        SyncBlock.UNVERIFIED_SERIAL -> "This pen’s serial couldn’t be read, so sync is turned off for safety."
-        SyncBlock.SESSION_CHANGED -> "The connected pen changed. Rescan it, then review again."
-        SyncBlock.CONFLICTS -> "Resolve the conflicts below before syncing. Existing files are never overwritten."
-        SyncBlock.NOT_ENOUGH_SPACE -> "Not enough free space on $pen. Remove a title or unselect some titles."
-        SyncBlock.BUSY -> "Wait for the current task to finish."
+        SyncBlock.OFFLINE -> t(R.string.sync_blocked_offline_1_s, pen)
+        SyncBlock.OTHER_PEN_CONNECTED -> t(R.string.sync_blocked_other_pen_1_s, pen)
+        SyncBlock.NOT_SELECTED -> t(R.string.sync_blocked_not_selected_1_s, pen)
+        SyncBlock.UNVERIFIED_SERIAL -> t(R.string.sync_blocked_unverified)
+        SyncBlock.SESSION_CHANGED -> t(R.string.sync_blocked_session_changed)
+        SyncBlock.CONFLICTS -> t(R.string.sync_blocked_conflicts)
+        SyncBlock.NOT_ENOUGH_SPACE -> t(R.string.sync_blocked_space_1_s, pen)
+        SyncBlock.BUSY -> t(R.string.sync_blocked_busy)
     }
-    const val READY_OFFLINE_SHORT = "Ready offline"
-    const val SHARED_ID = "Shares its audio ID with other files"
+    val READY_OFFLINE_SHORT get() = t(R.string.ui_ready_offline)
+    val SHARED_ID get() = t(R.string.sync_shared_id)
 }
 
 internal object MoreCopy {
-    const val TITLE = "More"
-    const val SECTION_AUTO = "Automatic loading"
-    fun autoForPen(pen: String) = "For $pen"
-    const val AUTO_QUEUED = "Auto-install queued titles on connect"
-    const val AUTO_TAPPED = "Auto-load child-tapped missing books"
-    const val AUTO_EXPLAINER =
-        "Off by default. When on, titles load only if the match is unambiguous, they fit with a safety margin, and no existing file would be overwritten."
-    const val AUTO_NO_PEN = "Connect a pen to set automatic loading for it."
-    const val SECTION_CATALOG = "Catalog & language"
-    const val CATALOG_LANGUAGES = "Catalog languages"
-    const val APPEARANCE = "Appearance"
-    const val THEME_SYSTEM = "System"
-    const val THEME_LIGHT = "Light"
-    const val THEME_DARK = "Dark"
-    const val LANGUAGE_SHEET_BODY = "Changes the app’s menus and messages. Book audio and the catalog languages are separate."
-    const val SECTION_STORAGE = "Phone storage & backups"
-    const val RETENTION_TRANSFER_ONLY = "Transfer only"
-    const val RETENTION_KEEP = "Keep downloads"
-    const val RETENTION_SHEET_BODY =
-        "Transfer only discards each temporary download after a verified install. Keep downloads saves a reusable copy for offline installs and other pens."
-    fun usageLine(downloads: String, backups: String) = "Downloads $downloads · Backups $backups"
-    const val BACKUPS = "Removal backups"
-    const val NO_BACKUPS = "No removal backups on this phone."
-    fun backupLine(size: String, date: String, revisions: Int) =
-        "$size · saved $date" + if (revisions > 1) " · $revisions copies" else ""
-    const val ON_PEN = "On pen"
-    const val RESTORE_TO_PEN = "Restore to pen"
-    const val DELETE_BACKUP = "Delete backup"
-    const val CLEAR_DOWNLOADS_NOTE = "Keeps removal backups."
-    const val CLEAR_ALL_NOTE = "Also erases every removal backup."
-    const val SECTION_TOOLS = "Tools & support"
-    const val CUSTOM_GME = "Install a custom .gme file"
-    const val CUSTOM_GME_NEEDS_PEN = "Connect a pen to install your own file."
-    const val FORGET_PEN = "Forget pen"
-    const val FORGET_NEEDS_DISCONNECT = "Unplug this pen first. Forgetting only deletes this phone’s profile; the pen is never touched."
-    const val FORGET_NOTE = "Deletes only this phone’s profile. The pen is never touched."
-    const val DEMO_MODE = "Demo mode"
-    const val DEMO_NOTE = "Explore with a read-only sample library."
-    const val HELP = "Help & about"
-    const val BUSY_NOTE = "Settings unlock when the current task finishes."
+    val TITLE get() = AppCopy.TAB_MORE
+    val SECTION_AUTO get() = t(R.string.more_section_auto)
+    fun autoForPen(pen: String) = t(R.string.more_auto_for_1_s, pen)
+    val AUTO_QUEUED get() = t(R.string.more_auto_queued)
+    val AUTO_TAPPED get() = t(R.string.more_auto_tapped)
+    val AUTO_EXPLAINER get() = t(R.string.more_auto_explainer)
+    val AUTO_NO_PEN get() = t(R.string.more_auto_no_pen)
+    val SECTION_CATALOG get() = t(R.string.more_section_catalog)
+    val CATALOG_LANGUAGES get() = t(R.string.lib_catalog_languages)
+    val APPEARANCE get() = t(R.string.more_appearance)
+    val THEME_SYSTEM get() = t(R.string.more_theme_system)
+    val THEME_LIGHT get() = t(R.string.more_theme_light)
+    val THEME_DARK get() = t(R.string.more_theme_dark)
+    val LANGUAGE_SHEET_BODY get() = t(R.string.more_language_sheet_body)
+    val SECTION_STORAGE get() = t(R.string.more_section_storage)
+    val RETENTION_TRANSFER_ONLY get() = t(R.string.label_transfer_only)
+    val RETENTION_KEEP get() = t(R.string.label_keep_downloads)
+    val RETENTION_SHEET_BODY get() = t(R.string.more_retention_sheet_body)
+    fun usageLine(downloads: String, backups: String) = t(R.string.more_usage_1_s_2_s, downloads, backups)
+    val BACKUPS get() = t(R.string.more_backups)
+    val NO_BACKUPS get() = t(R.string.more_no_backups)
+    fun backupLine(size: String, date: String, revisions: Int): String {
+        val line = t(R.string.more_backup_line_1_s_2_s, size, date)
+        return if (revisions > 1) t(R.string.ui_dot_1_s_2_s, line, p(R.plurals.more_backup_copies, revisions, revisions)) else line
+    }
+    val ON_PEN get() = t(R.string.lib_badge_on_pen)
+    val RESTORE_TO_PEN get() = t(R.string.ui_restore_to_pen)
+    val DELETE_BACKUP get() = t(R.string.more_delete_backup)
+    val CLEAR_DOWNLOADS_NOTE get() = t(R.string.more_clear_downloads_note)
+    val CLEAR_ALL_NOTE get() = t(R.string.more_clear_all_note)
+    val SECTION_TOOLS get() = t(R.string.more_section_tools)
+    val CUSTOM_GME get() = t(R.string.more_custom_gme)
+    val CUSTOM_GME_NEEDS_PEN get() = t(R.string.more_custom_gme_needs_pen)
+    val FORGET_PEN get() = t(R.string.more_forget_pen)
+    val FORGET_NEEDS_DISCONNECT get() = t(R.string.more_forget_needs_disconnect)
+    val FORGET_NOTE get() = t(R.string.more_forget_note)
+    val DEMO_MODE get() = t(R.string.more_demo_mode)
+    val DEMO_NOTE get() = t(R.string.more_demo_note)
+    val HELP get() = t(R.string.label_help_about)
+    val BUSY_NOTE get() = t(R.string.more_busy_note)
     // Local GME confirmation
-    const val LOCAL_TITLE = "Install this file?"
-    const val LOCAL_AUDIO_ID = "Audio ID"
-    const val LOCAL_SIZE = "Size"
-    const val LOCAL_DESTINATION = "Saved on pen as"
-    const val LOCAL_NOT_OVERWRITE_OK = "No file with this name is on the pen. Nothing will be overwritten."
-    const val LOCAL_EXISTS = "A file with this name is already on the pen. It will not be overwritten; remove it first to replace it."
-    const val LOCAL_BAD_NAME = "This filename can’t be used on the pen. Rename the file so it ends in .gme without special characters."
-    const val LOCAL_NO_SPACE = "Not enough free space on the pen for this file."
-    const val LOCAL_FAILED = "This isn’t a valid tiptoi .gme file."
-    const val LOCAL_VERIFY_NOTE = "The file is copied to a temporary name, read back and verified before it gets its final name."
-    const val UNKNOWN = "Unknown"
+    val LOCAL_TITLE get() = t(R.string.more_local_title)
+    val LOCAL_AUDIO_ID get() = t(R.string.lib_audio_id)
+    val LOCAL_SIZE get() = t(R.string.more_local_size)
+    val LOCAL_DESTINATION get() = t(R.string.more_local_destination)
+    val LOCAL_NOT_OVERWRITE_OK get() = t(R.string.more_local_not_overwrite_ok)
+    val LOCAL_EXISTS get() = t(R.string.more_local_exists)
+    val LOCAL_BAD_NAME get() = t(R.string.more_local_bad_name)
+    val LOCAL_NO_SPACE get() = t(R.string.more_local_no_space)
+    val LOCAL_FAILED get() = t(R.string.more_local_failed)
+    val LOCAL_VERIFY_NOTE get() = t(R.string.more_local_verify_note)
+    val UNKNOWN get() = t(R.string.ui_unknown)
 }
 
 internal object HelpCopy {
-    const val PRIVACY_TITLE = "Your data stays on this phone"
-    const val PRIVACY_BODY =
-        "No account, no analytics and no app server. Pen names, inventories, selections, downloads and backups are stored only on this phone. The app talks directly to Ravensburger’s public servers to load the catalog, covers and audio."
-    const val LICENSES_TITLE = "Open-source licenses"
-    const val SETUP_TITLE = "Setup"
+    val PRIVACY_TITLE get() = t(R.string.help_privacy_title)
+    val PRIVACY_BODY get() = t(R.string.help_privacy_body)
+    val LICENSES_TITLE get() = t(R.string.ui_open_source_licenses)
+    val SETUP_TITLE get() = t(R.string.help_setup_title)
 }

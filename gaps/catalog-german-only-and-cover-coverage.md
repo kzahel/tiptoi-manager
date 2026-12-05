@@ -1,7 +1,7 @@
 # Catalog is German-only and cover coverage has gaps
 
 The app uses the German-oriented station CSV and the anonymous `de_DE`
-metadata endpoint. The UI supports EN/DE/FR. Unmatched titles show a generic
+metadata endpoint. The UI supports EN/DE/FR/IT. Unmatched titles show a generic
 icon, and there is no local cover photo option.
 
 **German covers restored (2026-12-04).** German metadata now comes from
@@ -45,5 +45,11 @@ and app-private local cover photos for custom or unmatched titles
 ([local cover photos](../docs/topics/book-metadata.md#network-and-local-caches)).
 They reach users with the Slice 5 `MainActivity` cutover; FR/IT downloads
 remain gated as above.
+
+**Progress (M3 Slice 6, 2026-12-05).** Italian UI shipped, and all Compose
+copy is now localized in EN/DE/FR/IT. Catalog endpoints, caches and refresh
+are keyed by `CatalogLanguage`. A refresh with FR/IT selected fetches only
+`de_DE`, never requests the 401 regional feeds, and reports them as not yet
+available. The gap stays open until a usable FR/IT publisher source exists.
 
 Found 2026-12-04 while reviewing Play country installs (DE/CH/AT/FR) and library cover coverage.

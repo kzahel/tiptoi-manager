@@ -70,6 +70,38 @@ Related: [`../architecture.md`](../architecture.md),
 - Perform physical Pixel + 4th-gen pen verification and record results in
   [`../acceptance.md`](../acceptance.md).
 
+## Progress
+
+### Slice 6 — Italian UI, full EN/DE/FR/IT copy & catalog-language seam (2026-12-05)
+- All interim English Compose copy (`PenCopy`, `LibraryCopy`, `AppCopy`,
+  `SyncCopy`, `MoreCopy`, `HelpCopy`, wizard emphasis) moved into string
+  resources. Counts use plurals. The `*Copy` objects are now typed getters
+  over `UiText` `t`/`p`, so the screens and androidTests read the same text
+  in the current app language. Changing More → App language
+  (System / English / Deutsch / Français / Italiano) recreates the activity,
+  so every visible screen recomposes in the new language. Pre-API-33
+  lookups reuse one configuration context per language tag.
+- Italian (`it`): `values-it/strings.xml` (all 672 resources, one/many/other
+  plurals), `localization/terminology/it.json`, `locales.json`,
+  `locales_config.xml`, `AppLocales.SUPPORTED`, `AppLanguage.ITALIAN`.
+  `i18n.py --locale` choices come from `locales.json`. DE/FR received all new
+  strings, and the four new terms (title, board game, transfer only, library)
+  were added to all three terminology files. Single-session author checks are
+  recorded for de/fr/it (`claude-opus-5-5-slice6`); no independent review is
+  claimed.
+- Catalog seam: `PublisherUrls.catalogUrl(CatalogLanguage)`, a live-only
+  allowlist, per-language caches (German keeps `catalog.json`), and
+  `LibraryStore.refresh(selected)`. A refresh fetches `de_DE` only and adds
+  an honest localized note for selected FR/IT feeds. See
+  [book metadata](../topics/book-metadata.md#network-and-local-caches).
+- Tests: `UiTextTest` (Italian tag parsing, catalog/locale-config parity),
+  `BookMetadataTest` (routing, allowlist, zero requests for FR/IT),
+  `MoreScreenModelTest` (five language choices), and
+  `scripts/test_localization_locales.py` (`i18n.py check` passes for de/fr/it).
+- Not done here (Slice 7): reviewed in-app screenshots per locale, Play
+  screenshot refresh and optional `it-IT` store listing. No emulator or
+  physical locale walkthrough was performed in this slice.
+
 ## Acceptance & Retirement
 
 - Unit tests, lint, Compose UI tests, CI `FakePenDocumentsProvider` emulator
