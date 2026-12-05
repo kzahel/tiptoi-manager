@@ -119,9 +119,10 @@ Keep recovery material and account identifiers in private publisher inventory.
 - Real transfers need compatible USB mass-storage hardware and a data cable.
 - The publisher catalog and its audio are German. The UI supports English,
   German, French and Italian.
-- Earlier builds exercised a physical fourth-generation pen. Compose hardware
-  acceptance, additional generations and a second pen remain open.
-  [Acceptance ledger](../acceptance.md)
+- The Compose build was exercised end-to-end on a physical Pixel 9 (Android 17)
+  with a fourth-generation pen (auto-reconnect, verified-backup removal,
+  `system/download.log` 1-tap and hands-free auto-load, and playback). Additional
+  pen generations and a second pen remain open. [Acceptance ledger](../acceptance.md)
 - Removing a book creates a verified phone backup; uninstall/clear app storage
   erases local copies/backups. Sync only adds; it never evicts extra pen files.
 - File modification dates are not last-played dates.
