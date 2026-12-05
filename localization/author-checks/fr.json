@@ -1,5 +1,5 @@
 {
-  "author": "antigravity-m3-hw-polish",
+  "author": "antigravity-catalog-ux",
   "locale": "fr",
   "resources": {
     "app_cover_failed": {
@@ -973,9 +973,9 @@
       "translationHash": "7a57ed70ee6ab2231affca1134f5ac451322da0be5b9471a40dbd07b3fb9e3f3"
     },
     "lib_feed_pending": {
-      "sourceHash": "db0b222da002f84bfec10ea2186daed7268a34091cfc8c4bf748fb54eed180ed",
+      "sourceHash": "ca3bee6ded9e7dc3b2bbdc76b027906b0c6e7ba84c7d07ef1f763607871ade36",
       "terminologyHash": "0bcaa115961e01531a2c149d14a0335d91d4a2b0e75a78906a7b2882fb75e63b",
-      "translationHash": "138ebd313afc9f94c58c90617b96b5b92b4c1e92eda6a53647354d841a5a388a"
+      "translationHash": "d3db3a4844b05c82de612a4f7cf9e4436b3674029c563ef1e25c7885af1827d7"
     },
     "lib_file_modified": {
       "sourceHash": "4f581c8169e313e3f9c37b28f83ac952b24cc62feef056d10314ae460b0f7074",

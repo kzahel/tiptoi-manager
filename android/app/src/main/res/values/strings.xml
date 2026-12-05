@@ -961,7 +961,7 @@
     <string name="lib_catalog_languages_body">"Which publisher catalogs to browse. This is independent of the app’s display language."</string>
     <string name="lib_language_row_1_s_2_s">"%1$s (%2$s)"</string>
     <string name="lib_feed_live">"Live"</string>
-    <string name="lib_feed_pending">"Publisher feed pending"</string>
+    <string name="lib_feed_pending">"Coming soon"</string>
     <string name="lib_last_language">"Keep at least one catalog language selected."</string>
     <string name="lib_german_still_listed">"German titles stay listed while German is selected."</string>
     <string name="lib_live_hidden_notice">"No live catalog is selected, so publisher titles are hidden. Custom files on your pen still show. Select German to browse the catalog."</string>

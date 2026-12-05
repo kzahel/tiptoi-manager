@@ -44,6 +44,8 @@ class UiDecisionsTest {
         assertEquals(all, CatalogLanguage.parseSet(CatalogLanguage.serializeSet(all)))
         assertTrue(CatalogLanguage.DE.liveSupported)
         assertFalse(CatalogLanguage.FR.liveSupported || CatalogLanguage.IT.liveSupported)
+        assertEquals(setOf(CatalogLanguage.DE), CatalogLanguage.onlySelectable(setOf(CatalogLanguage.FR, CatalogLanguage.IT)))
+        assertEquals(setOf(CatalogLanguage.DE), CatalogLanguage.onlySelectable(setOf(CatalogLanguage.DE, CatalogLanguage.FR)))
     }
 
     @Test fun demoTitlesAreBooksWhateverTheLocalizedSeriesSays() {

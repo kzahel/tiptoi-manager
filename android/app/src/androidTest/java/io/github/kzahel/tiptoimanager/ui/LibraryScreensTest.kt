@@ -204,18 +204,16 @@ class LibraryScreensTest(private val theme: ThemePreference) {
         compose.onNodeWithTag(LibraryTags.LANGUAGE_NOTICE).assertDoesNotExist()
         compose.onNodeWithTag(LibraryTags.LANGUAGE_PILL).performClick()
         compose.onNodeWithTag(LibraryTags.LANGUAGES_SHEET).assertIsDisplayed()
-        // The last selected language cannot be unchecked.
+        // The last live language cannot be unchecked, and upcoming catalogs are disabled ("Coming soon").
         compose.onNodeWithTag(LibraryTags.language(CatalogLanguage.DE)).assertIsOn().assertIsNotEnabled()
         compose.onAllNodesWithText(LibraryCopy.FEED_PENDING, substring = true).assertCountEquals(2)
-        compose.onNodeWithTag(LibraryTags.language(CatalogLanguage.FR)).assertIsOff().performClick()
-        compose.onNodeWithTag(LibraryTags.language(CatalogLanguage.FR)).assertIsOn()
-        compose.onNodeWithTag(LibraryTags.language(CatalogLanguage.DE)).assertIsOn()
+        compose.onNodeWithTag(LibraryTags.language(CatalogLanguage.FR)).assertIsOff().assertIsNotEnabled()
+        compose.onNodeWithTag(LibraryTags.language(CatalogLanguage.IT)).assertIsOff().assertIsNotEnabled()
         compose.onNodeWithTag(LibraryTags.LANGUAGES_DONE).performScrollTo().performClick()
         compose.waitForIdle()
 
-        compose.onNodeWithTag(LibraryTags.LANGUAGE_PILL).assert(containsText("DE + FR ▾"))
-        compose.onNodeWithTag(LibraryTags.LANGUAGE_NOTICE).assertIsDisplayed()
-            .assert(containsText(LibraryCopy.pendingNotice(listOf(CatalogLanguage.FR))))
+        compose.onNodeWithTag(LibraryTags.LANGUAGE_PILL).assert(containsText("DE ▾"))
+        compose.onNodeWithTag(LibraryTags.LANGUAGE_NOTICE).assertDoesNotExist()
         // German titles stay listed.
         compose.onNodeWithTag(LibraryTags.card(keyOf(catalog.first()))).assertIsDisplayed()
     }

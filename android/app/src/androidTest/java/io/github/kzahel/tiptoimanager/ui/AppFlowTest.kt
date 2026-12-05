@@ -202,8 +202,10 @@ class AppFlowTest(private val theme: ThemePreference) {
 
         compose.onNodeWithTag(AppTags.CATALOG_LANGUAGES).performScrollTo().performClick()
         compose.onNodeWithTag(LibraryTags.LANGUAGES_SHEET).assertIsDisplayed()
-        compose.onNodeWithTag(LibraryTags.language(CatalogLanguage.FR)).performClick()
-        assertEquals(setOf(CatalogLanguage.DE, CatalogLanguage.FR), languages)
+        compose.onNodeWithTag(LibraryTags.language(CatalogLanguage.DE)).assertIsOn().assertIsNotEnabled()
+        compose.onNodeWithTag(LibraryTags.language(CatalogLanguage.FR)).assertIsOff().assertIsNotEnabled()
+        compose.onNodeWithTag(LibraryTags.language(CatalogLanguage.IT)).assertIsOff().assertIsNotEnabled()
+        assertEquals(setOf(CatalogLanguage.DE), languages)
         compose.onNodeWithTag(LibraryTags.LANGUAGES_DONE).performScrollTo().performClick()
         compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag(LibraryTags.LANGUAGES_SHEET)).fetchSemanticsNodes().isEmpty() }
 

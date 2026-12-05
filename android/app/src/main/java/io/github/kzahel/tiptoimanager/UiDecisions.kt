@@ -35,6 +35,10 @@ enum class CatalogLanguage(val code: String, val liveSupported: Boolean) {
 
         fun serializeSet(langs: Set<CatalogLanguage>): String =
             langs.ifEmpty { DEFAULT }.sortedBy { it.ordinal }.joinToString(",") { it.code }
+
+        /** Keeps only languages with a live catalog feed so users can never end up with an unusable selection. */
+        fun onlySelectable(langs: Set<CatalogLanguage>): Set<CatalogLanguage> =
+            langs.filter { it.liveSupported }.toSet().ifEmpty { DEFAULT }
     }
 }
 

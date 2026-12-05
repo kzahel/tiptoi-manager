@@ -565,7 +565,7 @@
     <string name="lib_catalog_languages_body">"Welche Verlagskataloge du durchsuchen möchtest. Das ist unabhängig von der Anzeigesprache der App."</string>
     <string name="lib_language_row_1_s_2_s">"%1$s (%2$s)"</string>
     <string name="lib_feed_live">"Verfügbar"</string>
-    <string name="lib_feed_pending">"Verlagskatalog folgt"</string>
+    <string name="lib_feed_pending">"Demnächst verfügbar"</string>
     <string name="lib_last_language">"Lass mindestens eine Katalogsprache ausgewählt."</string>
     <string name="lib_german_still_listed">"Deutsche Titel bleiben sichtbar, solange Deutsch ausgewählt ist."</string>
     <string name="lib_live_hidden_notice">"Kein verfügbarer Katalog ist ausgewählt, daher sind Verlagstitel ausgeblendet. Eigene Dateien auf deinem Stift werden weiter angezeigt. Wähle Deutsch, um den Katalog zu durchsuchen."</string>

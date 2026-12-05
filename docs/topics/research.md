@@ -132,10 +132,22 @@ empty payloads and established how regional catalogs work today:
 | Locale | Legacy `ttapiv2` anonymous | Current `api.tiptoi` anonymous | Official 5.3 client evidence |
 | --- | --- | --- | --- |
 | `de_DE` | 200, empty | **200** | **340 products**, all 340 with 3 cover variants (1,020 image URLs total). |
-| `fr_FR` | 200, empty | 401 | **81 products** indexed; all 81 article IDs had public `/360/` JPEGs; standard GME downloaded account-free. |
+| `fr_FR` | 200, empty | 401 (200 on CF cache HIT) | **81 products** indexed; all 81 article IDs had public `/360/` JPEGs; standard GME downloaded account-free. |
 | `it_IT` | 200, empty | 401 | **20 products** indexed (legacy assortment); all 20 article IDs had public `/360/` JPEGs; standard GME downloaded account-free. |
 | `nl_NL` | 200, empty | 401 | **77 products** indexed; all 77 article IDs had public `/360/` JPEGs. |
 | `en_GB` | 404 | 401 | Mapped in binary; first-run picker offers DE, FR, IT, NL, RU (Ravensburger states there is no English-only assortment). |
+
+- **Cloudflare edge-cache behavior (2026-12-05 follow-up):** Inspecting response
+  headers on `api.tiptoi.ravensburger.com/api/v2/catalog/{de_DE,fr_FR}` showed
+  `cache-control: public, max-age=3600` and `cf-cache-status: HIT` (both returned
+  HTTP 200 anonymously when warm, including all 81 `fr_FR` products, while cold
+  `it_IT` and `nl_NL` returned HTTP 401). Neither `cdn.ravensburger.de/db/tiptoi2.csv`
+  nor `files.tiptoi.ravensburger.cloud/tiptoi2.csv` contains French/Italian `.gme`
+  entries, so regional downloads without a CSV would also need `HEAD` + range `GET`
+  header inspection (or post-download GME header validation) rather than relying on
+  JSON `gameFiles[].id`. Because cold regional PoPs return 401 anonymously, upcoming
+  regional catalogs are shown as disabled "Coming soon" entries until a reliable
+  source/flow is implemented.
 
 - **Critical migration pitfall (`gameFiles[].id` ≠ GME audio ID):** On
   `api.tiptoi.ravensburger.com`, `gameFiles[].id` is a backend catalog record

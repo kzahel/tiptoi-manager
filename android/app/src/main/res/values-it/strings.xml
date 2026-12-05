@@ -580,7 +580,7 @@
     <string name="lib_catalog_languages_body">"Quali cataloghi dell’editore sfogliare. È indipendente dalla lingua dell’app."</string>
     <string name="lib_language_row_1_s_2_s">"%1$s (%2$s)"</string>
     <string name="lib_feed_live">"Disponibile"</string>
-    <string name="lib_feed_pending">"Catalogo dell’editore in arrivo"</string>
+    <string name="lib_feed_pending">"In arrivo"</string>
     <string name="lib_last_language">"Lascia selezionata almeno una lingua del catalogo."</string>
     <string name="lib_german_still_listed">"I titoli tedeschi restano in elenco finché il tedesco è selezionato."</string>
     <string name="lib_live_hidden_notice">"Nessun catalogo disponibile è selezionato, quindi i titoli dell’editore sono nascosti. I file personalizzati sulla tua penna restano visibili. Seleziona il tedesco per sfogliare il catalogo."</string>

@@ -27,17 +27,23 @@ decoded and displayed live covers and matched metadata for audio ID 248.
 [D17](../docs/decisions.md)
 
 **Still open.** Regional `fr_FR` (81 products), `it_IT` (20) and `nl_NL`
-(77) on the same host return HTTP 401 anonymously. The official Manager
-uses `sso.ravensburger.de/token` application OAuth. Sampled FR/IT `.gme` files
-and `/360/` JPEGs are publicly reachable on Ravensburger CDNs. The 3 unmatched
-German files still show the generic icon.
+(77) on the same host require `sso.ravensburger.de/token` application OAuth on
+origin misses (a 2026-12-05 probe confirmed Cloudflare serves `200` anonymously
+only while warm via `cache-control: public, max-age=3600` / `cf-cache-status:
+HIT` — e.g. `de_DE` and warm `fr_FR`, while cold `it_IT`/`nl_NL` return `401`).
+Sampled FR/IT `.gme` files and `/360/` JPEGs are publicly reachable on
+Ravensburger CDNs, but neither `tiptoi2.csv` mirror lists FR/IT `.gme` files
+(so regional downloads would need size/audio-ID discovery from the `.gme` header
+rather than CSV). The 3 unmatched German files still show the generic icon.
 [Manager 5.3 evidence](../docs/topics/research.md#official-tiptoi-manager-53-and-regional-catalogs-2026-12-04)
 
-As of M3 Slice 7 (2026-12-05), the Catalog Languages setting is independent
-of the app language. Endpoints, caches and refresh are keyed by
-`CatalogLanguage`. Refresh fetches `de_DE` and shows a publisher-feed
-notice for selected FR/IT languages. Title Details supports edition
-selection and app-private cover photos. The gap stays open pending a
-verified FR/IT publisher source. [Book metadata](../docs/topics/book-metadata.md#network-and-local-caches)
+As of 2026-12-05, the Catalog Languages setting is independent of the app
+language, with endpoints, caches, and refresh keyed by `CatalogLanguage`.
+Unusable upcoming catalogs (`fr_FR`, `it_IT`) are shown as disabled "Coming
+soon" rows so users cannot accidentally hide the live German catalog, and
+`PenSessionStore` clamps stored selections to live-supported feeds. Title
+Details supports edition selection and app-private cover photos. The gap stays
+open pending a reliable FR/IT catalog & GME-size/ID ingestion path.
+[Book metadata](../docs/topics/book-metadata.md#network-and-local-caches)
 
 Found 2026-12-04 while reviewing Play country installs (DE/CH/AT/FR) and library cover coverage.

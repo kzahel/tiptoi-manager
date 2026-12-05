@@ -581,7 +581,7 @@
     <string name="lib_catalog_languages_body">"Les catalogues de l’éditeur à parcourir. Indépendant de la langue d’affichage de l’application."</string>
     <string name="lib_language_row_1_s_2_s">"%1$s (%2$s)"</string>
     <string name="lib_feed_live">"Disponible"</string>
-    <string name="lib_feed_pending">"Catalogue de l’éditeur à venir"</string>
+    <string name="lib_feed_pending">"Bientôt disponible"</string>
     <string name="lib_last_language">"Gardez au moins une langue de catalogue sélectionnée."</string>
     <string name="lib_german_still_listed">"Les titres allemands restent affichés tant que l’allemand est sélectionné."</string>
     <string name="lib_live_hidden_notice">"Aucun catalogue disponible n’est sélectionné : les titres de l’éditeur sont masqués. Les fichiers personnalisés de votre stylet restent affichés. Sélectionnez l’allemand pour parcourir le catalogue."</string>

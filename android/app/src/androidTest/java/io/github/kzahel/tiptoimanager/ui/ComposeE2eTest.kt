@@ -26,6 +26,9 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -672,14 +675,13 @@ class MainActivityE2eTest {
         compose.waitUntil(5_000) { app.themePreference.value == ThemePreference.DARK }
         compose.onNodeWithTag(AppTags.theme(ThemePreference.DARK.name)).assertIsSelected()
 
-        // Catalog Languages: toggle French, then restore the original selection.
+        // Catalog Languages: German is live & selected; upcoming regional catalogs are disabled.
         compose.onNodeWithTag(AppTags.CATALOG_LANGUAGES).performScrollTo().performClick()
         compose.onNodeWithTag(LibraryTags.LANGUAGES_SHEET).assertIsDisplayed()
-        val withFrench = !previousLanguages.contains(CatalogLanguage.FR)
-        compose.onNodeWithTag(LibraryTags.language(CatalogLanguage.FR)).performClick()
-        compose.waitUntil(5_000) { app.catalogLanguages.value.contains(CatalogLanguage.FR) == withFrench }
-        compose.onNodeWithTag(LibraryTags.language(CatalogLanguage.FR)).performClick()
-        compose.waitUntil(5_000) { app.catalogLanguages.value == previousLanguages }
+        compose.onNodeWithTag(LibraryTags.language(CatalogLanguage.DE)).assertIsOn().assertIsNotEnabled()
+        compose.onNodeWithTag(LibraryTags.language(CatalogLanguage.FR)).assertIsOff().assertIsNotEnabled()
+        compose.onNodeWithTag(LibraryTags.language(CatalogLanguage.IT)).assertIsOff().assertIsNotEnabled()
+        assertEquals(previousLanguages, app.catalogLanguages.value)
         compose.onNodeWithTag(LibraryTags.LANGUAGES_DONE).performScrollTo().performClick()
         compose.waitUntil(5_000) { gone(LibraryTags.LANGUAGES_SHEET) }
 

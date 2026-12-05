@@ -93,7 +93,9 @@ class PenSessionStore(val profiles: PenProfiles, private val preferences: Shared
 
     /** App-wide display preferences, observable directly by Compose. */
     val themePreference = ObservableState(ThemePreference.parse(preferences.getString(THEME_PREFERENCE, null)))
-    val catalogLanguages = ObservableState(CatalogLanguage.parseSet(preferences.getString(CATALOG_LANGUAGES, null)))
+    val catalogLanguages = ObservableState(
+        CatalogLanguage.onlySelectable(CatalogLanguage.parseSet(preferences.getString(CATALOG_LANGUAGES, null))),
+    )
 
     @Synchronized
     internal fun setThemePreference(value: ThemePreference) {
@@ -103,9 +105,10 @@ class PenSessionStore(val profiles: PenProfiles, private val preferences: Shared
 
     @Synchronized
     internal fun setCatalogLanguages(value: Set<CatalogLanguage>) {
-        val serialized = CatalogLanguage.serializeSet(value)
+        val selectable = CatalogLanguage.onlySelectable(value)
+        val serialized = CatalogLanguage.serializeSet(selectable)
         preferences.edit().putString(CATALOG_LANGUAGES, serialized).apply()
-        catalogLanguages.publish(CatalogLanguage.parseSet(serialized))
+        catalogLanguages.publish(selectable)
     }
 
     private fun saveSelection(id: String?) {

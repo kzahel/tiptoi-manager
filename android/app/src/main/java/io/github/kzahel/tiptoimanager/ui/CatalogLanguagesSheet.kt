@@ -9,7 +9,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -21,9 +20,9 @@ import io.github.kzahel.tiptoimanager.CatalogLanguage
 
 /**
  * Catalog feeds to browse, independent of the app UI language. Opened from the Library header
- * pill and reused by the More tab. Each toggle reports the full new set immediately; the last
- * selected language cannot be unchecked. Languages without a live publisher feed are honest
- * preview rows (selectable, labeled pending), never silently empty.
+ * pill and reused by the More tab. Only languages with a live publisher feed can be selected;
+ * upcoming languages are shown as disabled "Coming soon" rows so users can never hide the live
+ * catalog behind an unusable feed.
  */
 @Composable
 fun CatalogLanguagesSheet(
@@ -32,6 +31,7 @@ fun CatalogLanguagesSheet(
     onDismiss: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val activeLive = selected.filter { it.liveSupported }.toSet().ifEmpty { CatalogLanguage.DEFAULT }
     PenModalSheet(
         onDismiss = onDismiss,
         title = LibraryCopy.CATALOG_LANGUAGES,
@@ -40,42 +40,37 @@ fun CatalogLanguagesSheet(
         Text(LibraryCopy.CATALOG_LANGUAGES_BODY, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         Column {
             CatalogLanguage.entries.forEach { lang ->
-                val checked = lang in selected
-                val last = checked && selected.size == 1
+                val selectable = lang.liveSupported
+                val checked = selectable && lang in activeLive
+                val enabled = selectable && !(checked && activeLive.size == 1)
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
-                        .toggleable(value = checked, enabled = !last, role = Role.Checkbox) { on ->
-                            onChange(if (on) selected + lang else selected - lang)
+                        .toggleable(value = checked, enabled = enabled, role = Role.Checkbox) { on ->
+                            if (selectable) onChange(if (on) activeLive + lang else activeLive - lang)
                         }
                         .testTag(LibraryTags.language(lang)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Checkbox(checked = checked, onCheckedChange = null, enabled = !last)
+                    Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
                     Column(Modifier.weight(1f).padding(start = 12.dp, top = 6.dp, bottom = 6.dp)) {
-                        Text(LibraryCopy.languageRow(lang), style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            if (lang.liveSupported) LibraryCopy.FEED_LIVE else LibraryCopy.FEED_PENDING,
+                            LibraryCopy.languageRow(lang),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (selectable) colors.onSurface else colors.onSurfaceVariant,
+                        )
+                        Text(
+                            if (selectable) LibraryCopy.FEED_LIVE else LibraryCopy.FEED_PENDING,
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (lang.liveSupported) LocalPenStatusColors.current.success else colors.onSurfaceVariant,
+                            color = if (selectable) LocalPenStatusColors.current.success else colors.onSurfaceVariant,
                         )
                     }
                 }
             }
         }
-        if (selected.size == 1) {
+        if (activeLive.size == 1 && CatalogLanguage.entries.count { it.liveSupported } > 1) {
             Text(LibraryCopy.LAST_LANGUAGE, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-        }
-        val pending = selected.filterNot { it.liveSupported }.sortedBy { it.ordinal }
-        if (pending.isNotEmpty()) {
-            Surface(shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerHighest, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    if (selected.none { it.liveSupported }) LibraryCopy.LIVE_HIDDEN_NOTICE else LibraryCopy.pendingNotice(pending),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(12.dp),
-                )
-            }
         }
         Button(
             onClick = onDismiss,
