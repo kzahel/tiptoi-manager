@@ -37,6 +37,22 @@ the emulator launcher in color and with themed icons enabled.
 - [Internal upload and release checks](https://github.com/kzahel/tiptoi-manager/actions/runs/45880598065)
 - [Production and icon submission](https://github.com/kzahel/tiptoi-manager/actions/runs/45881855639)
 
+## Compose UI, dark mode, Italian, and tapped-book auto-load — 5 December 2026
+
+Google Play accepted 0.4.0 (109) on the internal track and accepted the
+production submission of the same bundle together with the refreshed Compose
+phone screenshots (5 per locale in English, German, and French) and updated
+localized release notes. The release delivers the Jetpack Compose + Material 3
+rewrite, Light/Dark mode, full Italian UI localization, cover-forward Library
+grid and list views with cached zero-flicker covers and preserved scroll state,
+local photo cover overrides, and automatic loading of child-tapped missing
+books from `system/download.log`.
+
+- [Signed candidate and emulator evidence](https://github.com/kzahel/tiptoi-manager/releases/tag/v0.4.0-rc109)
+- [Internal upload and release checks](https://github.com/kzahel/tiptoi-manager/actions/runs/47568261901)
+- [Production submission](https://github.com/kzahel/tiptoi-manager/actions/runs/47569369209)
+- [Physical Pixel 9 + 4th-gen pen checks](../acceptance.md#physical-pixel-9--4th-gen-pen-m3-compose-hardware-check--2026-12-05)
+
 ## Background transfers and German catalog update — 4 December 2026
 
 Google Play made 0.3.0 (108) available to internal testers and accepted the
