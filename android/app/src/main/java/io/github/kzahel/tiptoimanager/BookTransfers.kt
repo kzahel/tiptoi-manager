@@ -11,6 +11,7 @@ internal class BookTransfers(
     private val session: PenSessionStore,
     private val library: LibraryStore,
     private val phone: PhoneStorageStore,
+    private val onSyncBookInstalled: () -> Unit = {},
 ) {
     fun TransferTask.download(entry: CatalogEntry): String {
         check(phone.state.value.audioRetention == AudioRetention.KEEP) {
@@ -68,6 +69,7 @@ internal class BookTransfers(
                     }
                     if (!cleaned) cleanupWarning = true
                 } else installTemporary(snapshot, entry, report = report)
+                runCatching { onSyncBookInstalled() }
                 rescanAfterWrite(selected)
             }
             return if (cleanupWarning) t(R.string.msg_books_added_and_verified_phone_cleanup_needed)

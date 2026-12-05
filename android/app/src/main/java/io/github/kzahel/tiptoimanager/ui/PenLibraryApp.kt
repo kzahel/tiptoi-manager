@@ -142,12 +142,14 @@ class AppController(private val app: ManagerApp, val platform: PenLibraryPlatfor
         connectReading = false
         connectProblem = ConnectProblem.CANCELED
         connectDetail = null
+        app.recordPickerCanceled()
     }
 
     fun onPickerFailed(detail: String) {
         connectReading = false
         connectProblem = ConnectProblem.NOT_A_PEN
         connectDetail = detail
+        app.recordPickerFailed()
     }
 
     /** A persisted read/write grant was taken; scanning it decides whether it is a pen. */

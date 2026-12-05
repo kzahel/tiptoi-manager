@@ -111,6 +111,11 @@ class MainActivity : ComponentActivity(), PenLibraryPlatform {
         if (opensTransfers(intent)) controller.openTransfers()
     }
 
+    override fun onStart() {
+        super.onStart()
+        app.onActivityForegrounded()
+    }
+
     override fun onResume() {
         super.onResume()
         app.startConnectionWatch()
@@ -130,6 +135,11 @@ class MainActivity : ComponentActivity(), PenLibraryPlatform {
         usbPolling?.cancel()
         app.stopConnectionWatch()
         super.onPause()
+    }
+
+    override fun onStop() {
+        app.onActivityBackgrounded()
+        super.onStop()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

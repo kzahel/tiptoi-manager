@@ -45,7 +45,13 @@ class ManagerApp : Application() {
     private val main = Handler(Looper.getMainLooper())
     private val detailsWorker = Executors.newFixedThreadPool(2)
     private val coverWorker = Executors.newSingleThreadExecutor()
+    private val statsExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "usage-stats").apply { isDaemon = true }
+    }
     private val preferences by lazy { getSharedPreferences("manager", MODE_PRIVATE) }
+    val usageStats by lazy { LocalUsageStats(File(filesDir, "usage-stats.json")) }
+    private val sessionTracker = ForegroundSessionTracker()
+    @Volatile private var lastRecordedConnectionId: String? = null
     val penSession by lazy { PenSessionStore(PenProfiles(File(filesDir, "pens.json")), preferences) }
     val library by lazy {
         LibraryStore(filesDir, BookMetadataStore(File(filesDir, "book-metadata")))
@@ -68,7 +74,11 @@ class ManagerApp : Application() {
                 it.firstInstallTime > 0 && it.lastUpdateTime > it.firstInstallTime
             } == true
     val storage by lazy { PenStorage(contentResolver) }
-    private val bookTransfers by lazy { BookTransfers(contentResolver, storage, penSession, library, phoneStorage) }
+    private val bookTransfers by lazy {
+        BookTransfers(contentResolver, storage, penSession, library, phoneStorage) {
+            recordUsage { recordSyncBookInstalled() }
+        }
+    }
 
     val profiles get() = penSession.profiles
     val selectedProfileId get() = penSession.state.value.selectedProfileId
@@ -137,7 +147,7 @@ class ManagerApp : Application() {
     internal var transferNotificationsPrompted = false
     private var nextServiceRequest = 0L
     private var foregroundRequest: Long? = null
-    private val queue = TransferQueue(executor)
+    private val queue = TransferQueue(executor, onFinished = ::onTransferFinished)
     val transferQueue get() = queue.state
     @Volatile private var queueView = TransferQueueSnapshot()
     private fun displayedTransfer(snapshot: TransferQueueSnapshot) =
@@ -157,8 +167,17 @@ class ManagerApp : Application() {
     override fun onCreate() {
         super.onCreate()
         UiText.initialize(this)
+        recordUsage { load() }
         transferQueue.addListener { snapshot -> main.post { showQueue(snapshot) } }
-        penSession.state.addListener { main.post { maybeAutoInstall() } }
+        penSession.state.addListener { session ->
+            val live = session.pen
+            if (live != null && live.connectionId != lastRecordedConnectionId) {
+                lastRecordedConnectionId = live.connectionId
+                val knownCount = profiles.all.size
+                recordUsage { recordPenConnected(knownCount) }
+            }
+            main.post { maybeAutoInstall() }
+        }
         val usbChanged = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 @Suppress("DEPRECATION")
@@ -180,6 +199,8 @@ class ManagerApp : Application() {
         work("Loading local library") {
             val localAudio = phoneStorage
             penSession.load()
+            val knownCount = profiles.all.size
+            if (knownCount > 0) recordUsage { recordKnownPenCount(knownCount) }
             localAudio.load()
             library.load()
             status = if (catalog.isEmpty()) t(R.string.msg_refresh_the_catalog_to_browse_books) else t(R.string.msg_catalog_loaded_from_this_phone)
@@ -224,8 +245,38 @@ class ManagerApp : Application() {
 
     internal fun cancelAllTransfers() = queue.cancelAll()
 
+    private fun recordUsage(action: LocalUsageStats.() -> Unit) {
+        statsExecutor.execute { runCatching { usageStats.action() } }
+    }
+
+    private fun onTransferFinished(item: TransferItem) {
+        val kind = transferKindFor(item.action, item.automatic) ?: return
+        val outcome = when (item.state) {
+            TransferState.COMPLETED -> UsageOutcome.SUCCESS
+            TransferState.FAILED -> UsageOutcome.FAILURE
+            TransferState.CANCELED -> UsageOutcome.CANCELED
+            else -> return
+        }
+        recordUsage { recordTransfer(kind, outcome) }
+    }
+
+    internal fun onActivityForegrounded() {
+        if (sessionTracker.onForeground()) {
+            recordUsage { recordLaunch(BuildConfig.VERSION_CODE) }
+        }
+    }
+
+    internal fun onActivityBackgrounded() {
+        sessionTracker.onBackground()
+    }
+
+    internal fun recordPickerCanceled() = recordUsage { recordPickerCanceled() }
+
+    internal fun recordPickerFailed() = recordUsage { recordPickerFailed() }
+
     fun setDemo(enabled: Boolean) {
         if (busy || enabled == demoMode) return
+        if (enabled) recordUsage { recordDemoEntered() }
         connectionEpoch++
         penSession.setDemo(enabled)
         library.setDemo(enabled)
@@ -236,11 +287,13 @@ class ManagerApp : Application() {
     fun selectTree(value: Uri): Boolean {
         if (busy || demoMode) return false
         val sessionId = penSession.state.value.connectionId
-        work("Reading pen") { penSession.record(storage.scan(value), true, sessionId) }
+        work("Reading pen", onFailure = { recordUsage { recordPenScanFailed() } }) {
+            penSession.record(storage.scan(value), true, sessionId)
+        }
         return true
     }
 
-    fun refreshPen() = work("Reading pen") {
+    fun refreshPen() = work("Reading pen", onFailure = { recordUsage { recordPenScanFailed() } }) {
         val sessionId = penSession.state.value.connectionId
         val snapshot = discover() ?: run {
             penSession.clearConnection(sessionId)
@@ -347,7 +400,11 @@ class ManagerApp : Application() {
         }
     }
 
-    fun refreshCatalog() = work("Downloading catalog") {
+    fun refreshCatalog() = work(
+        "Downloading catalog",
+        onSuccess = { recordUsage { recordCatalogRefresh(true) } },
+        onFailure = { recordUsage { recordCatalogRefresh(false) } },
+    ) {
         val unavailable = library.refresh(catalogLanguages.value)
         main.post { covers.clearFailures() }
         val refreshed = p(R.plurals.msg_catalog_refreshed_1_d_content_files_including_companion_files, catalog.size, catalog.size)
@@ -373,6 +430,7 @@ class ManagerApp : Application() {
                 val input = contentResolver.openInputStream(uri) ?: error(t(R.string.ui_couldn_t_complete_the_action))
                 input.use { coverOverrides.setOverride(filename, it) }
             }.exceptionOrNull()
+            if (error == null) recordUsage { recordCoverOverride() }
             main.post { onDone(error) }
         }
     }
@@ -398,8 +456,9 @@ class ManagerApp : Application() {
     fun putOnPen(entry: CatalogEntry, expectedProfileId: String? = selectedProfileId, approved: PenSnapshot? = viewedPen) =
         putOnPen(entry, expectedProfileId, approved, null)
 
-    private fun putOnPen(entry: CatalogEntry, profileId: String?, approved: PenSnapshot?, requiredReserve: Long?) =
-        enqueuePenTransfer("Install", profileId, approved, entry) { pen ->
+    private fun putOnPen(entry: CatalogEntry, profileId: String?, approved: PenSnapshot?, requiredReserve: Long?,
+                         automatic: Boolean = false) =
+        enqueuePenTransfer("Install", profileId, approved, entry, automatic = automatic) { pen ->
             with(bookTransfers) {
                 when {
                     cached(entry) -> install(entry, pen, requiredReserve)
@@ -430,7 +489,7 @@ class ManagerApp : Application() {
         val entries = catalog
         val picks = planAutoInstalls(profile, liveFiles, live.free, PenPlan.create(profile, targets), targets,
             resolveTapRequests(live.pendingTapAudioIds, entries, liveFiles), entries)
-        picks.forEach { putOnPen(it.entry, profile.id, live, AUTO_INSTALL_RESERVE) }
+        picks.forEach { putOnPen(it.entry, profile.id, live, AUTO_INSTALL_RESERVE, automatic = true) }
     }
 
     /**
@@ -492,8 +551,9 @@ class ManagerApp : Application() {
     private fun enqueuePenTransfer(label: String, profileId: String?, approved: PenSnapshot?,
                                    entry: CatalogEntry? = null, filename: String = requireNotNull(entry).filename,
                                    title: String = entry?.let(::title) ?: filename, audioId: Int? = entry?.id,
+                                   automatic: Boolean = false,
                                    action: TransferTask.(PenSnapshot) -> String) =
-        enqueue(label, entry, filename, title, knownProfiles.find { it.id == profileId }?.name, audioId) {
+        enqueue(label, entry, filename, title, knownProfiles.find { it.id == profileId }?.name, audioId, automatic) {
             val selected = destination(profileId, approved)
             checkingDestination { destination(profileId, approved) }.action(selected)
         }
@@ -534,9 +594,9 @@ class ManagerApp : Application() {
 
     internal fun enqueue(label: String, entry: CatalogEntry? = null, filename: String = requireNotNull(entry).filename,
                         title: String = entry?.let(::title) ?: filename, target: String? = null, audioId: Int? = entry?.id,
-                        action: TransferTask.() -> String) {
+                        automatic: Boolean = false, action: TransferTask.() -> String) {
         if (working || readOnly()) return
-        queue.enqueue(label, filename, title, t(R.string.msg_preparing), entry?.cacheKey, target, audioId) {
+        queue.enqueue(label, filename, title, t(R.string.msg_preparing), entry?.cacheKey, target, audioId, automatic) {
             val result = runCatching { action() }
             // Bookkeeping can fail after a verified write has committed.
             runCatching { phoneStorage.updateUsage() }
@@ -545,7 +605,7 @@ class ManagerApp : Application() {
         requestTransferService()
     }
 
-    private fun work(label: String, action: () -> Unit) {
+    private fun work(label: String, onSuccess: () -> Unit = {}, onFailure: () -> Unit = {}, action: () -> Unit) {
         if (busy || readOnly()) return
         working = true
         currentTask = label
@@ -554,6 +614,7 @@ class ManagerApp : Application() {
         notifyChanged()
         executor.execute {
             val error = runCatching(action).exceptionOrNull()
+            if (error == null) runCatching(onSuccess) else runCatching(onFailure)
             val usageError = runCatching { phoneStorage.updateUsage() }.exceptionOrNull()
             main.post {
                 (error ?: usageError)?.let {

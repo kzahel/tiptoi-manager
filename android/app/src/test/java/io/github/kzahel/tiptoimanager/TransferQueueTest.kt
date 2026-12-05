@@ -210,6 +210,38 @@ class TransferQueueTest {
         assertEquals(0, callbacks)
     }
 
+    @Test fun onFinishedReportsEachTerminalOutcomeOnceAndIsolatesCallbackErrors() {
+        val (started, release, idle) = List(3) { CountDownLatch(1) }
+        val finished = java.util.concurrent.CopyOnWriteArrayList<TransferItem>()
+        val queue = TransferQueue(
+            executor = worker,
+            onActiveChanged = { running, _ -> if (!running) idle.countDown() },
+            onFinished = { item ->
+                finished.add(item)
+                if (item.title == "Completed") error("observer failure must not stop draining")
+            },
+        )
+        val completed = queue.enqueue("Install", "Auto.gme", "Completed", automatic = true) {
+            started.countDown()
+            await(release)
+            "Done"
+        }
+        await(started)
+        val queuedCancel = queue.enqueue("Install", "Queued.gme", "Queued") { error("should not run") }
+        val failed = queue.enqueue("Download", "Bad.gme", "Failed") { error("network boom") }
+
+        queue.cancel(queuedCancel)
+        release.countDown()
+        await(idle)
+
+        assertEquals(3, finished.size)
+        val byId = finished.associateBy { it.id }
+        assertEquals(TransferState.COMPLETED, byId[completed]?.state)
+        assertTrue(byId[completed]?.automatic == true)
+        assertEquals(TransferState.CANCELED, byId[queuedCancel]?.state)
+        assertEquals(TransferState.FAILED, byId[failed]?.state)
+    }
+
     private fun queue(idle: CountDownLatch, transitions: MutableList<Boolean> = mutableListOf()) =
         TransferQueue(worker) { running, summary ->
             check(running == (summary != null))

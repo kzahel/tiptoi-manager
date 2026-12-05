@@ -17,6 +17,7 @@ data class TransferItem(
     val percent: Int? = null,
     val error: String? = null,
     val audioId: Int? = null,
+    val automatic: Boolean = false,
 )
 
 data class TransferQueueSnapshot(
@@ -64,6 +65,7 @@ class TransferQueue(
     private val executor: Executor = Executors.newSingleThreadExecutor { task ->
         Thread(task, "transfer-queue").apply { isDaemon = true }
     },
+    private val onFinished: (TransferItem) -> Unit = {},
     private val onActiveChanged: (running: Boolean, summary: TransferItem?) -> Unit = { _, _ -> },
 ) {
     private class Work(var item: TransferItem, val run: TransferTask.() -> String) {
@@ -80,11 +82,12 @@ class TransferQueue(
 
     fun enqueue(
         action: String, filename: String, title: String, stage: String = "",
-        bookKey: String? = null, target: String? = null, audioId: Int? = null, run: TransferTask.() -> String,
+        bookKey: String? = null, target: String? = null, audioId: Int? = null, automatic: Boolean = false,
+        run: TransferTask.() -> String,
     ): Long {
         val (id, start) = synchronized(lock) {
             val id = ++nextId
-            waiting.addLast(Work(TransferItem(id, action, bookKey, filename, title, target, TransferState.QUEUED, stage, audioId = audioId), run))
+            waiting.addLast(Work(TransferItem(id, action, bookKey, filename, title, target, TransferState.QUEUED, stage, audioId = audioId, automatic = automatic), run))
             val start = !draining
             draining = true
             publish()
@@ -95,25 +98,31 @@ class TransferQueue(
     }
 
     fun cancel(id: Long) {
+        var canceledQueued: TransferItem? = null
         val token = synchronized(lock) {
             val queued = waiting.firstOrNull { it.item.id == id }
             if (queued != null) {
                 waiting.remove(queued)
-                remember(queued.item.copy(state = TransferState.CANCELED))
+                canceledQueued = queued.item.copy(state = TransferState.CANCELED).also(::remember)
                 publish()
             }
             active?.takeIf { it.item.id == id }?.token
         }
+        canceledQueued?.let { runCatching { onFinished(it) } }
         token?.cancel()
     }
 
     fun cancelAll() {
+        val canceledQueued = mutableListOf<TransferItem>()
         val token = synchronized(lock) {
-            waiting.forEach { remember(it.item.copy(state = TransferState.CANCELED)) }
+            waiting.forEach {
+                canceledQueued.add(it.item.copy(state = TransferState.CANCELED).also(::remember))
+            }
             waiting.clear()
             publish()
             active?.token
         }
+        canceledQueued.forEach { runCatching { onFinished(it) } }
         token?.cancel()
     }
 
@@ -125,6 +134,7 @@ class TransferQueue(
                 remember(terminal)
                 takeNext()
             }
+            runCatching { onFinished(terminal) }
         }
     }
 
