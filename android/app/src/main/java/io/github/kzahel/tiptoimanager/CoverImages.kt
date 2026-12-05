@@ -27,7 +27,8 @@ class CoverImages(private val directory: File) {
     private val memory = object : LruCache<String, Bitmap>(12 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = maxOf(1, value.allocationByteCount / 1024)
     }
-    private val pending = mutableMapOf<String, MutableList<WeakReference<ImageView>>>()
+    /** Main-thread only: listeners waiting for one decode key. */
+    private val pending = mutableMapOf<String, MutableList<(Bitmap?) -> Unit>>()
     private val failed = mutableSetOf<String>()
     private val diskGuard = Any()
     fun clearFailures() { failed.clear() }
@@ -35,18 +36,51 @@ class CoverImages(private val directory: File) {
 
     fun bind(view: CoverView, url: String?, pixels: Int) {
         if (url == null || !PublisherUrls.image(url)) return
-        val target = pixels.coerceIn(48, 1024)
+        val target = target(pixels)
         val key = "$url@$target"
         view.tag = key
         memory.get(key)?.let { view.setImageBitmap(it); return }
         view.loadWhenDrawn = { load(view, url, target, key) }
     }
 
+    /** A decoded cover already in the memory cache, without starting any work. */
+    fun cached(url: String?, pixels: Int): Bitmap? =
+        url?.takeIf(PublisherUrls::image)?.let { memory.get("$it@${target(pixels)}") }
+
+    /**
+     * Main-thread callback API for Compose: [onResult] runs once on the main thread with the
+     * bitmap, or `null` for a rejected URL or failed download/decode. The returned function
+     * unregisters a request that has not completed yet (for example when the key changes).
+     */
+    fun request(url: String?, pixels: Int, onResult: (Bitmap?) -> Unit): () -> Unit {
+        if (url == null || !PublisherUrls.image(url)) { onResult(null); return {} }
+        val target = target(pixels)
+        val key = "$url@$target"
+        memory.get(key)?.let { onResult(it); return {} }
+        if (key in failed) { onResult(null); return {} }
+        var active = true
+        val listener: (Bitmap?) -> Unit = { if (active) onResult(it) }
+        enqueue(url, target, key, listener)
+        return {
+            active = false
+            pending[key]?.remove(listener)
+        }
+    }
+
+    private fun target(pixels: Int) = pixels.coerceIn(48, 1024)
+
     private fun load(view: ImageView, url: String, target: Int, key: String) {
         memory.get(key)?.let { view.setImageBitmap(it); return }
         if (key in failed) return
-        pending[key]?.let { it.add(WeakReference(view)); return }
-        pending[key] = mutableListOf(WeakReference(view))
+        val reference = WeakReference(view)
+        enqueue(url, target, key) { bitmap ->
+            reference.get()?.takeIf { it.tag == key }?.let { if (bitmap != null) it.setImageBitmap(bitmap) }
+        }
+    }
+
+    private fun enqueue(url: String, target: Int, key: String, listener: (Bitmap?) -> Unit) {
+        pending[key]?.let { it.add(listener); return }
+        pending[key] = mutableListOf(listener)
         worker.execute {
             val bitmap = runCatching {
                 val destination = file(url)
@@ -68,9 +102,7 @@ class CoverImages(private val directory: File) {
             }.getOrNull()
             main.post {
                 if (bitmap != null) memory.put(key, bitmap) else failed.add(key)
-                pending.remove(key)?.forEach { reference ->
-                    reference.get()?.takeIf { it.tag == key }?.let { if (bitmap != null) it.setImageBitmap(bitmap) }
-                }
+                pending.remove(key)?.toList()?.forEach { it(bitmap) }
             }
         }
     }

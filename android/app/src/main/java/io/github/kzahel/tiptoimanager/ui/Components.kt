@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -363,36 +364,40 @@ fun FallbackCoverArt(title: String, kind: ProductKind, seed: Int, modifier: Modi
     val pattern = Math.floorMod(seed / coverPalettes.size, 4)
     val monogram = title.trim().firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "♪"
     val description = stringResource(R.string.ui_cover_of_1_s, title)
-    Box(
+    BoxWithConstraints(
         modifier
             .aspectRatio(3f / 4f)
             .clip(MaterialTheme.shapes.medium)
             .drawBehind { drawCoverPattern(palette, pattern) }
             .clearAndSetSemantics { contentDescription = description },
     ) {
+        // Thumbnails (list rows, hero cards) show only the monogram; the title sits beside them.
+        val compact = maxWidth < 96.dp
         Text(
             monogram,
             color = palette.ink.copy(alpha = 0.9f),
-            style = MaterialTheme.typography.displayMedium,
+            style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displayMedium,
             fontWeight = FontWeight.Black,
-            modifier = Modifier.align(Alignment.Center).padding(bottom = 24.dp),
+            modifier = Modifier.align(Alignment.Center).padding(bottom = if (compact) 0.dp else 24.dp),
         )
-        Box(
-            Modifier.align(Alignment.TopStart).padding(8.dp).size(28.dp).background(palette.ink.copy(alpha = 0.18f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) { Icon(kindGlyph(kind), contentDescription = null, tint = palette.ink, modifier = Modifier.size(18.dp)) }
-        Text(
-            title,
-            color = palette.ink,
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .background(Color.Black.copy(alpha = if (palette.ink == Color.White) 0.22f else 0.06f))
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-        )
+        if (!compact) {
+            Box(
+                Modifier.align(Alignment.TopStart).padding(8.dp).size(28.dp).background(palette.ink.copy(alpha = 0.18f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { Icon(kindGlyph(kind), contentDescription = null, tint = palette.ink, modifier = Modifier.size(18.dp)) }
+            Text(
+                title,
+                color = palette.ink,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = if (palette.ink == Color.White) 0.22f else 0.06f))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            )
+        }
     }
 }
 

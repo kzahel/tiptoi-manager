@@ -32,6 +32,12 @@ JVM storage tests use synthetic files to check backup retention during
 pen swaps, source content changes, and provider delete or confirmation
 failures. They also reload and restore a verified backup offline.
 
+The M3 Compose `PenStorageScreen` (not yet shown by `MainActivity`; see
+[navigation](navigation.md#pen-screens-m3-slice-3)) keeps the same flow: its
+destructive confirmation states the freed size and that a SHA-256-verified phone
+backup is saved before deletion, Remove is disabled while the pen is
+disconnected, and the support file is labeled *Protected*.
+
 ## Dates and sorting
 
 Installed books offers Title, File date · oldest first, File date · newest first,

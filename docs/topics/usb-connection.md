@@ -30,6 +30,13 @@ The app never opens a raw USB interface, takes over the system's storage driver,
 or requests all-files access. The picker still controls the actual selected
 location; the suggested volume does not bypass consent or identity validation.
 
+The M3 Compose `ConnectWizardScreen` renders the same three steps from a
+headless `ConnectStep` and adds an annotated drawing of Android's picker that
+points at **Use this folder / Allow** (see
+[navigation](navigation.md#pen-screens-m3-slice-3)). It is not yet shown by
+`MainActivity`, and it is UI only: picker launch, grants and identity validation
+stay in the existing flow above.
+
 ## Storage adapters
 
 `PenStorage` exposes URI-based scans and transfers to the app. It delegates

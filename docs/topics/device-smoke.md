@@ -47,12 +47,13 @@ so the commands above are unchanged. On an emulator:
 
 ```sh
 adb -s YOUR_EMULATOR shell am instrument -w -r \
-  -e class io.github.kzahel.tiptoimanager.ui.ComposeShellTest \
+  -e class io.github.kzahel.tiptoimanager.ui.ComposeShellTest,io.github.kzahel.tiptoimanager.ui.PenScreensTest \
   io.github.kzahel.tiptoimanager.debug.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
 Success ends with `OK (N tests)` and `INSTRUMENTATION_CODE: -1`. These tests
-render Compose components with synthetic state only; they do not touch storage.
+render Compose components and Pen screens (in Light and Dark) with synthetic
+state only; they do not touch storage.
 
 ## Physical pens
 

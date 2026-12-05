@@ -245,5 +245,18 @@ class UiDecisionsTest {
         assertTrue(imports.toString(), imports.none { it.contains(" android.") || it.contains(" androidx.") })
     }
 
+    @Test fun connectStepFollowsMountReadAndRecognition() {
+        assertEquals(ConnectStep.PLUG_IN, resolveConnectStep(volumeMounted = false, reading = false, needsRetry = false, penReady = false))
+        assertEquals(ConnectStep.ALLOW_ACCESS, resolveConnectStep(volumeMounted = true, reading = false, needsRetry = false, penReady = false))
+        assertEquals(ConnectStep.ALLOW_ACCESS, resolveConnectStep(volumeMounted = false, reading = true, needsRetry = false, penReady = false))
+        // A canceled picker or a non-pen folder stays on the access step for a retry.
+        assertEquals(ConnectStep.ALLOW_ACCESS, resolveConnectStep(volumeMounted = false, reading = false, needsRetry = true, penReady = false))
+        assertEquals(ConnectStep.ALLOW_ACCESS, resolveConnectStep(volumeMounted = true, reading = false, needsRetry = true, penReady = true))
+        assertEquals(ConnectStep.ALLOW_ACCESS, resolveConnectStep(volumeMounted = true, reading = true, needsRetry = false, penReady = true))
+        assertEquals(ConnectStep.READY, resolveConnectStep(volumeMounted = true, reading = false, needsRetry = false, penReady = true))
+        assertEquals(ConnectStep.READY, resolveConnectStep(volumeMounted = false, reading = false, needsRetry = false, penReady = true))
+        assertEquals(listOf(1, 2, 3), ConnectStep.entries.map { it.number })
+    }
+
     private fun bytes(vararg values: Int) = ByteArray(values.size) { values[it].toByte() }
 }

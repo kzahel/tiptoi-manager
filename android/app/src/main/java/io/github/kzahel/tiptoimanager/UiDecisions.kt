@@ -209,6 +209,24 @@ fun canAutoInstallEntry(
     return installedFiles.none { it.name.equals(entry.filename, true) || it.name.equals(legacyName, true) }
 }
 
+/** The guided connection flow: 1. Plug in, 2. Allow access, 3. Ready. */
+enum class ConnectStep {
+    PLUG_IN, ALLOW_ACCESS, READY;
+
+    val number: Int get() = ordinal + 1
+}
+
+/**
+ * A recognized pen with no pending read or error is ready. A mounted removable volume, a read in
+ * progress, or a failed/canceled picker stays on the access step so the user can retry; otherwise
+ * the wizard waits for the plug. A mounted volume is never assumed to be the pen.
+ */
+fun resolveConnectStep(volumeMounted: Boolean, reading: Boolean, needsRetry: Boolean, penReady: Boolean): ConnectStep = when {
+    penReady && !reading && !needsRetry -> ConnectStep.READY
+    volumeMounted || reading || needsRetry -> ConnectStep.ALLOW_ACCESS
+    else -> ConnectStep.PLUG_IN
+}
+
 /**
  * Explicit saved choices win. Upgrading users with existing local state keep the historical
  * [AudioRetention.KEEP] default; brand-new installs start with [AudioRetention.TRANSFER_ONLY].

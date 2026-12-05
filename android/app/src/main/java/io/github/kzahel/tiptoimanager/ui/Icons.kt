@@ -36,6 +36,28 @@ object PenIcons {
         lineIcon("Warning") { poly(12f, 3f, 22f, 20f, 2f, 20f, 12f, 3f); line(12f, 9f, 12f, 14f); line(12f, 17f, 12f, 17.1f) }
     }
     val Chevron: ImageVector by lazy { lineIcon("Chevron") { poly(9f, 6f, 15f, 12f, 9f, 18f) } }
+    val ChevronDown: ImageVector by lazy { lineIcon("ChevronDown") { poly(6f, 9f, 12f, 15f, 18f, 9f) } }
+    val Back: ImageVector by lazy { lineIcon("Back") { line(20f, 12f, 4f, 12f); poly(10f, 6f, 4f, 12f, 10f, 18f) } }
+    val Usb: ImageVector by lazy {
+        lineIcon("Usb") {
+            poly(8f, 3f, 16f, 3f, 16f, 9f, 8f, 9f, 8f, 3f)
+            poly(6f, 9f, 18f, 9f, 18f, 15f, 15f, 18f, 9f, 18f, 6f, 15f, 6f, 9f)
+            line(12f, 18f, 12f, 22f)
+            line(10.5f, 5.5f, 10.5f, 6.5f); line(13.5f, 5.5f, 13.5f, 6.5f)
+        }
+    }
+    val Search: ImageVector by lazy {
+        lineIcon("Search") { poly(10f, 4f, 15f, 6f, 16f, 11f, 13f, 15f, 8f, 15f, 4f, 11f, 5f, 6f, 10f, 4f); line(14.5f, 14.5f, 20f, 20f) }
+    }
+    val Folder: ImageVector by lazy {
+        lineIcon("Folder") { poly(3f, 6f, 9f, 6f, 11f, 8f, 21f, 8f, 21f, 19f, 3f, 19f, 3f, 6f) }
+    }
+    val File: ImageVector by lazy {
+        lineIcon("File") { poly(6f, 3f, 14f, 3f, 19f, 8f, 19f, 21f, 6f, 21f, 6f, 3f); poly(14f, 3f, 14f, 8f, 19f, 8f) }
+    }
+    val Storage: ImageVector by lazy {
+        lineIcon("Storage") { poly(4f, 6f, 20f, 6f, 20f, 18f, 4f, 18f, 4f, 6f); line(4f, 12f, 20f, 12f); line(7f, 9f, 8f, 9f); line(7f, 15f, 8f, 15f) }
+    }
 
     private fun lineIcon(name: String, width: Float = 1.8f, block: PathBuilder.() -> Unit): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).path(

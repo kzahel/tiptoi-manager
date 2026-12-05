@@ -15,3 +15,9 @@ multi-pen controls, and non-blocking transfer progress in
 and [`m3-compose-ui-covers-and-i18n.md`](../docs/milestones/m3-compose-ui-covers-and-i18n.md).
 
 Found 2026-12-04 while reviewing user feedback and planning post-launch UX improvements.
+
+Progress 2026-12-05: the M3 Compose Pen tab screens (connect wizard with the
+annotated Allow diagram, simplified Pen Home with hidden multi-pen controls,
+1-tap waiting/tapped-title hero cards, and Storage) exist behind JVM and Compose
+UI tests but are not shown until `MainActivity` cuts over in a later slice; the
+shipped flow is unchanged.

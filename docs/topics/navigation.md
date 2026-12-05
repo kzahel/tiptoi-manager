@@ -104,3 +104,51 @@ not yet shown by `MainActivity`; later slices build screens on it and cut over.
   (tab names, sheet copy) are caller-supplied until the M3 string expansion.
 - `ComposeShellTest` runs with the test APK's second runner; see
   [device smoke](device-smoke.md#compose-ui-tests).
+
+### Pen screens (M3 Slice 3)
+
+Stateless Compose screens for the Pen tab, still not shown by `MainActivity`
+(Slice 5 cuts over). `buildPenScreenModel` (`ui/PenScreenModel.kt`, no Compose
+imports, covered by `PenScreenModelTest`) turns pen profiles, the viewed pen's
+plan, resolved `system/download.log` taps and catalog lookups into one immutable
+`PenScreenModel`; `ManagerApp.penScreenModel(session, dismissedTapIds)` wires it
+to the app.
+
+- **`ConnectWizardScreen`** shows the 3-step flow (Plug in → Allow access →
+  Ready) for a caller-derived `ConnectStep` (`resolveConnectStep` in
+  `UiDecisions.kt`). Step 1 has an expandable cable note that separates power
+  from data without blaming every detection failure on the cable. Step 2 is one
+  sentence plus `SafPickerDiagram`, an original drawing of Android's picker on
+  the pen root with dimmed folders and a callout arrow pointing at the
+  highlighted **Use this folder / Allow** button. A canceled picker or non-pen
+  folder shows an error banner and stays on step 2. Manual folder choice stays
+  available.
+- **`PenHomeScreen`** shows a plain title with 0–1 known pens. With 2+ pens it
+  shows a switcher pill opening `PenSwitcherSheet` (avatar, connected or last
+  seen, % free). No known pen shows a welcome hero with **Connect your pen**. The
+  pen hero card has the Farm USB avatar, connection status, a labeled
+  **Rename** button (`TextInputSheet`) and a tappable storage glance (% free,
+  free bytes, installed count, ~N more titles; "capacity unknown" without a
+  total). Hero cards cover a child-tapped missing title (`Ready`: cover, size,
+  the per-pen *Always download & install tapped titles* checkbox, Cancel for
+  this session only, **Put on pen**; `Ambiguous`/`Unknown`: explanation only,
+  never installed) and waiting planned additions (**Install N waiting** only
+  when connected, conflict-free, serial-recognized and fitting; **Review** with
+  2+ pens or conflicts; an info card while disconnected). The installed list is
+  a `LazyColumn` with search and Title / Largest / Newest file / Oldest file
+  sorts (`PenSort`), with no item cap.
+- **`PenStorageScreen`** shows the free/total breakdown, the honest file-date
+  note, and a Largest / Oldest file date / Title list. **Remove** opens a
+  destructive `ActionConfirmSheet` naming the freed size and the SHA-256
+  verified phone backup taken before deletion. It is disabled while the pen is
+  disconnected, and the shared support file (`WissenManage.gme` / ID 14999)
+  shows *Protected* instead, even if a caller mislabels it removable.
+- **`BookCover`** (`ui/BookCover.kt`) loads publisher art through the existing
+  bounded `CoverImages` cache via `LocalCoverImages`. The request is canceled
+  when the URL or tile size changes. Demo art renders directly; loading,
+  offline and unmatched titles show `FallbackCoverArt`.
+- New copy without a string resource is interim English in `ui/PenCopy.kt`
+  until the Slice 6 EN/DE/FR/IT expansion; existing localized `connect_*`,
+  rename, storage and removal resources are reused.
+- `PenScreensTest` runs every case in Light and Dark; see
+  [device smoke](device-smoke.md#compose-ui-tests).
