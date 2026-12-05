@@ -19,8 +19,14 @@ Android Clear app storage operation.
 
 ## Retention
 
-**Keep downloads** is the default. Downloads are verified and retained for
-later offline installation, including reuse across pens.
+An explicit saved choice always wins. Without one, the default is resolved
+once at startup and saved in app preferences. Updated installs and installs
+with existing local state (pen profiles, a catalog, metadata, downloads,
+backups or a saved tree/selection) keep the historical **Keep downloads**
+default. Android's package install and update times identify upgrades even
+when no local content has been saved. Brand-new installs start in **Transfer
+only**. **Keep downloads** retains verified
+downloads for later offline installation, including reuse across pens.
 
 **Transfer only** offers Download & install for an absent title. A connected pen
 and sufficient reported pen space are checked before downloading. The audio is

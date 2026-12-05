@@ -15,6 +15,8 @@ data class PenSessionState(
     val viewedProfile get() = knownProfiles.find { it.id == selectedProfileId }
     val viewedPen get() = displayConnection?.takeIf { it.identity.key == viewedProfile?.identity?.key }
     val connectedName get() = displayConnection?.let { live -> knownProfiles.find { it.identity.key == live.identity.key }?.name }
+    /** Audio IDs read from the connected pen's `system/download.log`; never written back. */
+    val pendingTapAudioIds: List<Int> get() = displayConnection?.pendingTapAudioIds.orEmpty()
 }
 
 class PenSessionStore(val profiles: PenProfiles, private val preferences: SharedPreferences) {
@@ -59,7 +61,7 @@ class PenSessionStore(val profiles: PenProfiles, private val preferences: Shared
         val choose = select ?: (pen?.identity?.key != snapshot.identity.key)
         val profile = profiles.observe(snapshot.identity, snapshot.fingerprint, snapshot.tree.toString(), snapshot.files.map {
             SavedPenFile(it.name, it.size, it.id, it.problem, it.modifiedAt)
-        }, snapshot.free, System.currentTimeMillis())
+        }, snapshot.free, System.currentTimeMillis(), snapshot.totalBytes)
         pen = snapshot
         tree = snapshot.tree
         preferences.edit().putString("tree", snapshot.tree.toString()).apply()
@@ -76,6 +78,23 @@ class PenSessionStore(val profiles: PenProfiles, private val preferences: Shared
         publish()
     }
 
+    /** App-wide display preferences, observable directly by Compose. */
+    val themePreference = ObservableState(ThemePreference.parse(preferences.getString(THEME_PREFERENCE, null)))
+    val catalogLanguages = ObservableState(CatalogLanguage.parseSet(preferences.getString(CATALOG_LANGUAGES, null)))
+
+    @Synchronized
+    internal fun setThemePreference(value: ThemePreference) {
+        preferences.edit().putString(THEME_PREFERENCE, value.name).apply()
+        themePreference.publish(value)
+    }
+
+    @Synchronized
+    internal fun setCatalogLanguages(value: Set<CatalogLanguage>) {
+        val serialized = CatalogLanguage.serializeSet(value)
+        preferences.edit().putString(CATALOG_LANGUAGES, serialized).apply()
+        catalogLanguages.publish(CatalogLanguage.parseSet(serialized))
+    }
+
     private fun saveSelection(id: String?) {
         realSelection = id
         preferences.edit().putString("selectedProfile", id).apply()
@@ -86,5 +105,10 @@ class PenSessionStore(val profiles: PenProfiles, private val preferences: Shared
         state.publish(PenSessionState(tree, pen, demoSelection ?: realSelection, demo,
             if (demo) DemoLibrary.pens else profiles.all, if (demo) DemoLibrary.connected else pen,
             if (demo) DemoLibrary.entries else profiles.family))
+    }
+
+    companion object {
+        const val THEME_PREFERENCE = "themePreference"
+        const val CATALOG_LANGUAGES = "catalogLanguages"
     }
 }

@@ -35,6 +35,25 @@ internal interface PenVolume {
 
     fun delete(docId: String): Boolean
     fun freeBytes(treeId: String, entries: List<VolumeEntry>): Long?
+
+    /** Read-only volume capacity, when the provider exposes it. */
+    fun totalBytes(treeId: String, entries: List<VolumeEntry>): Long? = null
+
+    /**
+     * Reads a small file below the pen's `system/` folder strictly read-only. Returns null when it is
+     * absent, unreadable or larger than [PendingTapRequests.MAX_LOG_BYTES]. Never creates, modifies or
+     * deletes anything inside `system/`.
+     */
+    fun readSystemFile(treeId: String, relativePath: String): ByteArray? = null
+}
+
+/** `system/<name>` paths with plain segments only; rejects traversal, hidden and empty segments. */
+internal fun systemPathSegments(relativePath: String): List<String>? {
+    val segments = relativePath.split('/')
+    return segments.takeIf {
+        it.size in 2..4 && it.first().equals("system", true) &&
+            it.all { s -> s.isNotEmpty() && !s.startsWith('.') && s.none { c -> c == '\\' || c.code < 32 } }
+    }
 }
 
 /** The rename succeeded, but the provider could not supply the resulting entry. */

@@ -1,0 +1,218 @@
+package io.github.kzahel.tiptoimanager
+
+/*
+ * Headless UI decisions for the M3 Compose screens. This file must stay free of `android.*` and
+ * `androidx.*` imports so the rules remain JVM-testable and portable to a future KMP/iOS target.
+ */
+
+enum class ThemePreference {
+    SYSTEM, LIGHT, DARK;
+
+    companion object {
+        fun parse(raw: String?): ThemePreference =
+            entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: SYSTEM
+    }
+}
+
+/**
+ * Publisher catalog feeds, independent of the app UI language. Only `de_DE` is anonymously
+ * available today ([liveSupported]); FR/IT feeds need a publisher-supported source first.
+ */
+enum class CatalogLanguage(val code: String, val liveSupported: Boolean) {
+    DE("de_DE", true), FR("fr_FR", false), IT("it_IT", false);
+
+    companion object {
+        val DEFAULT: Set<CatalogLanguage> = setOf(DE)
+
+        /** Accepts codes or enum names, comma separated. Never returns an empty set. */
+        fun parseSet(raw: String?): Set<CatalogLanguage> {
+            val parsed = raw.orEmpty().split(',').mapNotNull { token ->
+                val value = token.trim()
+                entries.firstOrNull { it.code.equals(value, true) || it.name.equals(value, true) }
+            }.toSet()
+            return parsed.ifEmpty { DEFAULT }
+        }
+
+        fun serializeSet(langs: Set<CatalogLanguage>): String =
+            langs.ifEmpty { DEFAULT }.sortedBy { it.ordinal }.joinToString(",") { it.code }
+    }
+}
+
+enum class ProductKind { BOOK, GAME, AUDIO, CUSTOM, TITLE }
+
+private const val SUPPORT_AUDIO_ID = 14999
+private fun supportFile(filename: String, audioId: Int?) =
+    audioId == SUPPORT_AUDIO_ID || filename.equals("WissenManage.gme", true)
+
+private val audioCategories = setOf("hörbücher", "hörbuch", "lieder", "hörspiele")
+private val gameCategories = setOf("spiele", "spielwelten", "spielfiguren", "puzzle")
+private val bookCategories = setOf("bücher", "adventskalender")
+private val strongAudioClue = Regex("hörbuch|hoerbuch|hörspiel|hoerspiel|audiobook")
+private val gameClue = Regex("""(?:^|[^\p{L}])(?:(?:brett|lern|karten|würfel|gesellschafts)?spiele?|spielwelten?|spielfiguren?|games?|quiz|memory|puzzles?|wettstreit|rallye)(?:$|[^\p{L}])""")
+private val audioClue = Regex("lieder|songs|audio")
+private val bookClue = Regex("buch|bücher|buecher|book")
+
+/**
+ * Prefers publisher `categories` (for example `Spiele` for *Wettstreit im Hexenwald*), then
+ * series/title/filename clues. Files absent from the catalog without metadata are [ProductKind.CUSTOM];
+ * the shared support file and anything without a clue stay neutral ([ProductKind.TITLE]).
+ */
+fun classifyProductKind(book: BookInfo?, filename: String, audioId: Int?, inCatalog: Boolean): ProductKind {
+    if (supportFile(filename, audioId)) return ProductKind.TITLE
+    val categories = book?.categories.orEmpty().map { it.trim().lowercase() }
+    when {
+        categories.any { it in audioCategories } -> return ProductKind.AUDIO
+        categories.any { it in gameCategories } -> return ProductKind.GAME
+        categories.any { it in bookCategories } -> return ProductKind.BOOK
+    }
+    if (book == null && !inCatalog) return ProductKind.CUSTOM
+    val text = listOfNotNull(book?.title, book?.series, filename.substringBeforeLast('.').replace('_', ' '))
+        .joinToString(" ").lowercase()
+    return when {
+        strongAudioClue.containsMatchIn(text) -> ProductKind.AUDIO
+        gameClue.containsMatchIn(text) -> ProductKind.GAME
+        audioClue.containsMatchIn(text) -> ProductKind.AUDIO
+        bookClue.containsMatchIn(text) -> ProductKind.BOOK
+        else -> ProductKind.TITLE
+    }
+}
+
+/** Space facts only; no playback history is inferred. */
+data class PenStorageSummary(
+    val freeBytes: Long?,
+    val audioBytes: Long,
+    val totalBytes: Long?,
+    val percentFree: Int?,
+    val estimatedTitlesRemaining: Int?,
+)
+
+fun summarizePenStorage(
+    freeBytes: Long?,
+    audioBytes: Long,
+    totalBytes: Long? = null,
+    typicalTitleBytes: Long = 45L * 1024 * 1024,
+): PenStorageSummary {
+    val free = freeBytes?.coerceAtLeast(0)
+    val total = totalBytes?.takeIf { it > 0 }
+    val percent = if (free != null && total != null) {
+        // Compare against ceil(total * percent / 100) without overflowing the multiplication.
+        (100 downTo 1).firstOrNull { free >= total / 100 * it + (total % 100 * it + 99) / 100 } ?: 0
+    } else null
+    val titles = if (free != null && typicalTitleBytes > 0) {
+        (free / typicalTitleBytes).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    } else null
+    return PenStorageSummary(free, audioBytes.coerceAtLeast(0), total, percent, titles)
+}
+
+enum class PrimaryTitleAction { INSTALL_NOW, QUEUE_FOR_PEN, QUEUED_FOR_PEN, TRANSFERRING, INSTALLED, RESTORE_OFFLINE }
+
+/**
+ * An active transfer always shows inline progress. With a pen connected, a verified phone backup
+ * restores without the network; disconnected titles can only be queued for the next connection.
+ */
+fun resolvePrimaryTitleAction(
+    installedOnPen: Boolean,
+    queuedForPen: Boolean,
+    isTransferring: Boolean,
+    penConnected: Boolean,
+    hasOfflineBackup: Boolean,
+): PrimaryTitleAction = when {
+    isTransferring -> PrimaryTitleAction.TRANSFERRING
+    installedOnPen -> PrimaryTitleAction.INSTALLED
+    penConnected && hasOfflineBackup -> PrimaryTitleAction.RESTORE_OFFLINE
+    penConnected -> PrimaryTitleAction.INSTALL_NOW
+    queuedForPen -> PrimaryTitleAction.QUEUED_FOR_PEN
+    else -> PrimaryTitleAction.QUEUE_FOR_PEN
+}
+
+private fun CatalogEntry.isInstalledOn(file: SavedPenFile): Boolean =
+    file.id == id && matchesFile(file.name, file.id)
+
+object MultiPenDisclosure {
+    fun showMultiPenControls(knownPenCount: Int): Boolean = knownPenCount > 1
+
+    data class PenSelectionOption(val profileId: String, val name: String, val installed: Boolean, val selected: Boolean)
+
+    fun penSelectionOptions(entry: CatalogEntry, profiles: List<PenProfile>, family: List<CatalogEntry>): List<PenSelectionOption> {
+        val inFamily = family.any { sameSelection(it, entry) }
+        return profiles.map { profile ->
+            PenSelectionOption(
+                profileId = profile.id,
+                name = profile.name,
+                installed = profile.files.any(entry::isInstalledOn),
+                selected = (profile.useFamily && inFamily) || profile.additions.any { sameSelection(it, entry) },
+            )
+        }
+    }
+
+    fun isSelectedForAllPens(options: List<PenSelectionOption>): Boolean = options.isNotEmpty() && options.all { it.selected }
+}
+
+/**
+ * Read-only interpretation of the pen's `system/download.log`. Hardware evidence covers one
+ * request (`d1 00` = audio ID 209); multi-item queues are not assumed beyond preserving order.
+ */
+object PendingTapRequests {
+    const val DOWNLOAD_LOG = "system/download.log"
+    const val MAX_LOG_BYTES = 512
+
+    fun parseDownloadLog(bytes: ByteArray?): List<Int> {
+        if (bytes == null || bytes.isEmpty() || bytes.size % 2 != 0 || bytes.size > MAX_LOG_BYTES) return emptyList()
+        return (bytes.indices step 2).map { i -> (bytes[i].toInt() and 0xff) or ((bytes[i + 1].toInt() and 0xff) shl 8) }
+            .filter(::isTapAudioId)
+            .distinct()
+    }
+}
+
+private fun isTapAudioId(id: Int): Boolean = id in 1 until 0xffff && id != SUPPORT_AUDIO_ID
+
+sealed interface ResolvedTapRequest {
+    val audioId: Int
+    data class Ready(override val audioId: Int, val entry: CatalogEntry) : ResolvedTapRequest
+    data class Ambiguous(override val audioId: Int, val candidates: List<CatalogEntry>) : ResolvedTapRequest
+    data class Unknown(override val audioId: Int) : ResolvedTapRequest
+}
+
+/**
+ * Never guesses: [ResolvedTapRequest.Ready] needs exactly one non-support catalog entry for the ID.
+ * Several filenames (companions, figures) or several versions of one filename are ambiguous.
+ */
+fun resolveTapRequests(audioIds: List<Int>, catalog: List<CatalogEntry>, installedFiles: List<SavedPenFile>): List<ResolvedTapRequest> =
+    audioIds.distinct().filter(::isTapAudioId).mapNotNull { id ->
+        val candidates = catalog.filter { it.id == id && !supportFile(it.filename, it.id) }.distinct()
+        val entry = candidates.singleOrNull()
+        when {
+            entry != null -> if (installedFiles.any(entry::isInstalledOn)) null else ResolvedTapRequest.Ready(id, entry)
+            candidates.isNotEmpty() -> ResolvedTapRequest.Ambiguous(id, candidates)
+            else -> ResolvedTapRequest.Unknown(id)
+        }
+    }
+
+/**
+ * [matchingCandidates] contains every candidate for the request before choosing an entry. For a
+ * tap, match by audio ID. For a queued title, check the selection for competing destination files.
+ */
+fun canAutoInstallEntry(
+    entry: CatalogEntry,
+    matchingCandidates: List<CatalogEntry>,
+    installedFiles: List<SavedPenFile>,
+    freeBytes: Long?,
+    autoEnabled: Boolean,
+    safetyMarginBytes: Long = 4L * 1024 * 1024,
+): Boolean {
+    if (!autoEnabled || matchingCandidates.distinct().singleOrNull() != entry ||
+        !BookActions.removable(entry.filename, entry.id) || entry.size <= 0 ||
+        safetyMarginBytes < 0 || freeBytes == null || freeBytes < safetyMarginBytes ||
+        freeBytes - safetyMarginBytes < entry.size) return false
+
+    val legacyName = entry.legacyFilename
+    return installedFiles.none { it.name.equals(entry.filename, true) || it.name.equals(legacyName, true) }
+}
+
+/**
+ * Explicit saved choices win. Upgrading users with existing local state keep the historical
+ * [AudioRetention.KEEP] default; brand-new installs start with [AudioRetention.TRANSFER_ONLY].
+ */
+fun resolveInitialAudioRetention(savedPreference: String?, hasExistingUserState: Boolean): AudioRetention =
+    AudioRetention.entries.firstOrNull { it.name == savedPreference }
+        ?: if (hasExistingUserState) AudioRetention.KEEP else AudioRetention.TRANSFER_ONLY

@@ -21,6 +21,8 @@ internal data class PenVolumeSnapshot(
     val files: List<PenVolumeFile>,
     val free: Long?,
     val identity: PenIdentity,
+    val total: Long? = null,
+    val pendingTapAudioIds: List<Int> = emptyList(),
 )
 
 internal class PenStorageCore(private val volume: PenVolume, private val localOps: LocalStorageOps) {
@@ -36,7 +38,11 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
     private fun fingerprint(entries: List<VolumeEntry>) = sha256(metadata(entries))
     fun identify(treeId: String): Pair<String, PenIdentity> = metadata(volume.list(treeId)).let { sha256(it) to PenIdentity.parse(it) }
 
-    fun scan(treeId: String): PenVolumeSnapshot {
+    /**
+     * [details] adds read-only capacity and `system/download.log` requests for display. Safety
+     * rescans inside transfers skip them; they only compare identity and inventory.
+     */
+    fun scan(treeId: String, details: Boolean = true): PenVolumeSnapshot {
         val entries = volume.list(treeId)
         val raw = metadata(entries)
         val identity = PenIdentity.parse(raw)
@@ -52,7 +58,11 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
             PenVolumeFile(entry.id, entry.name, entry.size, id, problem, entry.modifiedAt)
         }.sortedBy { it.name.lowercase() }
         val free = volume.freeBytes(treeId, entries)
-        return PenVolumeSnapshot(treeId, sha256(raw), files, free, identity)
+        if (!details) return PenVolumeSnapshot(treeId, sha256(raw), files, free, identity)
+        val total = runCatching { volume.totalBytes(treeId, entries) }.getOrNull()?.takeIf { it > 0 }
+        val taps = PendingTapRequests.parseDownloadLog(
+            runCatching { volume.readSystemFile(treeId, PendingTapRequests.DOWNLOAD_LOG) }.getOrNull())
+        return PenVolumeSnapshot(treeId, sha256(raw), files, free, identity, total, taps)
     }
 
     fun install(snapshot: PenVolumeSnapshot, entry: CatalogEntry, cached: File, progress: (String, Long) -> Unit) =
@@ -103,7 +113,7 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
         cancel.checkCancelled()
         check(BookActions.removable(selected.name, selected.id)) { t(R.string.error_shared_support_files_cannot_be_removed_here) }
         check(snapshot.files.any { sameFile(it, selected) }) { t(R.string.error_select_a_file_from_the_scanned_pen_first) }
-        val fresh = scan(snapshot.treeId)
+        val fresh = scan(snapshot.treeId, details = false)
         check(fresh.fingerprint == snapshot.fingerprint) { t(R.string.error_the_connected_pen_changed_scan_again) }
         val target = fresh.files.singleOrNull { sameFile(it, selected) }
             ?: error(t(R.string.error_this_file_changed_since_the_scan_scan_again_before_removing_it))
@@ -140,7 +150,7 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
             verified = true // From here, retain the backup even when delete or confirmation fails.
             progress(t(R.string.msg_rechecking_pen_file), 0)
             cancel.checkCancelled()
-            val current = scan(snapshot.treeId)
+            val current = scan(snapshot.treeId, details = false)
             check(current.fingerprint == snapshot.fingerprint && current.files.any { sameFile(it, target) }) {
                 t(R.string.msg_the_pen_or_file_changed_the_backup_is_safe_the_file_was_not_removed)
             }
@@ -152,7 +162,7 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
             progress(t(R.string.msg_removing_from_pen), target.size)
             cancel.checkCancelled()
             check(volume.delete(target.docId)) { t(R.string.error_removal_was_not_confirmed_the_phone_backup_is_safe_scan_again) }
-            val after = scan(snapshot.treeId)
+            val after = scan(snapshot.treeId, details = false)
             check(after.fingerprint == snapshot.fingerprint && after.files.none { it.name.equals(target.name, true) }) {
                 t(R.string.msg_removal_could_not_be_confirmed_the_phone_backup_is_safe_scan_again)
             }
@@ -174,7 +184,7 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
                              uniqueProductId: Int? = null, alternate: Pair<String, Int>? = null) {
         cancel.checkCancelled()
         require(Catalog.safeFilename(filename))
-        val fresh = scan(snapshot.treeId)
+        val fresh = scan(snapshot.treeId, details = false)
         check(fresh.fingerprint == snapshot.fingerprint) { t(R.string.error_the_connected_pen_changed_scan_it_again) }
         fun matchesAlternate(file: PenVolumeFile): Boolean = alternate != null && file.name.equals(alternate.first, true) &&
             (file.id == null || file.id == alternate.second)
@@ -204,11 +214,11 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
                 RawIntegrity.inspect(it, size, cancel) { bytes -> progress(t(R.string.msg_reading_back_from_pen), bytes) }
             } ?: error(t(R.string.error_could_not_verify_the_transferred_file))
             check(checked.sha256 == sha256) { t(R.string.error_read_back_hash_differs_from_the_phone_copy) }
-            if (uniqueProductId != null) checkUnusedProduct(scan(snapshot.treeId), uniqueProductId)
+            if (uniqueProductId != null) checkUnusedProduct(scan(snapshot.treeId, details = false), uniqueProductId)
             val currentDocuments = volume.list(snapshot.treeId)
             check(fingerprint(currentDocuments) == snapshot.fingerprint) { t(R.string.error_the_pen_changed_during_installation) }
             val alternateExists = alternate != null && currentDocuments.any { it.name.equals(alternate.first, true) } &&
-                scan(snapshot.treeId).files.any(::matchesAlternate)
+                scan(snapshot.treeId, details = false).files.any(::matchesAlternate)
             check(currentDocuments.none { it.name.equals(filename, true) } && !alternateExists) {
                 t(R.string.error_the_destination_appeared_during_transfer_preserving_it)
             }

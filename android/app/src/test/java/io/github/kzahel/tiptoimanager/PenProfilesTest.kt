@@ -110,6 +110,126 @@ class PenProfilesTest {
         assertThrows(IllegalStateException::class.java) { plan.requireDestination(one.id, one.identity.key, "new-session") }
     }
 
+    @Test fun existingSchemaOneFilesLoadWithDefaultsForNewFields() {
+        val file = File(temporary.newFolder(), "pens.json")
+        val key = "serial:" + "a".repeat(64)
+        file.writeText("""{"schema":1,"family":[],"pens":[{"id":"00000000-0000-4000-8000-000000000001",
+            "identity":{"key":"$key","serialSuffix":"3456","firmware":null,"language":null,"processor":null},
+            "name":"Bedroom","lastSeen":1,"fingerprint":"f","tree":"content://fixture/tree","free":10,
+            "useFamily":true,"additions":[],"files":[]}]}""")
+        val profile = PenProfiles(file).apply { load() }.all.single()
+        assertNull(profile.totalBytes)
+        assertFalse(profile.autoInstallQueued)
+        assertFalse(profile.autoInstallTapped)
+        assertEquals(setOf("f"), profile.fingerprints)
+    }
+
+    @Test fun autoInstallFlagsAndCapacityPersistAndSurviveReconnect() {
+        val file = File(temporary.newFolder(), "pens.json")
+        val store = PenProfiles(file).apply { load() }
+        val bytes = metadata("AB123456")
+        val one = store.observe(PenIdentity.parse(bytes), sha256(bytes), "content://fixture/tree", emptyList(), 1_000, 1, 4_000_000_000)
+        val two = observe(store, "CD654321")
+        store.setAutoInstallQueued(one.id, true)
+        store.setAutoInstallTapped(two.id, true)
+        // A reconnect without capacity information keeps the known capacity and the opt-ins.
+        observe(store, "AB123456")
+        val loaded = PenProfiles(file).apply { load() }
+        val first = loaded.all.single { it.id == one.id }; val second = loaded.all.single { it.id == two.id }
+        assertEquals(4_000_000_000L, first.totalBytes)
+        assertTrue(first.autoInstallQueued); assertFalse(first.autoInstallTapped)
+        assertFalse(second.autoInstallQueued); assertTrue(second.autoInstallTapped)
+        assertNull(second.totalBytes)
+        store.setAutoInstallQueued(one.id, false)
+        assertFalse(PenProfiles(file).apply { load() }.all.single { it.id == one.id }.autoInstallQueued)
+        assertThrows(IllegalArgumentException::class.java) { store.setAutoInstallTapped("missing", true) }
+    }
+
+    @Test fun penCheckboxesMapOntoFamilyAndAdditionsStorage() {
+        val file = File(temporary.newFolder(), "pens.json")
+        val store = PenProfiles(file).apply { load() }
+        val one = observe(store, "AB123456"); val two = observe(store, "CD654321"); val three = observe(store, "EF987654")
+        val a = entry("A.gme")
+        fun selected() = MultiPenDisclosure.penSelectionOptions(a, store.all, store.family).associate { it.profileId to it.selected }
+
+        store.setAllPensSelection(a, true)
+        assertEquals(listOf(a), store.family)
+        assertTrue(selected().values.all { it })
+        assertTrue(store.all.all { it.additions.isEmpty() })
+
+        // Unchecking one pen demotes the family title into the other pens' additions.
+        store.setPenSelection(a, two.id, false)
+        assertEquals(mapOf(one.id to true, two.id to false, three.id to true), selected())
+        assertTrue(store.family.isEmpty())
+        assertEquals(listOf(a), store.all.single { it.id == one.id }.additions)
+        assertTrue(store.all.single { it.id == two.id }.additions.isEmpty())
+
+        store.setPenSelection(a, two.id, true)
+        assertTrue(selected().values.all { it })
+        store.setPenSelection(a, two.id, true) // idempotent
+        assertEquals(listOf(a), store.all.single { it.id == two.id }.additions)
+
+        store.setAllPensSelection(a, false)
+        assertTrue(selected().values.none { it })
+        assertTrue(store.family.isEmpty() && store.all.all { it.additions.isEmpty() })
+
+        // A pen that opted out of the family still gets "All pens" titles through its additions.
+        store.useFamily(three.id, false)
+        store.setAllPensSelection(a, true)
+        assertTrue(selected().values.all { it })
+        assertEquals(listOf(a), store.all.single { it.id == three.id }.additions)
+        assertTrue(store.all.single { it.id == one.id }.additions.isEmpty())
+
+        // Other versions of the same filename on other pens are not touched by a deselect.
+        val b = entry("B.gme"); val bNew = b.copy(version = "2")
+        store.setPenSelection(bNew, one.id, true)
+        store.setPenSelection(b, two.id, true)
+        store.setPenSelection(b, two.id, false)
+        assertEquals(listOf(bNew), store.all.single { it.id == one.id }.additions)
+        assertTrue(store.all.single { it.id == two.id }.additions.isEmpty())
+
+        val loaded = PenProfiles(file).apply { load() }
+        assertEquals(store.family, loaded.family)
+        assertEquals(store.all.map { it.additions }, loaded.all.map { it.additions })
+        assertThrows(IllegalStateException::class.java) { store.setPenSelection(a, "missing", true) }
+    }
+
+    @Test fun uncheckingOptedOutPenLeavesFamilySelectionIntact() {
+        val store = store()
+        val one = observe(store, "AB123456"); val two = observe(store, "CD654321")
+        val a = entry("A.gme")
+        store.useFamily(two.id, false)
+        store.setAllPensSelection(a, true)
+
+        store.setPenSelection(a, two.id, false)
+
+        assertEquals(listOf(a), store.family)
+        assertEquals(listOf(a), store.targets(store.all.single { it.id == one.id }))
+        assertTrue(store.targets(store.all.single { it.id == two.id }).isEmpty())
+        assertEquals(listOf(a), store.targets(observe(store, "EF987654")))
+    }
+
+    @Test fun checkingPensPreservesExplicitSelectionsAndExposesIncompatibleVersions() {
+        val store = store()
+        val pen = observe(store, "AB123456")
+        val a = entry("A.gme")
+        val newVersion = a.copy(version = "2")
+        val otherId = newVersion.copy(id = 78)
+        fun profile() = store.all.single()
+
+        store.setPenSelection(a, pen.id, true)
+        store.setPenSelection(newVersion, pen.id, true)
+        store.setAllPensSelection(otherId, true)
+        store.setAllPensSelection(a, true)
+
+        val targets = store.targets(profile())
+        assertEquals(3, targets.size)
+        assertEquals(setOf(a, newVersion, otherId), targets.toSet())
+        assertEquals(3, PenPlan.create(profile(), targets).conflicts)
+        store.useFamily(pen.id, false)
+        assertEquals(listOf(a, newVersion), store.targets(profile()))
+    }
+
     @Test fun corruptProfilesAreNotSilentlyOverwrittenAndNamesAreValidated() {
         val file = File(temporary.newFolder(), "pens.json").apply { writeText("broken") }
         val store = PenProfiles(file)

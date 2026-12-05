@@ -25,7 +25,8 @@ adb -s YOUR_EMULATOR shell am instrument -w -r -e virtualUsbSuite true \
 
 The suite uses synthetic pen headers and GME data in the debug app's private
 cache. It exercises Android's document queries, file descriptors, free-space
-reporting, verified transfers, backups, profiles, and provider faults. It also
+and capacity reporting, bounded read-only download-log handling, verified
+transfers, backups, profiles, and provider faults. It also
 uses synthetic queue work to verify that the foreground service runs after
 moving the activity to the background, then stops after cancellation and queue
 drain. It cleans up its fixtures after every run. No folder grant or catalog

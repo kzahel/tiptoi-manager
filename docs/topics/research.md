@@ -208,6 +208,19 @@ before-and-after test remains open, along with behavior after repeat taps,
 different missing titles, power cycles, and successful installs. Do not yet
 assume a multi-item queue or modify `system/download.log`.
 
+The app's display scan now reads this file strictly read-only through
+`PenVolume.readSystemFile`. That read uses only child queries and an `"r"`
+open, and accepts at most 512 bytes. `PendingTapRequests.parseDownloadLog`
+decodes little-endian 16-bit IDs in order without duplicates, ignoring `0`,
+`0xFFFF` and `14999`. Odd-length or oversized payloads yield nothing.
+`resolveTapRequests` only reports a title as ready when exactly one non-support
+catalog entry has that ID. Shared IDs and multiple versions stay ambiguous.
+A uniquely matched request disappears from the list once its filename and
+audio ID are both present on the pen, including recognized legacy spellings.
+JVM tests cover parsing and matching. The Android virtual-provider suite covers
+the read-only SAF path, size limit and unavailable `system/` folder.
+Physical-pen confirmation of the scan path is still pending.
+
 ### Playback history and cleanup
 
 Ravensburger's privacy statement says the pen does not store which codes are

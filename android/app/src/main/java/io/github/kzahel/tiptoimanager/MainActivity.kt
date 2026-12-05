@@ -538,7 +538,7 @@ class MainActivity : ComponentActivity() {
     private fun chooseBookPens(entry: CatalogEntry) {
         val pens = app.knownProfiles.toList()
         val labels = listOf(t(R.string.ui_family_collection)) + pens.map { t(R.string.ui_1_s_individual_selection, it.name) }
-        fun contains(entries: List<CatalogEntry>) = entries.any { it.cacheKey == entry.cacheKey && it.filename.equals(entry.filename, true) }
+        fun contains(entries: List<CatalogEntry>) = entries.any { sameSelection(it, entry) }
         val checked = (listOf(contains(app.familySelection)) + pens.map { contains(it.additions) }).toBooleanArray()
         AlertDialog.Builder(this).setTitle(t(R.string.ui_choose_pens))
             .setMultiChoiceItems(labels.toTypedArray(), checked) { _, which, enabled -> checked[which] = enabled }

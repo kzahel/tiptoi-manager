@@ -31,7 +31,8 @@ data class PenIdentity(val key: String, val serialSuffix: String?, val firmware:
 data class SavedPenFile(val name: String, val size: Long, val id: Int?, val problem: String?, val modifiedAt: Long?)
 data class PenProfile(val id: String, val identity: PenIdentity, val name: String, val lastSeen: Long,
     val fingerprint: String, val tree: String, val files: List<SavedPenFile>, val free: Long?,
-    val useFamily: Boolean = true, val additions: List<CatalogEntry> = emptyList(), val fingerprints: Set<String> = setOf(fingerprint)) {
+    val useFamily: Boolean = true, val additions: List<CatalogEntry> = emptyList(), val fingerprints: Set<String> = setOf(fingerprint),
+    val totalBytes: Long? = null, val autoInstallQueued: Boolean = false, val autoInstallTapped: Boolean = false) {
     val bytes: Long get() = files.sumOf { it.size }
 }
 
@@ -59,7 +60,9 @@ class PenProfiles(private val file: File) {
                     identity.stringOrNull("language"), identity.stringOrNull("processor")), validName(json.getString("name")),
                     json.getLong("lastSeen"), json.getString("fingerprint"), json.getString("tree"), files, json.longOrNull("free"),
                     json.getBoolean("useFamily"), entries(json.getJSONArray("additions")),
-                    json.optJSONArray("fingerprints")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: setOf(json.getString("fingerprint")))
+                    json.optJSONArray("fingerprints")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: setOf(json.getString("fingerprint")),
+                    json.optLong("totalBytes").takeIf { it > 0 }, json.optBoolean("autoInstallQueued", false),
+                    json.optBoolean("autoInstallTapped", false))
             }
             require(records.map { it.id }.distinct().size == records.size && records.map { it.identity.key }.distinct().size == records.size)
             val collection = entries(root.getJSONArray("family"))
@@ -67,30 +70,70 @@ class PenProfiles(private val file: File) {
         }
         loaded = true
     }
-    fun observe(identity: PenIdentity, fingerprint: String, tree: String, files: List<SavedPenFile>, free: Long?, now: Long): PenProfile {
+    fun observe(identity: PenIdentity, fingerprint: String, tree: String, files: List<SavedPenFile>, free: Long?, now: Long,
+                totalBytes: Long? = null): PenProfile {
         val previous = all.find { it.identity.key == identity.key }
         val profile = PenProfile(previous?.id ?: UUID.randomUUID().toString(), identity, previous?.name ?: nextName(), now,
-            fingerprint, tree, files, free, previous?.useFamily ?: true, previous?.additions.orEmpty(), previous?.fingerprints.orEmpty() + fingerprint)
+            fingerprint, tree, files, free, previous?.useFamily ?: true, previous?.additions.orEmpty(), previous?.fingerprints.orEmpty() + fingerprint,
+            totalBytes?.takeIf { it > 0 } ?: previous?.totalBytes, previous?.autoInstallQueued ?: false, previous?.autoInstallTapped ?: false)
         save(all.filterNot { it.id == profile.id } + profile, family)
         return profile
     }
     fun rename(id: String, name: String) = update(id) { it.copy(name = validName(name)) }
     fun forget(id: String) = save(all.filterNot { it.id == id }, family)
     fun useFamily(id: String, enabled: Boolean) = update(id) { it.copy(useFamily = enabled) }
+    fun setAutoInstallQueued(id: String, enabled: Boolean) = update(id) { it.copy(autoInstallQueued = enabled) }
+    fun setAutoInstallTapped(id: String, enabled: Boolean) = update(id) { it.copy(autoInstallTapped = enabled) }
     fun select(entry: CatalogEntry, profileId: String?, enabled: Boolean) {
-        fun changed(old: List<CatalogEntry>) = old.filterNot { it.cacheKey == entry.cacheKey && it.filename.equals(entry.filename, true) } +
-            if (enabled) listOf(entry) else emptyList()
-        if (profileId == null) save(all, changed(family)) else update(profileId) { it.copy(additions = changed(it.additions)) }
+        if (profileId == null) save(all, withSelection(family, entry, enabled))
+        else update(profileId) { it.copy(additions = withSelection(it.additions, entry, enabled)) }
     }
     fun setTargets(entry: CatalogEntry, profileIds: Set<String>, includeFamily: Boolean) {
         require(profileIds.all { id -> all.any { it.id == id } })
         fun changed(old: List<CatalogEntry>, enabled: Boolean) = old.filterNot {
-            it.filename.equals(entry.filename, true) && (enabled || it.cacheKey == entry.cacheKey)
+            if (enabled) it.filename.equals(entry.filename, true) else sameSelection(it, entry)
         } + if (enabled) listOf(entry) else emptyList()
         save(all.map { it.copy(additions = changed(it.additions, it.id in profileIds)) }, changed(family, includeFamily))
     }
+    /**
+     * Pen-checkbox model over the family/additions storage: changes only [profileId]'s effective
+     * selection. Deselecting a family title moves it into the other family pens' additions.
+     */
+    fun setPenSelection(entry: CatalogEntry, profileId: String, selected: Boolean) {
+        val pen = all.find { it.id == profileId } ?: error(t(R.string.error_this_pen_profile_no_longer_exists))
+        val inherited = family.firstOrNull { pen.useFamily && sameSelection(it, entry) }
+        val current = inherited != null || pen.additions.any { sameSelection(it, entry) }
+        if (selected == current) return
+        if (inherited == null) {
+            update(profileId) { it.copy(additions = withSelection(it.additions, entry, selected)) }
+            return
+        }
+        val pens = all.map { profile ->
+            when {
+                profile.id == profileId -> profile.copy(additions = withSelection(profile.additions, entry, false))
+                profile.useFamily && profile.additions.none { sameSelection(it, inherited) } ->
+                    profile.copy(additions = profile.additions + inherited)
+                else -> profile
+            }
+        }
+        save(pens, family.filterNot { sameSelection(it, entry) })
+    }
+
+    /** "All pens": the family collection, plus additions for pens that opted out of the family. */
+    fun setAllPensSelection(entry: CatalogEntry, selected: Boolean) {
+        val pens = all.map { profile ->
+            if (selected && profile.useFamily) profile
+            else profile.copy(additions = withSelection(profile.additions, entry, selected))
+        }
+        save(pens, withSelection(family, entry, selected))
+    }
+
+    private fun withSelection(old: List<CatalogEntry>, entry: CatalogEntry, enabled: Boolean): List<CatalogEntry> =
+        old.filterNot { sameSelection(it, entry) } +
+            if (enabled) listOf(entry) else emptyList()
+
     fun targets(profile: PenProfile): List<CatalogEntry> =
-        ((if (profile.useFamily) family else emptyList()) + profile.additions).distinctBy { it.filename.lowercase(Locale.ROOT) to it.cacheKey }
+        ((if (profile.useFamily) family else emptyList()) + profile.additions).distinctBy { Triple(it.filename.lowercase(), it.id, it.cacheKey) }
     private fun update(id: String, transform: (PenProfile) -> PenProfile) {
         require(all.any { it.id == id }) { t(R.string.error_this_pen_profile_no_longer_exists) }
         save(all.map { if (it.id == id) transform(it) else it }, family)
@@ -109,6 +152,7 @@ class PenProfiles(private val file: File) {
                 .put("language", pen.identity.language).put("processor", pen.identity.processor))
                 .put("name", pen.name).put("lastSeen", pen.lastSeen).put("fingerprint", pen.fingerprint).put("tree", pen.tree)
                 .put("free", pen.free).put("useFamily", pen.useFamily).put("additions", encodeEntries(pen.additions)).put("fingerprints", JSONArray(pen.fingerprints.toList()))
+                .put("totalBytes", pen.totalBytes).put("autoInstallQueued", pen.autoInstallQueued).put("autoInstallTapped", pen.autoInstallTapped)
                 .put("files", JSONArray(pen.files.map { entry -> JSONObject().put("name", entry.name).put("size", entry.size)
                     .put("id", entry.id).put("problem", entry.problem).put("modifiedAt", entry.modifiedAt) }))
         }))
@@ -134,6 +178,9 @@ private fun JSONArray.objects(): List<JSONObject> = (0 until length()).map { get
 private fun JSONObject.stringOrNull(key: String) = if (isNull(key)) null else getString(key)
 private fun JSONObject.longOrNull(key: String) = if (isNull(key)) null else getLong(key)
 private fun JSONObject.intOrNull(key: String) = if (isNull(key)) null else getInt(key)
+/** Selection identity includes the filename, audio ID and catalog revision. */
+internal fun sameSelection(a: CatalogEntry, b: CatalogEntry): Boolean =
+    a.filename.equals(b.filename, true) && a.id == b.id && a.cacheKey == b.cacheKey
 
 enum class PlanState { PRESENT, ADD, CONFLICT }
 data class PlanItem(val entry: CatalogEntry, val state: PlanState)
@@ -151,7 +198,7 @@ data class PenPlan(val profileId: String, val identityKey: String, val fingerpri
             val items = targets.map { entry ->
                 val existing = profile.files.find { it.name.equals(entry.filename, true) }
                     ?: profile.files.find { entry.conflictsWithFile(it.name, it.id) }
-                val conflictingSelection = targets.any { it.filename.equals(entry.filename, true) && it.cacheKey != entry.cacheKey }
+                val conflictingSelection = targets.any { it.filename.equals(entry.filename, true) && !sameSelection(it, entry) }
                 PlanItem(entry, when {
                     conflictingSelection -> PlanState.CONFLICT
                     existing == null -> PlanState.ADD

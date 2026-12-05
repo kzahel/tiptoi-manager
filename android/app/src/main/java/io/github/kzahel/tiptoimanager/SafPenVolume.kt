@@ -7,6 +7,7 @@ import android.os.StatFs
 import android.provider.DocumentsContract as Documents
 import android.system.Os
 import android.system.OsConstants
+import android.system.StructStatVfs
 import androidx.core.net.toUri
 import java.io.File
 import java.io.InputStream
@@ -84,23 +85,75 @@ internal class SafPenVolume(private val resolver: ContentResolver) : PenVolume {
 
     override fun delete(docId: String): Boolean = Documents.deleteDocument(resolver, docId.toUri())
 
-    override fun freeBytes(treeId: String, entries: List<VolumeEntry>): Long? = runCatching {
-        val file = entries.firstOrNull { it.name == ".tiptoi.log" } ?: error(t(R.string.error_no_file_descriptor_available))
-        resolver.openFileDescriptor(file.id.toUri(), "r")!!.use {
+    override fun freeBytes(treeId: String, entries: List<VolumeEntry>): Long? =
+        descriptorBytes(entries, StructStatVfs::f_bavail)
+            ?: rootBytes(treeId, Documents.Root.COLUMN_AVAILABLE_BYTES, minimum = 0)
+
+    override fun totalBytes(treeId: String, entries: List<VolumeEntry>): Long? =
+        descriptorBytes(entries, StructStatVfs::f_blocks)?.takeIf { it > 0 }
+            ?: rootBytes(treeId, Documents.Root.COLUMN_CAPACITY_BYTES, minimum = 1)
+
+    private fun descriptorBytes(entries: List<VolumeEntry>, blockCount: (StructStatVfs) -> Long): Long? = runCatching {
+        val file = entries.firstOrNull { it.name == ".tiptoi.log" } ?: return@runCatching null
+        resolver.openFileDescriptor(file.id.toUri(), "r")?.use {
+            if (!OsConstants.S_ISREG(Os.fstat(it.fileDescriptor).st_mode)) return@use null
             val stat = Os.fstatvfs(it.fileDescriptor)
-            (stat.f_bavail * stat.f_frsize).takeIf { bytes -> bytes >= 0 }
+            val blocks = blockCount(stat)
+            val blockSize = stat.f_frsize
+            if (blockSize > 0 && blocks in 0..Long.MAX_VALUE / blockSize) blocks * blockSize else null
         }
-    }.getOrNull() ?: runCatching {
+    }.getOrNull()
+
+    private fun rootBytes(treeId: String, column: String, minimum: Long): Long? = runCatching {
         val tree = treeId.toUri()
-        val columns = arrayOf(Documents.Root.COLUMN_DOCUMENT_ID, Documents.Root.COLUMN_AVAILABLE_BYTES)
-        var available: Long? = null
+        val documentId = Documents.getTreeDocumentId(tree)
+        val columns = arrayOf(Documents.Root.COLUMN_DOCUMENT_ID, column)
         resolver.query(Documents.buildRootsUri(tree.authority!!), columns, null, null, null)?.use {
-            while (it.moveToNext()) if (it.getString(0) == Documents.getTreeDocumentId(tree) && !it.isNull(1)) {
-                available = it.getLong(1).takeIf { value -> value >= 0 }
+            while (it.moveToNext()) if (it.getString(0) == documentId && !it.isNull(1)) {
+                return@runCatching it.getLong(1).takeIf { value -> value >= minimum }
             }
         }
-        available
+        null
     }.getOrNull()
+
+    /** Only child queries and an `"r"` open; nothing in `system/` is ever created, written or deleted. */
+    override fun readSystemFile(treeId: String, relativePath: String): ByteArray? = runCatching {
+        val segments = systemPathSegments(relativePath) ?: return@runCatching null
+        val tree = treeId.toUri()
+        var parent = Documents.getTreeDocumentId(tree)
+        segments.forEachIndexed { index, segment ->
+            parent = findChildDocument(tree, parent, segment, directory = index != segments.lastIndex)
+                ?: return@runCatching null
+        }
+        resolver.openInputStream(Documents.buildDocumentUriUsingTree(tree, parent))?.use { input ->
+            val limit = PendingTapRequests.MAX_LOG_BYTES
+            val buffer = ByteArray(limit + 1)
+            var total = 0
+            while (total < buffer.size) {
+                val n = input.read(buffer, total, buffer.size - total)
+                if (n < 0) break
+                if (n == 0) return@runCatching null
+                total += n
+            }
+            buffer.copyOf(total).takeIf { total <= limit }
+        }
+    }.getOrNull()
+
+    private fun findChildDocument(tree: Uri, parentId: String, name: String, directory: Boolean): String? {
+        val columns = arrayOf(Documents.Document.COLUMN_DOCUMENT_ID, Documents.Document.COLUMN_DISPLAY_NAME,
+            Documents.Document.COLUMN_MIME_TYPE)
+        val uri = Documents.buildChildDocumentsUriUsingTree(tree, parentId)
+        var match: String? = null
+        return resolver.query(uri, columns, null, null, null)?.use {
+            while (it.moveToNext()) {
+                if (!name.equals(it.getString(1), true)) continue
+                val mime = it.getString(2) ?: return null
+                if (match != null || (mime == Documents.Document.MIME_TYPE_DIR) != directory) return null
+                match = it.getString(0) ?: return null
+            }
+            match
+        }
+    }
 
     private fun documentName(uri: Uri): String? =
         resolver.query(uri, arrayOf(Documents.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use {

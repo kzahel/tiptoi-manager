@@ -35,9 +35,10 @@ location; the suggested volume does not bypass consent or identity validation.
 `PenStorage` exposes URI-based scans and transfers to the app. It delegates
 identity, inventory and transfer checks to `PenStorageCore`, which uses
 `PenVolume` with opaque tree and document IDs. `SafPenVolume` holds the
-Android document-provider operations and checks free space on the
-`.tiptoi.log` descriptor before querying the provider root. JVM tests run the
-same core with synthetic pens and injected storage faults.
+Android document-provider operations. It checks free space and capacity on the
+regular `.tiptoi.log` file descriptor, then uses the provider root for any
+unavailable value. JVM tests run the same core with synthetic pens and
+injected storage faults.
 
 ## Read-only diagnostics
 

@@ -29,10 +29,22 @@ class ManagerApp : Application() {
         LibraryStore(filesDir, BookMetadataStore(File(filesDir, "book-metadata")))
     }
     val phoneStorage by lazy {
-        val retention = runCatching { AudioRetention.valueOf(preferences.getString("audioRetention", "KEEP")!!) }
-            .getOrDefault(AudioRetention.KEEP)
+        val saved = runCatching { preferences.getString("audioRetention", null) }.getOrNull()
+        val hasExistingState = AudioRetention.entries.none { it.name == saved } && hasExistingUserState()
+        val retention = resolveInitialAudioRetention(saved, hasExistingState)
+        // Persist the first resolution so later local state cannot flip a new install's default.
+        if (saved != retention.name) preferences.edit().putString("audioRetention", retention.name).apply()
         PhoneStorageStore(filesDir, retention) { preferences.edit().putString("audioRetention", it.name).apply() }
     }
+
+    /** An updated install can still have the old implicit default without any saved local content. */
+    private fun hasExistingUserState(): Boolean =
+        listOf("pens.json", "catalog.csv").any { File(filesDir, it).exists() } ||
+            listOf("downloads", "pen-backups", "book-metadata").any { File(filesDir, it).list()?.isNotEmpty() == true } ||
+            preferences.contains("tree") || preferences.contains("selectedProfile") ||
+            runCatching { packageManager.getPackageInfo(packageName, 0) }.getOrNull()?.let {
+                it.firstInstallTime > 0 && it.lastUpdateTime > it.firstInstallTime
+            } == true
     val storage by lazy { PenStorage(contentResolver) }
     private val bookTransfers by lazy { BookTransfers(contentResolver, storage, penSession, library, phoneStorage) }
 
@@ -49,6 +61,18 @@ class ManagerApp : Application() {
     val connectedName get() = penSession.state.value.connectedName
     val tree get() = penSession.state.value.tree
     val pen get() = penSession.state.value.pen
+    val themePreference get() = penSession.themePreference
+    val catalogLanguages get() = penSession.catalogLanguages
+    fun setThemePreference(value: ThemePreference) = penSession.setThemePreference(value)
+    fun setCatalogLanguages(value: Set<CatalogLanguage>) = penSession.setCatalogLanguages(value)
+
+    /** Missing-title taps for the connected pen, matched against the cached catalog without guessing. */
+    val pendingTapRequests: List<ResolvedTapRequest>
+        get() {
+            val connection = displayConnection ?: return emptyList()
+            return resolveTapRequests(connection.pendingTapAudioIds, catalog,
+                connection.files.map { SavedPenFile(it.name, it.size, it.id, it.problem, it.modifiedAt) })
+        }
 
     val downloads get() = phoneStorage.downloads
     val backups get() = phoneStorage.backups
@@ -120,8 +144,9 @@ class ManagerApp : Application() {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(usbChanged, filter, Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(usbChanged, filter)
         work("Loading local library") {
+            val localAudio = phoneStorage
             penSession.load()
-            phoneStorage.load()
+            localAudio.load()
             library.load()
             status = if (catalog.isEmpty()) t(R.string.msg_refresh_the_catalog_to_browse_books) else t(R.string.msg_catalog_loaded_from_this_phone)
             discover()?.let { penSession.record(it, true); status = t(R.string.ui_connected_sentence, connectedName) }
@@ -200,6 +225,22 @@ class ManagerApp : Application() {
         val profile = profiles.all.find { it.id == id } ?: error(t(R.string.error_pen_profile_not_found))
         check(pen?.identity?.key != profile.identity.key) { t(R.string.error_disconnect_this_pen_before_forgetting_its_profile) }
         penSession.editProfiles { forget(id) }
+    }
+
+    fun setAutoInstallQueued(id: String, enabled: Boolean) = work("Saving pen selection") {
+        penSession.editProfiles { setAutoInstallQueued(id, enabled) }
+    }
+
+    fun setAutoInstallTapped(id: String, enabled: Boolean) = work("Saving pen selection") {
+        penSession.editProfiles { setAutoInstallTapped(id, enabled) }
+    }
+
+    fun setPenSelection(entry: CatalogEntry, profileId: String, selected: Boolean) = work("Saving book selection") {
+        penSession.editProfiles { setPenSelection(entry, profileId, selected) }
+    }
+
+    fun setAllPensSelection(entry: CatalogEntry, selected: Boolean) = work("Saving book selection") {
+        penSession.editProfiles { setAllPensSelection(entry, selected) }
     }
 
     fun setFamilyEnabled(id: String, enabled: Boolean) = work("Saving pen selection") {

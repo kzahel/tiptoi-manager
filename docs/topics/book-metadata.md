@@ -7,6 +7,10 @@ app connects directly to Ravensburger; it has no project-hosted metadata API.
 German metadata comes from the anonymous catalog used by Ravensburger's
 official tiptoi Manager 5.3 ([D17](../decisions.md)).
 
+When provided, product category labels take priority over title, series and
+filename clues in the M3 product-kind decision. Older metadata without
+categories still uses those clues.
+
 ## Matching and editions
 
 A publisher product is identified by an article number. Its `gameFiles` list

@@ -35,6 +35,7 @@ internal class VirtualUsbSafSuite(private val context: Context) {
                 }
             }
             runCase("Scan, identity, GME headers, fstatvfs and roots fallback", ::scan)
+            runCase("Bounded read-only download log and unavailable system folder", ::downloadLog)
             runCase("Verified install and filename overwrite guards", ::install)
             runCase("Local install and duplicate product guard", ::installLocal)
             runCase("SAF staging and rename fault handling", ::installFaults)
@@ -67,16 +68,39 @@ internal class VirtualUsbSafSuite(private val context: Context) {
         check(pen.files.single { it.name == "Readable.gme" }.let { it.id == 101 && it.problem == null })
         check(pen.files.single { it.name == "Unreadable.gme" }.let { it.id == null && it.problem == "unreadable_header" })
         check((pen.free ?: 0) > 0) { "fstatvfs did not take precedence over the zero root override." }
+        check((pen.totalBytes ?: 0) >= checkNotNull(pen.free))
 
         val fallbackBytes = 123_456_789L
+        val fallbackCapacity = 3_900_000_000L
         val fallback = attach("scan-fallback", files, freeBytes = fallbackBytes,
-            faults = VirtualPenFaults(failMetadataStatFd = true))
+            faults = VirtualPenFaults(failMetadataStatFd = true), capacityBytes = fallbackCapacity)
         val metadataUri = volume.list(fallback.toString()).single { it.name == ".tiptoi.log" }.id
         expectFailure<FileNotFoundException> {
             resolver.openFileDescriptor(Uri.parse(metadataUri), "r")?.close()
         }
         val fallbackPen = storage.scan(fallback)
         check(fallbackPen.free == fallbackBytes && fallbackPen.identity == pen.identity)
+        check(fallbackPen.totalBytes == fallbackCapacity)
+    }
+
+    private fun downloadLog() {
+        val log = ByteArray(PendingTapRequests.MAX_LOG_BYTES).apply { this[0] = 0xd1.toByte() }
+        val tree = attach("log", systemFiles = mapOf("Download.LOG" to log))
+        check(storage.scan(tree).pendingTapAudioIds == listOf(209))
+        check(storage.scan(tree).files.isEmpty())
+        checkDisk(tree, "system")
+        val system = File(context.cacheDir, "virtual-pen/log/system")
+        check(system.list()?.toList() == listOf("Download.LOG"))
+        check(File(system, "Download.LOG").readBytes().contentEquals(log))
+
+        val oversized = attach("oversized-log", systemFiles = mapOf("download.log" to (log + 0.toByte())))
+        check(volume.readSystemFile(oversized.toString(), PendingTapRequests.DOWNLOAD_LOG) == null)
+        val missing = attach("missing-system")
+        check(storage.scan(missing).pendingTapAudioIds.isEmpty())
+        checkDisk(missing)
+        val inaccessible = attach("unreadable-system", systemFiles = mapOf("download.log" to log),
+            faults = VirtualPenFaults(failSystemChildrenQuery = true))
+        check(storage.scan(inaccessible).pendingTapAudioIds.isEmpty())
     }
 
     private fun install() {
@@ -250,7 +274,9 @@ internal class VirtualUsbSafSuite(private val context: Context) {
         files: Map<String, ByteArray> = emptyMap(),
         freeBytes: Long? = null,
         faults: VirtualPenFaults = VirtualPenFaults(),
-    ): Uri = VirtualPenController.attachPen(rootId, metadata("VIRTUAL-A101"), files, freeBytes, faults)
+        capacityBytes: Long? = null,
+        systemFiles: Map<String, ByteArray> = emptyMap(),
+    ): Uri = VirtualPenController.attachPen(rootId, metadata("VIRTUAL-A101"), files, freeBytes, faults, capacityBytes, systemFiles)
 
     private fun verifyOnPen(tree: Uri, name: String, expected: ByteArray, id: Int) {
         val file = storage.scan(tree).files.single { it.name == name }

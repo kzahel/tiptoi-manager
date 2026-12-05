@@ -43,6 +43,18 @@ lets each profile include/exclude the family collection, remove selected
 entries, or open a review. Removing a selection never deletes an installed file.
 New profiles include the family collection by default; applying it is explicit.
 
+M3 seam (not yet in the shipped UI): the planned pen checkboxes map onto the
+same `pens.json` schema 1 storage. `setAllPensSelection` writes the family
+collection, plus additions for pens that opted out of it. `setPenSelection`
+changes only one pen's effective selection. Unchecking an inherited title moves
+it into the other family pens' additions. Unchecking an individual addition
+leaves the family collection alone. Checking a title preserves other selected
+versions so review can report conflicts. Per-pen `autoInstallQueued` /
+`autoInstallTapped` opt-ins (default off) and the last known `totalBytes`
+capacity are optional fields, so older files load unchanged. `canAutoInstallEntry`
+requires a single matching candidate, an unused filename and legacy spelling,
+and enough known free space for the file plus a 4 MiB margin by default.
+
 Selected books on a profile shows:
 
 - Missing files to add, with Ready offline or Download needed.

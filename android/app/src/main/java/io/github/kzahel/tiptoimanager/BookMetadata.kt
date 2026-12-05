@@ -22,7 +22,7 @@ private fun plain(value: String?): String = value?.let { Jsoup.parse(it).text().
 data class AudioReference(val filename: String, val catalogFileId: String? = null)
 data class BookInfo(val article: String, val title: String, val series: String?, val description: String,
     val shortDescription: String, val ageFrom: Int?, val ageTo: Int?, val thumbUrl: String?, val coverUrl: String?,
-    val audioFiles: List<AudioReference>) {
+    val audioFiles: List<AudioReference>, val categories: List<String> = emptyList()) {
     val publisherUrl: String get() = "https://www.ravensburger.de/de-DE/pdp/$article"
 }
 data class PublisherDetails(val isbn: String?, val pages: Int?, val coverUrl: String?, val fetchedAt: Long)
@@ -64,9 +64,13 @@ object BookMetadataParser {
                 item.text("url")?.takeIf(PublisherUrls::image)?.let { Pair(item.optString("dimension").toIntOrNull() ?: 0, it) }
             }.sortedBy { it.first }
             val thumb = images.firstOrNull { it.first >= 210 }?.second ?: images.lastOrNull()?.second
+            // Optional publisher product types (for example `Bücher`, `Spiele`); absent in older payloads.
+            val categories = product.optJSONArray("categories")?.let { array ->
+                (0 until array.length()).mapNotNull { array.opt(it) as? String }
+            }.orEmpty().map { plain(it).take(64) }.filter { it.isNotBlank() }.distinct().take(16)
             BookInfo(article, title, plain(product.text("series")).ifBlank { null }, plain(product.text("description")),
                 plain(product.text("shortDescription")), product.optInt("ageFrom").takeIf { it > 0 },
-                product.optInt("ageTo").takeIf { it > 0 }, thumb, images.lastOrNull()?.second, files)
+                product.optInt("ageTo").takeIf { it > 0 }, thumb, images.lastOrNull()?.second, files, categories)
         }
     }
 

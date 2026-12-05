@@ -16,6 +16,7 @@ All Kotlin sources currently live in one package under
 | Layer | Files | Responsibility |
 | --- | --- | --- |
 | **Pure domain & formats** | `Content.kt`, `BookMetadata.kt`, `FileManagement.kt`, `PenProfiles.kt`, `PhoneAudio.kt` | CSV parsing (UTF-8 / Latin-1 fallback), GME header & trailing checksum verification, SHA-256 streaming integrity, publisher JSON/HTML/ISBN parsing, URL allowlists, `.tiptoi.log` serial parsing, sync planning, backup manifests, retention/sort rules. |
+| **Headless UI decisions** | `UiDecisions.kt` | No `android.*`/`androidx.*` imports: theme and catalog-language preferences, product kind, storage summary, primary title action, multi-pen disclosure, read-only `system/download.log` tap requests, auto-install guard and new-install retention default (M3 seam). |
 | **Pen storage safety** | `PenStorageCore.kt`, `PenVolume.kt` | JVM-testable identity, inventory, staged install/restore, and verified backup-before-delete. `PenVolume` and `LocalStorageOps` supply pen and phone storage operations. |
 | **USB & SAF adapters** | `PenStorage.kt`, `SafPenVolume.kt`, `UsbConnection.kt` | URI-based app API, USB discovery, SAF document-tree queries, `AndroidLocalStorageOps` (`StatFs` + `Os.fsync`), file-descriptor sync, and free-space inspection. |
 | **Covers & demo** | `CoverImages.kt`, `DemoLibrary.kt`, `UiText.kt`, `UiIcon.kt` | Bounded cover download/memory (12 MiB)/disk (64 MiB) cache, read-only demo dataset, in-app locale override, programmatic vector icons. |

@@ -6,7 +6,8 @@ import androidx.core.net.toUri
 import java.io.File
 
 data class PenFile(val uri: Uri, val name: String, val size: Long, val id: Int?, val problem: String?, val modifiedAt: Long? = null)
-data class PenSnapshot(val tree: Uri, val fingerprint: String, val files: List<PenFile>, val free: Long?, val identity: PenIdentity) {
+data class PenSnapshot(val tree: Uri, val fingerprint: String, val files: List<PenFile>, val free: Long?, val identity: PenIdentity,
+    val totalBytes: Long? = null, val pendingTapAudioIds: List<Int> = emptyList()) {
     val ids: Int get() = files.mapNotNull { it.id }.distinct().size
     val bytes: Long get() = files.sumOf { it.size }
 }
@@ -19,7 +20,7 @@ class PenStorage(resolver: ContentResolver) {
     fun scan(tree: Uri): PenSnapshot {
         val scan = core.scan(tree.toString())
         val files = scan.files.map { PenFile(it.docId.toUri(), it.name, it.size, it.id, it.problem, it.modifiedAt) }
-        return PenSnapshot(tree, scan.fingerprint, files, scan.free, scan.identity)
+        return PenSnapshot(tree, scan.fingerprint, files, scan.free, scan.identity, scan.total, scan.pendingTapAudioIds)
     }
 
     fun install(snapshot: PenSnapshot, entry: CatalogEntry, cached: File, progress: (String, Long) -> Unit) =
@@ -53,7 +54,7 @@ class PenStorage(resolver: ContentResolver) {
         core.remove(snapshot.toVolumeSnapshot(), selected.toVolumeFile(), backupRoot, cancel, progress)
 
     private fun PenSnapshot.toVolumeSnapshot() =
-        PenVolumeSnapshot(tree.toString(), fingerprint, files.map { it.toVolumeFile() }, free, identity)
+        PenVolumeSnapshot(tree.toString(), fingerprint, files.map { it.toVolumeFile() }, free, identity, totalBytes, pendingTapAudioIds)
 
     private fun PenFile.toVolumeFile() = PenVolumeFile(uri.toString(), name, size, id, problem, modifiedAt)
 }

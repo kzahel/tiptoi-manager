@@ -31,6 +31,7 @@ internal data class VirtualPenFaults(
     val corruptNextWrite: Boolean = false,
     val failDelete: Boolean = false,
     val failMetadataStatFd: Boolean = false,
+    val failSystemChildrenQuery: Boolean = false,
 )
 
 /** In-process controls for disposable fixtures. The controller lock covers all provider operations. */
@@ -56,17 +57,26 @@ internal object VirtualPenController {
         files: Map<String, ByteArray> = emptyMap(),
         freeBytesOverride: Long? = null,
         faults: VirtualPenFaults = VirtualPenFaults(),
+        capacityBytesOverride: Long? = null,
+        systemFiles: Map<String, ByteArray> = emptyMap(),
     ): Uri {
         require(rootId.matches(Regex("[a-zA-Z0-9_-]+")) && metadata64.size == 64)
         require(metadataName !in files)
         roots.remove(rootId)
         val folder = File(directory, rootId)
         check(folder.deleteRecursively() && folder.mkdirs())
-        val pen = VirtualPen(rootId, folder, freeBytesOverride, faults)
+        val pen = VirtualPen(rootId, folder, freeBytesOverride, capacityBytesOverride, faults)
         for ((name, bytes) in files + (metadataName to metadata64)) {
             val file = pen.fileNamed(name)
             file.writeBytes(bytes)
             pen.add(file)
+        }
+        if (systemFiles.isNotEmpty()) {
+            val system = File(folder, "system").apply { check(mkdir()) }
+            pen.add(system)
+            for ((name, bytes) in systemFiles) {
+                pen.add(File(system, pen.fileNamed(name).name).apply { writeBytes(bytes) })
+            }
         }
         roots[rootId] = pen
         return DocumentsContract.buildTreeDocumentUri("${BuildConfig.APPLICATION_ID}.virtualpen", rootId)
@@ -101,6 +111,7 @@ internal class VirtualPen(
     val rootId: String,
     val folder: File,
     val freeBytesOverride: Long?,
+    val capacityBytesOverride: Long?,
     val faults: VirtualPenFaults,
 ) {
     val documents = mutableMapOf<String, File>()
@@ -135,7 +146,7 @@ class FakePenDocumentsProvider : DocumentsProvider() {
 
     override fun queryRoots(projection: Array<out String>?): Cursor = VirtualPenController.withRoots { roots ->
         val columns = projection ?: arrayOf(Root.COLUMN_ROOT_ID, Root.COLUMN_DOCUMENT_ID, Root.COLUMN_TITLE,
-            Root.COLUMN_FLAGS, Root.COLUMN_AVAILABLE_BYTES)
+            Root.COLUMN_FLAGS, Root.COLUMN_AVAILABLE_BYTES, Root.COLUMN_CAPACITY_BYTES)
         MatrixCursor(columns).apply {
             for (pen in roots.values) {
                 addRow(columns.map { column ->
@@ -143,6 +154,7 @@ class FakePenDocumentsProvider : DocumentsProvider() {
                         Root.COLUMN_ROOT_ID, Root.COLUMN_DOCUMENT_ID, Root.COLUMN_TITLE -> pen.rootId
                         Root.COLUMN_FLAGS -> Root.FLAG_SUPPORTS_CREATE
                         Root.COLUMN_AVAILABLE_BYTES -> pen.freeBytesOverride
+                        Root.COLUMN_CAPACITY_BYTES -> pen.capacityBytesOverride
                         else -> null
                     }
                 })
@@ -152,9 +164,11 @@ class FakePenDocumentsProvider : DocumentsProvider() {
 
     override fun queryChildDocuments(parentDocumentId: String, projection: Array<out String>?, sortOrder: String?): Cursor =
         withPen(parentDocumentId) { pen ->
-            if (parentDocumentId != pen.rootId) throw FileNotFoundException(parentDocumentId)
+            val parent = if (parentDocumentId == pen.rootId) pen.folder else pen.document(parentDocumentId)
+            if (!parent.isDirectory) throw FileNotFoundException(parentDocumentId)
+            if (parent != pen.folder && pen.faults.failSystemChildrenQuery) throw SecurityException("Virtual system/ is unreadable.")
             documentCursor(projection).apply {
-                for ((id, file) in pen.documents) addDocument(pen, id, file)
+                for ((id, file) in pen.documents) if (file.parentFile == parent) addDocument(pen, id, file)
             }
         }
 
@@ -174,6 +188,7 @@ class FakePenDocumentsProvider : DocumentsProvider() {
     override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor =
         withPen(documentId) { pen ->
             val file = pen.document(documentId)
+            check(file.parentFile == pen.folder || mode == "r") { "Virtual system files are read-only." }
             // Both resolver read APIs reach this same provider callback. Reject just the raw FD
             // request in this in-process fixture so the metadata stream and identity stay readable.
             if (pen.faults.failMetadataStatFd && file.name == VirtualPenController.metadataName && mode == "r" &&
@@ -211,6 +226,7 @@ class FakePenDocumentsProvider : DocumentsProvider() {
 
     override fun renameDocument(documentId: String, displayName: String): String? = withPen(documentId) { pen ->
         val source = pen.document(documentId)
+        check(source.parentFile == pen.folder && !source.isDirectory)
         val target = pen.fileNamed(if (pen.faults.mutateFinalName) "changed-$displayName" else displayName)
         if (pen.faults.failRename || target.exists() || !source.renameTo(target)) {
             throw rejectedMutation("rename")
@@ -222,7 +238,9 @@ class FakePenDocumentsProvider : DocumentsProvider() {
     }
 
     override fun deleteDocument(documentId: String) = withPen(documentId) { pen ->
-        if (pen.faults.failDelete || !pen.document(documentId).delete()) throw rejectedMutation("delete")
+        val file = pen.document(documentId)
+        check(file.parentFile == pen.folder && !file.isDirectory)
+        if (pen.faults.failDelete || !file.delete()) throw rejectedMutation("delete")
         pen.documents.remove(documentId)
         Unit
     }
@@ -244,17 +262,20 @@ class FakePenDocumentsProvider : DocumentsProvider() {
     ))
 
     private fun MatrixCursor.addDocument(pen: VirtualPen, id: String, file: File) {
-        val directory = id == pen.rootId
+        val directory = file.isDirectory
         addRow(columnNames.map { column ->
             when (column) {
                 Document.COLUMN_DOCUMENT_ID -> id
-                Document.COLUMN_DISPLAY_NAME -> if (directory) pen.rootId else file.name
+                Document.COLUMN_DISPLAY_NAME -> if (id == pen.rootId) pen.rootId else file.name
                 Document.COLUMN_MIME_TYPE -> if (directory) Document.MIME_TYPE_DIR else "application/octet-stream"
                 Document.COLUMN_SIZE -> if (directory) null else file.length()
                 Document.COLUMN_LAST_MODIFIED -> file.lastModified()
-                Document.COLUMN_FLAGS -> if (directory) Document.FLAG_DIR_SUPPORTS_CREATE else
-                    Document.FLAG_SUPPORTS_WRITE or Document.FLAG_SUPPORTS_DELETE or
+                Document.COLUMN_FLAGS -> when {
+                    id == pen.rootId -> Document.FLAG_DIR_SUPPORTS_CREATE
+                    directory || file.parentFile != pen.folder -> 0
+                    else -> Document.FLAG_SUPPORTS_WRITE or Document.FLAG_SUPPORTS_DELETE or
                         (if (pen.faults.refuseSupportsRename) 0 else Document.FLAG_SUPPORTS_RENAME)
+                }
                 else -> null
             }
         })

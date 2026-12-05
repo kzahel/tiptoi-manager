@@ -48,6 +48,50 @@ class PenStorageCoreTest {
         assertEquals("unreadable_header", scanned.files.last().problem)
     }
 
+    @Test fun scanReadsDownloadLogAndCapacityStrictlyReadOnly() {
+        assertEquals(emptyList<Int>(), snapshot.pendingTapAudioIds)
+        assertNull(snapshot.total)
+
+        val log = byteArrayOf(0xd1.toByte(), 0x00)
+        pen.systemFiles["system/download.log"] = log.copyOf()
+        pen.totalBytes = 3_900_000_000L
+        val documentsBefore = pen.names()
+        volume.systemReads.clear()
+
+        val scanned = snapshot
+        assertEquals(listOf(209), scanned.pendingTapAudioIds)
+        assertEquals(3_900_000_000L, scanned.total)
+        assertEquals(pen.freeBytes, scanned.free)
+        assertEquals(listOf(PendingTapRequests.DOWNLOAD_LOG), volume.systemReads)
+        assertArrayEquals(log, pen.systemFiles.getValue("system/download.log"))
+        assertEquals(setOf("system/download.log"), pen.systemFiles.keys)
+        assertEquals(documentsBefore, pen.names())
+        assertTrue(volume.created.isEmpty() && volume.writes.isEmpty())
+        assertTrue(volume.renameRequests.isEmpty() && volume.deleteRequests.isEmpty())
+
+        // Oversized or odd payloads are ignored rather than guessed at; safety rescans skip the log.
+        pen.systemFiles["system/download.log"] = ByteArray(PendingTapRequests.MAX_LOG_BYTES + 2) { 1 }
+        assertEquals(emptyList<Int>(), snapshot.pendingTapAudioIds)
+        pen.systemFiles["system/download.log"] = byteArrayOf(0xd1.toByte())
+        assertEquals(emptyList<Int>(), snapshot.pendingTapAudioIds)
+        volume.systemReads.clear()
+        val lean = core.scan(TREE, details = false)
+        assertTrue(volume.systemReads.isEmpty())
+        assertNull(lean.total)
+        assertNull(volume.readSystemFile(TREE, "system/../.tiptoi.log"))
+        assertNull(volume.readSystemFile(TREE, ".tiptoi.log"))
+    }
+
+    @Test fun anUnreadableDownloadLogDoesNotInvalidateThePenScan() {
+        pen.put(NAME, content)
+        volume.systemReadFailure = SecurityException("The provider denied access to system/")
+        val scanned = snapshot
+        assertTrue(scanned.identity.hasSerial)
+        assertEquals(NAME, scanned.files.single().name)
+        assertEquals(pen.freeBytes, scanned.free)
+        assertTrue(scanned.pendingTapAudioIds.isEmpty())
+    }
+
     @Test fun attachDetachAndSwapCanReuseTheSameTree() {
         val initial = snapshot
         volume.detach(TREE)

@@ -23,6 +23,9 @@ internal class FakePenVolume : PenVolume {
         internal val documents = linkedMapOf<String, Document>()
         private var nextId = 0
         var freeBytes: Long? = 32L * 1024 * 1024
+        var totalBytes: Long? = null
+        /** Files below `system/`, keyed by relative path; outside [documents] like a real subfolder. */
+        val systemFiles = linkedMapOf<String, ByteArray>()
 
         init {
             put(".tiptoi.log", metadata(serial, firmware))
@@ -47,6 +50,7 @@ internal class FakePenVolume : PenVolume {
     val renameRequests = mutableListOf<String>()
     val deleteRequests = mutableListOf<String>()
     val writes = mutableListOf<String>()
+    val systemReads = mutableListOf<String>()
 
     var supportsRename = true
     var tempName: (String) -> String = { it }
@@ -56,6 +60,7 @@ internal class FakePenVolume : PenVolume {
     var refuseDelete = false
     var beforeDelete: (String) -> Unit = {}
     var afterDelete: (String) -> Unit = {}
+    var systemReadFailure: Exception? = null
     var afterWriteChunk: (Int) -> Unit = {}
     var afterWrite: (ByteArray) -> ByteArray = { it }
 
@@ -116,6 +121,16 @@ internal class FakePenVolume : PenVolume {
     }
 
     override fun freeBytes(treeId: String, entries: List<VolumeEntry>): Long? = mountedPen(treeId).freeBytes
+
+    override fun totalBytes(treeId: String, entries: List<VolumeEntry>): Long? = mountedPen(treeId).totalBytes
+
+    override fun readSystemFile(treeId: String, relativePath: String): ByteArray? {
+        systemReads.add(relativePath)
+        if (systemPathSegments(relativePath) == null) return null
+        systemReadFailure?.let { throw it }
+        return mountedPen(treeId).systemFiles.entries.firstOrNull { it.key.equals(relativePath, true) }
+            ?.value?.takeIf { it.size <= PendingTapRequests.MAX_LOG_BYTES }?.copyOf()
+    }
 
     private fun mountedPen(treeId: String): Pen = mounts[treeId] ?: throw IOException("Pen detached")
 
