@@ -46,7 +46,9 @@ import org.junit.runners.JUnit4
 /** Runs under `androidx.test.runner.AndroidJUnitRunner` (see the androidTest manifest). */
 @RunWith(JUnit4::class)
 class ComposeShellTest {
-    @get:Rule val compose = createComposeRule()
+    /** Assertions use English copy; pin it so a leftover per-app locale cannot change the text. */
+    @get:Rule(order = 0) val locale = AppLocaleRule("en")
+    @get:Rule(order = 1) val compose = createComposeRule()
 
     private val labels = mapOf(TopTab.PEN to "Pen", TopTab.LIBRARY to "Library", TopTab.MORE to "More")
     private val running = TransferItem(

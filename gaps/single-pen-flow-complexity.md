@@ -11,17 +11,11 @@ multi-pen controls, and non-blocking transfer progress in
 [`m2-ux-mocks-and-baseline.md`](../docs/milestones/m2-ux-mocks-and-baseline.md)
 and [`m3-compose-ui-covers-and-i18n.md`](../docs/milestones/m3-compose-ui-covers-and-i18n.md).
 
+As of M3 Slice 7 (2026-12-05), Compose has three tabs, one-tap **Put on pen**
+with inline progress, a non-blocking transfer pill and multi-pen controls
+when at least two pens are known. Emulator checks cover the first-run Allow
+screen, the read-only demo action, four UI languages and 150% font at 320dp.
+A household re-test of plug in → Allow → Put on pen → playback remains
+pending. [M3 acceptance](../docs/acceptance.md#m3-final-compose-audit--2026-12-05)
+
 Found 2026-12-04 while reviewing user feedback and planning post-launch UX improvements.
-
-Progress 2026-12-05: the M3 Compose Pen tab screens (connect wizard with the
-annotated Allow diagram, simplified Pen Home with hidden multi-pen controls,
-1-tap waiting/tapped-title hero cards, and Storage) exist behind JVM and Compose
-UI tests but are not shown until `MainActivity` cuts over in a later slice; the
-shipped flow is unchanged.
-
-Progress 2026-12-05 (M3 Slice 5): `MainActivity` now shows the Compose app: 3
-tabs, one-tap **Put on pen** in either retention mode with inline progress and a
-non-blocking transfer pill, multi-pen controls only with 2+ pens, and opt-in
-per-pen automatic loading. Covered by JVM, Compose UI and emulator demo tests.
-Remaining before closing: a household re-test of the plug-in → Allow → install
-flow on a physical pen ([acceptance](../docs/acceptance.md)).

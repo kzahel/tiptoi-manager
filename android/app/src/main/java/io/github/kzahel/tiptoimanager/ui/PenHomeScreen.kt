@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
@@ -309,6 +312,7 @@ private fun FirstRunHero(onConnect: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PenHeroCard(
     viewed: PenSummary,
@@ -325,18 +329,31 @@ private fun PenHeroCard(
         modifier = modifier.fillMaxWidth().testTag(PenScreenTags.PEN_HERO),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                PenAvatar(connected = viewed.connected, size = 60.dp)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(viewed.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StatusDot(viewed.connected)
-                        Text(
-                            if (viewed.connected) stringResource(R.string.ui_connected_by_usb)
-                            else PenCopy.disconnectedLastSeen(dateText(viewed.lastSeen)),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant,
-                        )
+            // Rename moves below the name when the name column would get narrower than 200dp (large
+            // font or a narrow phone) instead of truncating the name and breaking words mid-way.
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    Modifier.weight(1f).widthIn(min = 200.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    PenAvatar(connected = viewed.connected, size = 60.dp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(viewed.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            StatusDot(viewed.connected)
+                            Text(
+                                if (viewed.connected) stringResource(R.string.ui_connected_by_usb)
+                                else PenCopy.disconnectedLastSeen(dateText(viewed.lastSeen)),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
                 OutlinedButton(
@@ -349,6 +366,7 @@ private fun PenHeroCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StorageGlance(storage: PenStorageSummary, connected: Boolean, installedCount: Int, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
@@ -370,9 +388,15 @@ private fun StorageGlance(storage: PenStorageSummary, connected: Boolean, instal
             } else if (storage.freeBytes != null) {
                 Text(PenCopy.CAPACITY_UNKNOWN, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
-            Row {
+            // Wraps onto a second line at large font sizes instead of squeezing either text into a
+            // one-word column (an unweighted sibling would otherwise claim the whole width).
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 Text(PenCopy.installedCount(installedCount), style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    color = colors.onSurfaceVariant, modifier = Modifier.padding(end = 12.dp))
                 storage.estimatedTitlesRemaining?.let {
                     Text(PenCopy.moreTitlesFit(it), style = MaterialTheme.typography.labelMedium, color = colors.primary)
                 }

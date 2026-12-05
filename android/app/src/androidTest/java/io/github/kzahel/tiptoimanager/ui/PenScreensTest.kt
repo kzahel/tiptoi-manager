@@ -49,7 +49,9 @@ class PenScreensTest(private val theme: ThemePreference) {
         fun themes() = listOf(ThemePreference.LIGHT, ThemePreference.DARK)
     }
 
-    @get:Rule val compose = createComposeRule()
+    /** Assertions use English copy; pin it so a leftover per-app locale cannot change the text. */
+    @get:Rule(order = 0) val locale = AppLocaleRule("en")
+    @get:Rule(order = 1) val compose = createComposeRule()
 
     private val mb = 1_000_000L
     private val seen = 1_700_000_000_000L

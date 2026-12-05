@@ -1,8 +1,8 @@
 # Catalog is German-only and cover coverage has gaps
 
 The app uses the German-oriented station CSV and the anonymous `de_DE`
-metadata endpoint. The UI supports EN/DE/FR/IT. Unmatched titles show a generic
-icon, and there is no local cover photo option.
+metadata endpoint. The Compose UI supports EN/DE/FR/IT. Unmatched titles
+show fallback art unless the user adds a local cover photo.
 
 **German covers restored (2026-12-04).** German metadata now comes from
 `https://api.tiptoi.ravensburger.com/api/v2/catalog/de_DE` without OAuth, so
@@ -20,8 +20,9 @@ filename-derived title and the multiple-editions disclosure. A JVM replay of
 today's live CSV (321 entries) and feed (340 products) through the app's code
 found a cover for **317 of 320** non-support entries: 307 single-title and 10
 representative multi-edition covers. Three filenames have no publisher
-product. That replay measured URL selection only; emulator decoding and
-screenshots against the new catalog are still to be recorded.
+product. That replay measured URL selection. A separate Android 35 check
+decoded and displayed live covers and matched metadata for audio ID 248.
+[Live cover verification](../docs/acceptance.md#anonymous-de-catalog--live-cover-verification--2026-12-04)
 [Cover audit](../docs/topics/book-metadata.md#anonymous-catalog-cover-audit-2026-12-04) ·
 [D17](../docs/decisions.md)
 
@@ -32,24 +33,11 @@ and `/360/` JPEGs are publicly reachable on Ravensburger CDNs. The 3 unmatched
 German files still show the generic icon.
 [Manager 5.3 evidence](../docs/topics/research.md#official-tiptoi-manager-53-and-regional-catalogs-2026-12-04)
 
-Next steps (M3): add Italian UI independently of audio feeds, keep a separate
-catalog-language setting, add an edition selector, offer generic and
-local-photo fallbacks, and gate FR/IT catalog downloads on a verified
-publisher source or integration path.
-[M3 plan](../docs/milestones/m3-compose-ui-covers-and-i18n.md)
-
-**Progress (M3 Slice 4, 2026-12-05).** Compose screens add a Catalog
-Languages sheet (DE live; FR/IT labeled *publisher feed pending* with an
-in-Library notice instead of silently hiding titles), an edition selector,
-and app-private local cover photos for custom or unmatched titles
-([local cover photos](../docs/topics/book-metadata.md#network-and-local-caches)).
-They reach users with the Slice 5 `MainActivity` cutover; FR/IT downloads
-remain gated as above.
-
-**Progress (M3 Slice 6, 2026-12-05).** Italian UI shipped, and all Compose
-copy is now localized in EN/DE/FR/IT. Catalog endpoints, caches and refresh
-are keyed by `CatalogLanguage`. A refresh with FR/IT selected fetches only
-`de_DE`, never requests the 401 regional feeds, and reports them as not yet
-available. The gap stays open until a usable FR/IT publisher source exists.
+As of M3 Slice 7 (2026-12-05), the Catalog Languages setting is independent
+of the app language. Endpoints, caches and refresh are keyed by
+`CatalogLanguage`. Refresh fetches `de_DE` and shows a publisher-feed
+notice for selected FR/IT languages. Title Details supports edition
+selection and app-private cover photos. The gap stays open pending a
+verified FR/IT publisher source. [Book metadata](../docs/topics/book-metadata.md#network-and-local-caches)
 
 Found 2026-12-04 while reviewing Play country installs (DE/CH/AT/FR) and library cover coverage.

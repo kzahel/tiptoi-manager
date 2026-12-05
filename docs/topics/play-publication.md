@@ -114,11 +114,14 @@ Keep recovery material and account identifiers in private publisher inventory.
 
 ## Review disclosures
 
-- No login; demo is publicly available from My pens and Help.
+- The app has no login. Open **More → Demo mode** for the public read-only
+  sample library.
 - Real transfers need compatible USB mass-storage hardware and a data cable.
-- The current publisher catalog/audio is German; UI has three languages.
-- A physical fourth-generation pen is tested; additional generations and a
-  second real pen remain separate acceptance work.
+- The publisher catalog and its audio are German. The UI supports English,
+  German, French and Italian.
+- Earlier builds exercised a physical fourth-generation pen. Compose hardware
+  acceptance, additional generations and a second pen remain open.
+  [Acceptance ledger](../acceptance.md)
 - Removing a book creates a verified phone backup; uninstall/clear app storage
   erases local copies/backups. Sync only adds; it never evicts extra pen files.
 - File modification dates are not last-played dates.

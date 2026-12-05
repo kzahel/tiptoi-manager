@@ -1,6 +1,6 @@
 package io.github.kzahel.tiptoimanager.ui
 
-import android.view.KeyEvent
+import android.os.ParcelFileDescriptor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -34,6 +34,7 @@ import io.github.kzahel.tiptoimanager.MainActivity
 import io.github.kzahel.tiptoimanager.ManagerApp
 import io.github.kzahel.tiptoimanager.PenIdentity
 import io.github.kzahel.tiptoimanager.PenProfile
+import io.github.kzahel.tiptoimanager.R
 import io.github.kzahel.tiptoimanager.RemovalBackup
 import io.github.kzahel.tiptoimanager.SavedPenFile
 import io.github.kzahel.tiptoimanager.ThemePreference
@@ -63,7 +64,9 @@ class AppFlowTest(private val theme: ThemePreference) {
         fun themes() = listOf(ThemePreference.LIGHT, ThemePreference.DARK)
     }
 
-    @get:Rule val compose = createComposeRule()
+    /** Assertions use English copy; pin it so a leftover per-app locale cannot change the text. */
+    @get:Rule(order = 0) val locale = AppLocaleRule("en")
+    @get:Rule(order = 1) val compose = createComposeRule()
 
     private val mb = 1_000_000L
     private fun entry(name: String, id: Int, size: Long = 40 * mb, version: String = "1") =
@@ -328,9 +331,15 @@ class MainActivityDemoFlowTest {
     private val app get() = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ManagerApp
 
     /** A real system Back key, routed to the focused window (an open sheet before the activity). */
-    private fun back() {
-        compose.waitForIdle()
-        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+    private fun back(sheetOpen: Boolean = false) {
+        // Compose semantics can see the sheet before Android has moved input focus to its window.
+        compose.waitUntil(5_000) {
+            compose.runOnIdle { compose.activity.window.decorView.hasWindowFocus() != sheetOpen }
+        }
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand("input keyevent KEYCODE_BACK")).use {
+            it.readBytes()
+        }
         compose.waitForIdle()
     }
 
@@ -363,7 +372,7 @@ class MainActivityDemoFlowTest {
         compose.onNodeWithTag(LibraryTags.TITLE_DETAIL).assertIsDisplayed()
         compose.onNodeWithTag(LibraryTags.DETAIL_INFO).performClick()
         compose.onNodeWithTag(LibraryTags.FILE_DETAILS_SHEET).assertIsDisplayed()
-        back() // Closes the sheet first.
+        compose.onNodeWithText(app.getString(R.string.ui_done)).performScrollTo().performClick()
         compose.waitUntil(5_000) { gone(LibraryTags.FILE_DETAILS_SHEET) }
         compose.onNodeWithTag(LibraryTags.TITLE_DETAIL).assertIsDisplayed()
         back() // Pops Title Details.
@@ -376,7 +385,7 @@ class MainActivityDemoFlowTest {
         compose.onNodeWithTag(AppTags.HELP_ABOUT).assertIsDisplayed()
         compose.onNodeWithTag(AppTags.LICENSES).performScrollTo().performClick()
         compose.onNodeWithTag(AppTags.LICENSES_SHEET).assertIsDisplayed()
-        back()
+        back(sheetOpen = true)
         compose.waitUntil(5_000) { gone(AppTags.LICENSES_SHEET) }
         back() // Help & about → More.
         compose.onNodeWithTag(AppTags.MORE).assertIsDisplayed()

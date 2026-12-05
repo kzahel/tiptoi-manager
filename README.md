@@ -10,10 +10,11 @@ Automated [preview APKs](https://github.com/kzahel/tiptoi-manager/releases) are
 published from `main` using a dedicated signing key and the separate package ID
 `io.github.kzahel.tiptoimanager.debug`.
 
-The app currently ships an English, German, and French interface (with Italian
-and multi-language catalogs on the roadmap), a read-only demo library, and a
-[German setup guide](https://kzahel.github.io/tiptoi-manager/de/). See the
-[acceptance record](docs/acceptance.md) for what has been physically verified.
+The Compose build offers an English, German, French and Italian interface.
+The live publisher catalog and its audio are German. Open **More → Demo mode**
+to explore the read-only sample library. See the
+[German setup guide](https://kzahel.github.io/tiptoi-manager/de/) and
+[acceptance record](docs/acceptance.md).
 
 ## Motivation
 
@@ -27,7 +28,7 @@ book files are downloadable from Ravensburger without a personal account. Pen
 Library keeps everything local on your phone: no accounts, no analytics, and no
 application server.
 
-## Current features (`v0.2.2`)
+## Features
 
 - **Guided USB connection:** plug-in / folder-access / ready wizard using
   Android's Storage Access Framework (no root or all-files permission), with

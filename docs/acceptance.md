@@ -3,6 +3,27 @@
 Evidence is limited to the operations listed here. Raw screenshots,
 inventories, phone endpoints and pen identity data stay private.
 
+## M3 final Compose audit — 2026-12-05
+
+Scope covers the six M3 commits in `790d327..2384d8b` and the Slice 7
+working tree.
+
+| Check | Evidence |
+| --- | --- |
+| JVM and build | 181 JVM unit tests passed. Debug lint, app and Android test APK assembly, and release manifest processing passed. |
+| Source and release manifest | Zero `AlertDialog` usages in the main Kotlin/Java source and zero `android.*` or `androidx.*` imports in `UiDecisions.kt`. The merged release manifest contains zero debug pen providers, test activities or instrumentation runners. |
+| Headless Android 36 instrumentation | `AndroidJUnitRunner` reported `OK (118 tests)` and `INSTRUMENTATION_CODE: -1` on the ARM64 emulator. The run included 117 Compose UI tests and one `CoverOverridesAndroidTest`. |
+| Headless Android 36 smoke | `demoReadOnly` and `virtualUsbSuite` each returned `INSTRUMENTATION_CODE: -1`. The virtual USB run included `TransferServiceSmoke`, covering background transfers, cancellation, the wake lock, service restart and idle cleanup with synthetic data. |
+| Android Back in the running app | A separate headless Android 36 demo run injected Android Back from the File Details sheet. The sheet closed and the title stayed open. |
+| Localization and scripts | `scripts/i18n.py check` verified 672 resources per locale in German, French and Italian. All 29 Python script unit tests, reference validation and whitespace checks passed. Independent translation review remains pending. |
+| Play media | `scripts/check_store.py` passed for five framed RGB 1080 × 1920 screenshots each in `en-US`, `de-DE` and `fr-FR`. Visual review confirmed the fresh-install connection guide uses a drawn sample folder and all library and pen views use the labeled public demo and original sample artwork. |
+
+**Physical pen and household acceptance remain pending.** Use a Pixel and
+fourth-generation pen to verify USB recognition, Android folder access,
+inventory, install with verified read-back, and playback after unplugging.
+Repeat plug in → Allow → Put on pen → playback with a household parent.
+Earlier hardware checks below apply to their recorded revisions.
+
 ## 0.3.0 release checks — 2026-12-04
 
 - The source-matched CI preview updated in place on a physical Pixel 9. It

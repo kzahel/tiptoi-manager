@@ -16,7 +16,7 @@ adb -s YOUR_PHONE install -r app/build/outputs/apk/androidTest/debug/app-debug-a
 
 ## Virtual USB SAF on an emulator
 
-Use the matching debug and Android test APKs on an Android 35 emulator:
+Use the matching debug and Android test APKs on an Android 35 or 36 emulator:
 
 ```sh
 adb -s YOUR_EMULATOR shell am instrument -w -r -e virtualUsbSuite true \
@@ -46,23 +46,56 @@ pens, and playback require separate acceptance.
 
 The same test APK also declares `androidx.test.runner.AndroidJUnitRunner` for
 JUnit and Compose UI tests; `UsbSmokeInstrumentation` stays the Gradle default,
-so the commands above are unchanged. On an emulator:
+so the commands above are unchanged. Use Android 13 or newer for the
+per-app language tests:
 
 ```sh
 adb -s YOUR_EMULATOR shell am instrument -w -r \
-  -e class io.github.kzahel.tiptoimanager.ui.ComposeShellTest,io.github.kzahel.tiptoimanager.ui.PenScreensTest,io.github.kzahel.tiptoimanager.ui.LibraryScreensTest,io.github.kzahel.tiptoimanager.ui.AppFlowTest,io.github.kzahel.tiptoimanager.ui.MainActivityDemoFlowTest \
+  -e package io.github.kzahel.tiptoimanager.ui \
   io.github.kzahel.tiptoimanager.debug.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-Success ends with `OK (N tests)` and `INSTRUMENTATION_CODE: -1`. These tests
-render Compose components, the Pen, Library / Title Details, Sync Review, More
-and Help & about screens (in Light and Dark) with synthetic state only; they do
-not touch storage. `MainActivityDemoFlowTest` (in `AppFlowTest.kt`) launches the
-real activity, enters the read-only demo and walks Pen → Library → Title Details
-→ More → Help & about with real system Back key events.
+`-e package` runs every Compose class (`ComposeShellTest`, `PenScreensTest`,
+`LibraryScreensTest`, `AppFlowTest`, `MainActivityDemoFlowTest` and the
+`ComposeE2eTest.kt` classes below); `-e class` selects individual ones.
+
+The M3 Compose suite returns `OK (117 tests)` and
+`INSTRUMENTATION_CODE: -1`. Component tests render Pen, Library / Title Details,
+Sync Review, More and Help & about in Light and Dark with synthetic state.
+`MainActivityDemoFlowTest` (in `AppFlowTest.kt`) launches the real activity,
+enters the read-only demo and walks Pen → Library → Title Details → More →
+Help & about. It closes File Details with Done and uses Android Back for
+route navigation and the licenses sheet.
+`ComposeE2eTest.kt` (M3 Slice 7) adds three classes:
+
+- `ComposeLocaleE2eTest` runs once per UI language (`en`, `de`, `fr`, `it`). Its
+  `AppLocaleRule` sets the app locale through Android 13+ per-app locales (the
+  same API as More › App language) before the activity starts and restores it
+  afterwards. It renders Pen Home with the tab bar, the first-run card and the
+  Connect wizard's Allow step, Library Grid and List, Title Details, More and
+  Help & about, and checks verbatim tab labels and that key copy is not the
+  English fallback. It also formats every string and plural resource (several
+  quantities) with arguments derived from the English placeholders, so a
+  missing resource or a broken placeholder fails the test.
+- `ComposeLargeFontE2eTest` renders at 150% font scale inside a 320dp-wide frame
+  in Light/English, Dark/English, Light/German, Dark/French and Dark/Italian. Each
+  primary action (Pen Home's waiting install, storage glance, Rename, tabs; the
+  first-run Connect and Allow-step buttons; Library refresh, language pill, `+`
+  and cards in Grid and List; Put on pen and File details; More's settings and
+  Help) must sit inside the frame, be fully visible after scrolling, keep a 48dp
+  touch target (40dp drawn for Material icon buttons), and respond to a click.
+- `MainActivityE2eTest` launches the real activity in English in the read-only
+  demo, toggles Library Grid → List → Grid, and verifies that Put on pen,
+  Remove… and the Pen Home batch install show the demo notice without queuing
+  work. It switches Appearance to Dark, toggles French in Catalog languages,
+  changes App language to Italiano (recreating the activity on More) and back
+  to English, and opens Help & about. It restores the theme, catalog languages,
+  app locale and demo state afterwards.
+
 Run `io.github.kzahel.tiptoimanager.CoverOverridesAndroidTest` with the same
 runner to check all eight EXIF orientations and metadata stripping using
 generated photos in the emulator's app-private cache.
+Omit the package filter to run all 118 JUnit instrumentation tests together.
 
 ## Physical pens
 

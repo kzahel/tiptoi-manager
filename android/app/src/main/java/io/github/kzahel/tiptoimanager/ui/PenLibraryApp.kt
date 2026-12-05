@@ -185,6 +185,8 @@ class AppController(private val app: ManagerApp, val platform: PenLibraryPlatfor
     }
 
     fun putOnPen(entry: CatalogEntry, session: PenSessionState) {
+        // The demo pen looks connected but is read-only: say so rather than "connect and scan".
+        if (session.demoMode) { message(t(R.string.ui_demo_readonly)); return }
         val profile = session.viewedProfile
         val pen = session.writablePen
         if (profile == null || pen == null) {
@@ -281,7 +283,9 @@ fun PenLibraryApp(app: ManagerApp, controller: AppController) {
                     onInstallWaiting = {
                         val profile = session.viewedProfile
                         val pen = session.writablePen
-                        if (profile != null && pen != null && penModel.waiting?.canInstallNow == true) {
+                        if (session.demoMode) {
+                            controller.message(t(R.string.ui_demo_readonly))
+                        } else if (profile != null && pen != null && penModel.waiting?.canInstallNow == true) {
                             controller.startTransfer { app.applySelection(PenPlan.create(profile, app.targets(profile)), pen) }
                         }
                     },
@@ -496,6 +500,7 @@ private fun TitleDetailRoute(
             onRemoveFromQueue = { model.entry?.let { entry -> model.viewedProfileId?.let { id -> controller.whenIdle { app.setPenSelection(entry, id, false) } } } },
             onCancelTransfer = app::cancelTransfer,
             onRemoveFromPen = remove@{
+                if (session.demoMode) { controller.message(t(R.string.ui_demo_readonly)); return@remove }
                 if (profile == null || pen == null) return@remove
                 val installed = model.installedFile ?: return@remove
                 val file = pen.files.find { it.name.equals(installed.name, true) && it.id == installed.id } ?: return@remove
@@ -523,7 +528,8 @@ private fun TitleDetailRoute(
         ),
         contentPadding = contentPadding,
         connectionId = pen?.connectionId,
-        canWriteToPen = pen != null,
+        // The read-only demo keeps its actions tappable; each tap explains that nothing is written.
+        canWriteToPen = pen != null || session.demoMode,
     )
 }
 

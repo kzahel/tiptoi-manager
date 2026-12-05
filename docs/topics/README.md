@@ -37,8 +37,8 @@ When a milestone in [`milestones/`](../milestones/) lands:
 
 - [USB connection](usb-connection.md) — Guided plug-in/access/ready wizard,
   persisted SAF grants, and read-only connection diagnostics.
-- [Navigation](navigation.md) — Current Android screen structure and
-  responsibilities (being revisited in M2/M3).
+- [Navigation](navigation.md) — Current Compose screen structure, navigation
+  state, and screen responsibilities.
 - [UI/UX review](ux-review.md) — First household user-test findings, pain
   points, and UX redesign ideas informing M2 mocks.
 - [Book metadata and covers](book-metadata.md) — Publisher CSV + anonymous

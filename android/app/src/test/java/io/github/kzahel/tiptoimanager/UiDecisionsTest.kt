@@ -46,6 +46,16 @@ class UiDecisionsTest {
         assertFalse(CatalogLanguage.FR.liveSupported || CatalogLanguage.IT.liveSupported)
     }
 
+    @Test fun demoTitlesAreBooksWhateverTheLocalizedSeriesSays() {
+        DemoLibrary.entries.forEach { entry ->
+            val demo = DemoLibrary.book(entry.filename)!!
+            assertEquals(ProductKind.BOOK, classifyProductKind(demo, entry.filename, entry.id, true))
+            // French/Italian series text has no kind clue; only the publisher category decides.
+            val french = demo.copy(series = "Livre d’exemple", title = "Musique et rythme")
+            assertEquals(ProductKind.BOOK, classifyProductKind(french, entry.filename, entry.id, true))
+        }
+    }
+
     @Test fun productKindPrefersPublisherCategories() {
         val hexenwald = book("Wettstreit im Hexenwald", categories = listOf("Spiele"))
         assertEquals(ProductKind.GAME, classifyProductKind(hexenwald, "Wettstreit im Hexenwald.gme", 1, true))

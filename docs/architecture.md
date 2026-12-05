@@ -1,7 +1,7 @@
 # Architecture
 
 Status: **contract** for `v0.3.0`, with **target** seams marked
-explicitly for later slices. Updated: **2026-12-04**.
+explicitly for later slices. Updated: **2026-12-05**.
 
 Pen Library is an offline-first, account-free Android USB manager for tiptoi
 pens (`io.github.kzahel.tiptoimanager`, `.debug` for previews). All state—pen
@@ -92,7 +92,13 @@ keeping the pure domain logic intact.
    `MainActivity` hosts the Compose app; the imperative view builders, drawer
    and platform dialogs are gone. `LazyColumn`/`LazyVerticalGrid` lists have no
    item cap, Material 3 light & dark themes follow System/Light/Dark, and Compose
-   UI tests cover each screen plus a real-activity demo walkthrough.
+   UI tests cover each screen plus a real-activity demo walkthrough. Slice 7
+   adds `ComposeE2eTest.kt`: every UI locale (with a format sweep of all string
+   and plural resources), 150% font in a 320dp frame in Light and Dark, and a
+   real-activity demo walk including the activity recreation when switching
+   to Italian. Demo install and title removal actions show a read-only notice
+   without reaching `TransferQueue`. Play screenshots come from the same
+   Compose UI. [M3 acceptance](acceptance.md#m3-final-compose-audit--2026-12-05)
 4. **Multi-locale catalog & i18n — M1 research / M3 implementation:**
    The UI ships in EN/DE/FR/**IT** (M3 Slice 6). Compose copy is string
    resources resolved through `UiText` in the in-app language, which

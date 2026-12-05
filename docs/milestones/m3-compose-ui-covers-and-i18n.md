@@ -1,7 +1,9 @@
 # M3: Modern Compose UI, Library Covers & DE/FR/IT/EN
 
-Status: **Queued** (starts once M1 storage/queue foundations and the M2 UX
-baseline are approved).
+Status: **Implementation complete (Slices 1–7, 2026-12-05); acceptance open.**
+Slices 1–6 are committed on `main` and Slice 7 is in the audited working tree.
+The plan stays active until physical Pixel and pen acceptance and the two gaps
+below close.
 
 Related: [`../architecture.md`](../architecture.md),
 [`archive/m1-hardening-and-virtual-usb.md`](archive/m1-hardening-and-virtual-usb.md),
@@ -17,60 +19,24 @@ Related: [`../architecture.md`](../architecture.md),
 2. Deliver a fast, visual Library with real covers, cover grid/list views,
    filters, improved publisher cover matching, clean fallbacks, optional local
    cover photos for unmatched/custom books, and zero 80-item browse cap.
-3. Expand app localization to **English, German, French, and Italian** (and
-   integrate FR/IT publisher catalogs based on M1 Slice 4 findings).
-4. Cover all core UI flows with automated **Compose UI tests** backed by M1's
-   `FakePenVolume` and updated multi-locale Play screenshot scripts.
-
-## Planned Slices
-
-### Slice 1 — Compose + Material 3 shell, theming & navigation
-- Add Jetpack Compose BOM, Material 3, Compose Navigation, and lifecycle
-  ViewModel/StateFlow dependencies to `android/app/build.gradle.kts` (keeping
-  minSdk 26 / targetSdk 36 and clean APK licenses/notices).
-- Implement Material 3 Light & Dark theme (system default + manual override in
-  Settings), adaptive edge-to-edge insets, and the approved M2 top-level
-  navigation shell.
-- Wire Demo mode and the floating/expandable Transfer Queue bar.
-
-### Slice 2 — Pen home, Guided Connect & Storage screens
-- Implement the simplified single-pen home (with progressive multi-pen switcher
-  when 2+ pens exist), visual storage bar, sortable installed books
-  (`LazyColumn`), safe removal with verified backup confirmation, and one-tap
-  "Install X missing books" prompt for known pens with pending selections.
-- Migrate the 3-step Guided USB Connect wizard and multi-pen review/selection
-  screens.
-
-### Slice 3 — Visual Library, Cover Grid & Improved Cover Pipeline
-- Implement `LazyVerticalGrid` / `LazyColumn` browse & downloads screens with
-  instant search, filter chips, and no 80-item cap.
-- Upgrade image loading (clean async Compose cover loader with bounded memory +
-  64 MiB disk cache, smooth fade-in, distinctive fallback art).
-- Apply M1 Slice 4 cover-matching improvements (multi-edition representative
-  cover + edition chooser in Book Details, filename normalization).
-- Add optional local user cover photo attachment (stored in app-private cover
-  overrides; never uploaded or written to the pen) for custom `.gme` or
-  unmatched books.
-- Implement one-tap Install from Browse/Book Details feeding the M1
-  `TransferQueue`.
-
-### Slice 4 — Italian (`it`) localization & multi-language catalogs
-- Add Italian (`it`) terminology, strings, and Store listing metadata through
-  `scripts/i18n.py` and `scripts/check_store.py` alongside EN/DE/FR.
-- Wire FR/IT publisher catalog/metadata feeds (per M1 Slice 4 findings) with a
-  clear catalog-language selector so Swiss/French/Italian families can browse
-  and download books in their language(s).
-- Update `scripts/store_screenshots.py` for the new Compose UI and capture
-  reviewed Play screenshots across EN/DE/FR/IT (light + dark checks).
-
-### Slice 5 — Compose UI test suite & physical pen acceptance
-- Add automated Compose UI tests driving the full app against `FakePenVolume`
-  (first connect, browse/filter, one-tap install, multi-book queue, cancel,
-  remove + backup + restore, multi-pen sync, dark mode, large font).
-- Perform physical Pixel + 4th-gen pen verification and record results in
-  [`../acceptance.md`](../acceptance.md).
+3. Localize the app in **English, German, French, and Italian** and support
+   independent catalog-language selection. German is live. FR/IT require a
+   usable publisher feed.
+4. Exercise the Compose UI with synthetic screen models and the read-only demo.
+   Verify the storage path separately through the debug SAF provider and
+   refresh the localized Play screenshots.
 
 ## Progress
+
+### Slices 1–5 — Foundations and Compose cutover (2026-12-05)
+
+| Slice | Delivered |
+| --- | --- |
+| 1 (`92f06f0`) | JVM-testable UI decisions, read-only download-log and capacity support, and Transfer only as the new-install default. |
+| 2 (`d701a0a`) | Material 3 Light/Dark shell, three tabs, `AppNavigator`, observable state bridge, shared sheets and transfer pill. |
+| 3 (`c2f838b`) | Guided Connect, Pen Home, Pen Storage and Compose cover loading. |
+| 4 (`5e0c279`) | Uncapped Library grid/list, Title Details, inline transfers, Catalog Languages and app-private cover photos. |
+| 5 (`9b11eea`) | `MainActivity` cut over to Compose. Sync Review, More, Help & about and real-activity demo coverage landed. The legacy Views and drawer were removed. |
 
 ### Slice 6 — Italian UI, full EN/DE/FR/IT copy & catalog-language seam (2026-12-05)
 - All interim English Compose copy (`PenCopy`, `LibraryCopy`, `AppCopy`,
@@ -87,8 +53,8 @@ Related: [`../architecture.md`](../architecture.md),
   `i18n.py --locale` choices come from `locales.json`. DE/FR received all new
   strings, and the four new terms (title, board game, transfer only, library)
   were added to all three terminology files. Single-session author checks are
-  recorded for de/fr/it (`claude-opus-5-5-slice6`); no independent review is
-  claimed.
+  recorded for de/fr/it (`claude-opus-5-5-slice6`). Independent translation
+  review remains open.
 - Catalog seam: `PublisherUrls.catalogUrl(CatalogLanguage)`, a live-only
   allowlist, per-language caches (German keeps `catalog.json`), and
   `LibraryStore.refresh(selected)`. A refresh fetches `de_DE` only and adds
@@ -98,15 +64,40 @@ Related: [`../architecture.md`](../architecture.md),
   `BookMetadataTest` (routing, allowlist, zero requests for FR/IT),
   `MoreScreenModelTest` (five language choices), and
   `scripts/test_localization_locales.py` (`i18n.py check` passes for de/fr/it).
-- Not done here (Slice 7): reviewed in-app screenshots per locale, Play
-  screenshot refresh and optional `it-IT` store listing. No emulator or
-  physical locale walkthrough was performed in this slice.
+
+### Slice 7 — End-to-end Compose suite, Play screenshots & visual audit (2026-12-05)
+- `ComposeE2eTest.kt` adds `ComposeLocaleE2eTest` (EN/DE/FR/IT through
+  per-app locales: tab bar + Pen Home, first run + Connect Allow step, Library
+  Grid/List + Title Details, More + App language sheet + Help & about, and a
+  format sweep of every string and plural resource), `ComposeLargeFontE2eTest`
+  (150% font in a 320dp frame; Light/EN, Dark/EN, Light/DE, Dark/FR, Dark/IT;
+  primary actions inside the frame, unclipped, clickable, with 48dp touch
+  targets including Material icon buttons) and
+  `MainActivityE2eTest` (real activity in the demo: Grid/List, read-only notices
+  for install and removal, Dark appearance, Catalog languages, App language
+  → Italiano and back, and Help & about with settings restored).
+  See [device smoke](../topics/device-smoke.md#compose-ui-tests).
+- Pen Home allows its identity and Rename button to wrap, and its storage
+  glance wraps the *installed* / *more titles fit* line at large font. Demo
+  **Put on pen** (Title Details and Library `+`) and **Remove…** show a
+  read-only notice. Demo pens carry sample capacity for the storage meter.
+  See [navigation](../topics/navigation.md#end-to-end-checks-and-visual-polish-m3-slice-7).
+- `scripts/store_screenshots.py` now drives the 3-tab Compose UI (labels come
+  from the app's string resources; fresh app data; demo via More › Demo mode;
+  `it-IT` captions; `--tour`, `--dark`, `--font-scale`, `--package`), with
+  offline `scripts/test_store_screenshots.py`. `store/{en-US,de-DE,fr-FR}/phone`
+  hold five new framed captures each (Connect Allow step, Library grid, Title
+  Details, Pen Home, Library in Dark). The listings' demo pointer and step 3
+  now name More › Demo mode and **Put on pen**. There is still no Italian Play
+  listing; Italian captures are local review only.
+- Final build, emulator, localization and store results are recorded in
+  [the M3 acceptance ledger](../acceptance.md#m3-final-compose-audit--2026-12-05).
 
 ## Acceptance & Retirement
 
-- Unit tests, lint, Compose UI tests, CI `FakePenDocumentsProvider` emulator
-  tests, `scripts/i18n.py check`, `scripts/check_store.py`, and physical-pen
-  read/write acceptance all pass.
+- Physical acceptance is pending. Verify the Compose connect and grant flow,
+  verified write/read-back and physical book playback on a Pixel with a
+  fourth-generation pen. Repeat the single-pen flow with a household parent.
 - Close [`../../gaps/single-pen-flow-complexity.md`](../../gaps/single-pen-flow-complexity.md)
   and [`../../gaps/catalog-german-only-and-cover-coverage.md`](../../gaps/catalog-german-only-and-cover-coverage.md).
   The browse 80-item-cap / full-rerender gap closed with the Slice 5

@@ -1,6 +1,6 @@
 # Pen Library Plan
 
-Updated: **2026-12-04**. Active and queued plans live in
+Updated: **2026-12-05**. Active and queued plans live in
 [`milestones/`](milestones/), finished plans in
 [`milestones/archive/`](milestones/archive/), architecture and invariants in
 [`architecture.md`](architecture.md), subsystem contracts in
@@ -13,8 +13,8 @@ and open defects/limitations in [`../gaps/`](../gaps/README.md).
 | --- | --- | --- |
 | **M0 Initial Android Spike & Play Launch (`v0.1.0`–`v0.2.2`)** | **Shipped** on Google Play (EN/DE/FR UI, DE catalog, SAF USB, backups, multi-pen) | [archive](milestones/archive/m0-initial-spike.md) · [acceptance](acceptance.md) · [play](topics/play-publication.md) |
 | **M1 Hardening, Storage Seam & Virtual USB Testing** | **Landed** (Slices 1–4 merged; 82 JVM tests, Android 35 virtual-USB SAF CI suite, foreground `TransferQueue`, FR/IT & cover audit) | [archive](milestones/archive/m1-hardening-and-virtual-usb.md) · [architecture](architecture.md) · [acceptance](acceptance.md) |
-| **M2 Interactive UX/UI Mocks & Design Baseline** | **Planned (Next)** — Tailscale-hosted tappable prototype for single-pen simplicity, covers, dark mode, multi-pen | [m2](milestones/m2-ux-mocks-and-baseline.md) · [navigation](topics/navigation.md) |
-| **M3 Modern Compose UI, Library Covers & DE/FR/IT/EN** | **Queued** (after M1 & approved M2 baseline) — Jetpack Compose + Material 3, dark mode, cover grid, IT + FR/IT catalogs | [m3](milestones/m3-compose-ui-covers-and-i18n.md) · [metadata](topics/book-metadata.md) |
+| **M2 Interactive UX/UI Mocks & Design Baseline** | **Baseline approved** (2026-12-05) and implemented by M3 — 3-tab navigation, guided connect, covers, dark mode, progressive multi-pen | [m2](milestones/m2-ux-mocks-and-baseline.md) · [navigation](topics/navigation.md) |
+| **M3 Modern Compose UI, Library Covers & DE/FR/IT/EN** | **Implemented** (Slices 1–6 on `main`, Slice 7 in the working tree, 2026-12-05). 181 JVM and 118 Android JUnit tests passed. **Open** — physical Pixel + 4th-gen pen read/write/playback through Compose, household single-pen re-test, and usable FR/IT publisher feeds. | [m3](milestones/m3-compose-ui-covers-and-i18n.md) · [acceptance](acceptance.md#m3-final-compose-audit--2026-12-05) · [metadata](topics/book-metadata.md) |
 | **M4 iOS Hardware Spike & App** | **Queued** (gated on powered Lightning-to-USB-3 adapter hardware test) | [m4](milestones/m4-ios-spike-and-app.md) |
 | **Backlog** | **Deferred** — Guest/party quick-load, missing-book tap auto-load, custom print-out kits, `libaums` fallback | [backlog](milestones/backlog.md) · [custom books](topics/custom-books.md) |
 
@@ -88,9 +88,10 @@ usage means **stability and effortless basic flows come first**.
   anonymously (official Manager uses `sso.ravensburger.de/token` app OAuth);
   FR/IT audio `.gme` files are publicly hosted on Ravensburger's CDNs
   ([gap](../gaps/catalog-german-only-and-cover-coverage.md)).
-- **Hardware matrix:** Only a fourth-generation pen on Pixel 7a has full
-  physical acceptance; a second pen, reboot recovery across devices, and
-  non-SAF phones (`libaums`) remain open
+- **Hardware matrix:** Earlier releases exercised USB storage with a
+  fourth-generation pen on Pixel 7a and Pixel 9. M3 physical acceptance,
+  second-pen compatibility, reboot recovery across devices, and non-SAF
+  phones (`libaums`) remain open
   ([gap](../gaps/second-pen-and-other-hardware-unverified.md)).
 - **iOS USB power & bookmarks:** Lightning iPhones require a powered
   Lightning-to-USB-3 Camera Adapter to avoid power-draw rejection, and external

@@ -142,9 +142,8 @@ to the app.
   bounded `CoverImages` cache via `LocalCoverImages`. The request is canceled
   when the URL or tile size changes. Demo art renders directly; loading,
   offline and unmatched titles show `FallbackCoverArt`.
-- New copy without a string resource is interim English in `ui/PenCopy.kt`
-  until the Slice 6 EN/DE/FR/IT expansion; existing localized `connect_*`,
-  rename, storage and removal resources are reused.
+- Copy lives in string resources (EN/DE/FR/IT since Slice 6); `ui/PenCopy.kt`
+  is a typed getter layer over them.
 - `PenScreensTest` runs every case in Light and Dark; see
   [device smoke](device-smoke.md#compose-ui-tests).
 
@@ -217,8 +216,8 @@ selectedEdition)` wire them to the app.
   `setCoverOverride` / `removeCoverOverride` store or delete a local cover
   photo off the main thread. The picker callback uses the filename supplied
   at launch, including the catalog spelling for a matched legacy pen filename.
-- New English copy lives in `ui/LibraryCopy.kt` until the Slice 6 resource
-  expansion. Existing localized resources are reused.
+- Copy lives in string resources (EN/DE/FR/IT since Slice 6), read through
+  `ui/LibraryCopy.kt`.
 - `LibraryScreensTest` runs every case in Light and Dark; see
   [device smoke](device-smoke.md#compose-ui-tests).
 
@@ -262,7 +261,7 @@ selectedEdition)` wire them to the app.
     titles on connect* and *Auto-load child-tapped missing books*.
   - **Catalog & language**: the Catalog Languages sheet (independent of the app
     language), an App language sheet (Device language / English / Deutsch /
-    Français, through `UiText` and an activity recreate), and a
+    Français / Italiano, through `UiText` and an activity recreate), and a
     System/Light/Dark appearance selector bound live to `ThemePreference`.
   - **Phone storage & backups**: a retention sheet (Transfer only / Keep
     downloads), downloads vs. backups usage, and removal backups grouped by
@@ -285,7 +284,28 @@ selectedEdition)` wire them to the app.
   bundled `NOTICE.txt` and license texts.
 - The legacy imperative views, `DrawerLayout` dependency, `UiIcon`/`IconDrawable`
   and `CoverView` are removed. No `AlertDialog` is used in app code.
-- New English copy lives in `ui/MoreCopy.kt` until the Slice 6 resource
-  expansion. `AppFlowTest` runs the Sync Review, More, local `.gme` and Help
+- Copy lives in string resources (EN/DE/FR/IT since Slice 6), read through
+  `ui/MoreCopy.kt`. `AppFlowTest` runs the Sync Review, More, local `.gme` and Help
   cases in Light and Dark, and `MainActivityDemoFlowTest` launches the real
   activity in demo mode; see [device smoke](device-smoke.md#compose-ui-tests).
+
+### End-to-end checks and visual polish (M3 Slice 7)
+
+- **Read-only demo actions explain themselves.** In the demo, **Put on pen** on
+  Title Details and the Library `+` stay tappable and show the localized
+  *This is a sample library…* notice; nothing is queued or written. Previously
+  Title Details showed a disabled button without a reason, and the Library `+`
+  asked to "connect and scan" the demo pen that is shown as connected. Remove…
+  on an installed demo title shows the same notice after its confirmation.
+  The Pen Home waiting-title install button also shows the read-only notice.
+  Demo pens report a sample 3.8 GB capacity so Pen Home shows the storage meter.
+- **Pen Home at large font.** The hero allows the Rename button to move
+  below the pen identity when space is tight. The storage glance wraps the
+  installed count and estimated remaining titles onto separate lines as
+  needed, including at 150% font in a 320dp-wide window.
+- `ComposeE2eTest.kt` covers every UI language, 150% font in a 320dp frame in
+  Light and Dark, and a real-activity demo walk through Library Grid/List, Put
+  on pen, Remove…, Appearance, Catalog languages, App language (Italiano
+  and back) and Help & about. [Device smoke](device-smoke.md#compose-ui-tests)
+- `scripts/store_screenshots.py` drives this 3-tab UI for Play screenshots and
+  the local visual tour; see [store](../../store/README.md).
