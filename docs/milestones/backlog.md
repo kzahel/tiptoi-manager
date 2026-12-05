@@ -4,6 +4,21 @@ Ideas and future tracks acknowledged by the owner, intentionally deferred until
 M1–M3 stabilize the core everyday experience. Pull an item into its own
 `docs/milestones/<slug>.md` plan when ready to build.
 
+## Next Up (Near-Term)
+
+- **Gentle Review, Share & Support Prompts (for users who succeed on a real pen):**
+  Built on the local-only `LocalUsageStats` counters (`usage-stats.json`, zero
+  telemetry), prompt satisfied parents—only after verified book installs onto a
+  physical tiptoi pen with no recent failures, and never in Demo mode—to:
+  - leave a Google Play review (Play In-App Review API),
+  - share Pen Library with a partner or other tiptoi parents (native share sheet
+    with localized copy), and
+  - optionally support independent development (Play Billing tip jar in Play
+    builds; regional options such as TWINT/PayPal/GitHub Sponsors on web and
+    non-Play channels).
+  Keep prompts dismissible, spaced across separate sessions, and strictly
+  non-blocking.
+
 ## Product & Family Features
 
 - **Guest / Birthday Party Quick-Load ("Bring your tiptoi"):**

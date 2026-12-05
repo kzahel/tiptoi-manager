@@ -16,6 +16,7 @@ and open defects/limitations in [`../gaps/`](../gaps/README.md).
 | **M2 Interactive UX/UI Mocks & Design Baseline** | **Baseline approved** (2026-12-05) and implemented by M3 — 3-tab navigation, guided connect, covers, dark mode, progressive multi-pen | [m2](milestones/m2-ux-mocks-and-baseline.md) · [navigation](topics/navigation.md) |
 | **M3 Modern Compose UI, Library Covers & DE/FR/IT/EN** | **Implemented** (Slices 1–6 on `main`, Slice 7 in the working tree, 2026-12-05). 181 JVM and 118 Android JUnit tests passed. **Open** — physical Pixel + 4th-gen pen read/write/playback through Compose, household single-pen re-test, and usable FR/IT publisher feeds. | [m3](milestones/m3-compose-ui-covers-and-i18n.md) · [acceptance](acceptance.md#m3-final-compose-audit--2026-12-05) · [metadata](topics/book-metadata.md) |
 | **M4 iOS Hardware Spike & App** | **Queued** (gated on powered Lightning-to-USB-3 adapter hardware test) | [m4](milestones/m4-ios-spike-and-app.md) |
+| **Growth & Support Prompts** | **Queued soon** — gentle Play review, partner/friend share, and optional support prompts gated on real-pen install success (`LocalUsageStats` on-device counters landed) | [backlog](milestones/backlog.md#next-up-near-term) · [architecture](architecture.md) |
 | **Backlog** | **Deferred** — Guest/party quick-load, missing-book tap auto-load, custom print-out kits, `libaums` fallback | [backlog](milestones/backlog.md) · [custom books](topics/custom-books.md) |
 
 ## 1. Motivation
