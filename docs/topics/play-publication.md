@@ -46,6 +46,8 @@ on-device aggregate usage counters for future review/share/support prompt
 timing; no prompts are shown yet and nothing is uploaded. The privacy policy
 was updated the same day to list the counters among locally stored data.
 Evidence is JVM tests plus the CI emulator checks; no new physical-pen run.
+Before submission the public listing showed 0.4.0, updated 5 December, so the
+previous release had cleared review. At record time 0.4.1 was still pending.
 
 - [Signed candidate and emulator evidence](https://github.com/kzahel/tiptoi-manager/releases/tag/v0.4.1-rc110)
 - [Internal upload and release checks](https://github.com/kzahel/tiptoi-manager/actions/runs/48042364202)
@@ -106,7 +108,16 @@ listing updates and the foreground service declaration in review together.
    candidate and checks that the version is on internal, then submits
    production and changed listing assets in one edit. Review and delivery are
    separate from a successful submission.
-4. For a listing-only revision, commit the copy and assets, then push a unique
+4. Confirm what users get with `python3 scripts/play_status.py`. It reads the
+   public listing's version and "Updated on" date, which needs no credentials,
+   and compares them with the latest `play-promote-*` tag. It returns `live`
+   (exit 0) or `pending` (exit 2). The publishing API and the manual check run
+   show the track contents only. They do not show whether Google's review has
+   finished, so they cannot prove a version is live. Run this script before
+   cutting a release to see the current live version, and after promoting.
+   Report the measured state: live, or submitted and pending since a stated
+   time. Do not report it as a hypothetical.
+5. For a listing-only revision, commit the copy and assets, then push a unique
    `play-listing-*` tag at that main commit, for example
    `play-listing-2026-11-26`. This submits localized text, artwork and
    screenshots without building a new app. The icon is shared through the
