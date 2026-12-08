@@ -154,6 +154,10 @@ Keep recovery material and account identifiers in private publisher inventory.
   Provide the justification for `dataSync` and a demo video showing a user
   starting a transfer and its progress while the service runs.
   [Google Play foreground service requirements](https://support.google.com/googleplay/android-developer/answer/13392821)
+- From 0.4.1 the app keeps aggregate usage counters (`usage-stats.json`:
+  launches, active days, connection and transfer outcomes) in app-private
+  storage for future in-app prompt timing. They hold no serials, filenames or
+  titles and are never uploaded, so they are not Data safety "collection".
 - No telemetry SDK or first-party collection. Direct publisher requests expose
   ordinary network/request information; privacy policy explains that. Do not
   claim that the app never contacts external servers or assume publisher logs

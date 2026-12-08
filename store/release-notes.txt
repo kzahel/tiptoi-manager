@@ -1,9 +1,9 @@
 <en-US>
-Redesigned interface with dark mode, cover-forward library grid and list views, and full Italian UI support. Connects automatically over USB and can auto-load missing books your child tapped on the pen. Also adds live storage estimates, smoother scrolling with cached covers, and local photo covers for unmatched titles.
+Under-the-hood groundwork for upcoming improvements. Pen Library now keeps a few simple counts, such as app launches and completed transfers, privately on your phone to time future in-app tips. They never include book titles or pen details and are never uploaded.
 </en-US>
 <de-DE>
-Überarbeitete Oberfläche mit Dunkelmodus, neuer Bibliotheksansicht (Raster und Liste) sowie vollständiger italienischer Benutzeroberfläche. Verbindet sich automatisch per USB und lädt vom Kind angetippte fehlende Bücher auf Wunsch automatisch nach. Außerdem neu: übersichtliche Speicheranzeige, flüssigeres Scrollen mit gecachten Covern und eigene Foto-Cover für Titel ohne Bild.
+Vorbereitungen im Hintergrund für kommende Verbesserungen. Pen Library zählt jetzt ein paar einfache Werte, etwa App-Starts und abgeschlossene Übertragungen, nur lokal auf deinem Handy, um künftige Hinweise in der App passend zu zeigen. Buchtitel oder Stift-Details sind nicht enthalten, und nichts wird hochgeladen.
 </de-DE>
 <fr-FR>
-Interface repensée avec mode sombre, bibliothèque en grille ou en liste centrée sur les couvertures et prise en charge complète de l’italien. Connexion USB automatique et chargement automatique des livres manquants touchés par l’enfant. Inclut aussi l’estimation d’espace libre, un défilement plus fluide avec couvertures en cache et des photos locales pour les titres sans image.
+Travaux de fond pour de prochaines améliorations. Pen Library enregistre désormais quelques compteurs simples, comme les lancements de l’app et les transferts terminés, uniquement sur votre téléphone afin de mieux placer de futurs conseils dans l’app. Ils n’incluent ni titres de livres ni détails du stylo et ne sont jamais envoyés.
 </fr-FR>
