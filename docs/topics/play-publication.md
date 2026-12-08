@@ -37,6 +37,20 @@ the emulator launcher in color and with themed icons enabled.
 - [Internal upload and release checks](https://github.com/kzahel/tiptoi-manager/actions/runs/45880598065)
 - [Production and icon submission](https://github.com/kzahel/tiptoi-manager/actions/runs/45881855639)
 
+## Local usage counters — 8 December 2026
+
+Google Play accepted 0.4.1 (110) on the internal track and accepted the
+production submission of the same bundle (status `completed`, 100% rollout)
+with updated English, German and French release notes. The release adds
+on-device aggregate usage counters for future review/share/support prompt
+timing; no prompts are shown yet and nothing is uploaded. The privacy policy
+was updated the same day to list the counters among locally stored data.
+Evidence is JVM tests plus the CI emulator checks; no new physical-pen run.
+
+- [Signed candidate and emulator evidence](https://github.com/kzahel/tiptoi-manager/releases/tag/v0.4.1-rc110)
+- [Internal upload and release checks](https://github.com/kzahel/tiptoi-manager/actions/runs/48042364202)
+- [Production submission](https://github.com/kzahel/tiptoi-manager/actions/runs/48044200782)
+
 ## Compose UI, dark mode, Italian, and tapped-book auto-load — 5 December 2026
 
 Google Play accepted 0.4.0 (109) on the internal track and accepted the
