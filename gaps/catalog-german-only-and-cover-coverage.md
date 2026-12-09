@@ -37,6 +37,35 @@ Ravensburger CDNs, but neither `tiptoi2.csv` mirror lists FR/IT `.gme` files
 rather than CSV). The 3 unmatched German files still show the generic icon.
 [Manager 5.3 evidence](../docs/topics/research.md#official-tiptoi-manager-53-and-regional-catalogs-2026-12-04)
 
+On 2026-12-08, direct anonymous requests returned `de_DE` (340 products),
+`fr_FR` (81), `nl_NL` (77) and `ru_RU` (12). `it_IT` and `en_GB` returned
+HTTP 401. A previously saved Italian snapshot has 20 products. The local
+snapshot script retains those files across failed refreshes.
+[Snapshot workflow](../docs/topics/book-metadata.md#local-catalogue-snapshots)
+
+Later that day, anonymous `fr_FR` and `ru_RU` requests also returned HTTP 401
+with `CF-Cache-Status: BYPASS`. A fresh Manager 5.3 run in the Windows test VM
+populated its Italian search index without a user sign-in. All 20 indexed
+article IDs matched the saved snapshot. An anonymous request from the same VM
+still returned 401 with `CF-Cache-Status: BYPASS`. The index stores article ID,
+name and kind. The local files found during the run did not include an export
+of the full catalogue with game-file metadata.
+
+A follow-up checked the public station CSV aliases and a community deployment.
+The German CDN aliases returned catalogue rows. The equivalent country paths
+for FR, IT, NL and RU returned 404. All five JSON files in the community
+deployment returned empty `products` arrays.
+[Community deployment](https://github.com/tooreht/tiptoi-manager-static/tree/gh-pages/api)
+
+Ravensburger’s public OAuth discovery advertises `client_credentials`, a
+`tiptoi_read` scope and a registration endpoint. The endpoint advertises POST
+and returned HTTP 500 to an unauthenticated request with malformed JSON. This
+response did not establish whether self-service registration is available.
+Third-party entitlement to the regional catalogue remains unverified. The
+publisher’s download page still lists Manager 5.3 for Windows and macOS.
+[OAuth discovery](https://sso.ravensburger.de/.well-known/openid-configuration) ·
+[Manager downloads](https://www.ravensburger.de/de-DE/entdecken/tiptoi/tiptoi-manager)
+
 As of 2026-12-05, the Catalog Languages setting is independent of the app
 language, with endpoints, caches, and refresh keyed by `CatalogLanguage`.
 Unusable upcoming catalogs (`fr_FR`, `it_IT`) are shown as disabled "Coming

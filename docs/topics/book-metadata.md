@@ -61,8 +61,9 @@ pages; their audio remains usable. A multi-edition match is labeled explicitly.
   (anonymous `GET`, no authorization header, exact host and path allowlist,
   20 MB response limit). `PublisherUrls.catalogUrl(CatalogLanguage)` resolves
   the endpoint per catalog language and returns `null` for languages without
-  an anonymous feed (`fr_FR`, `it_IT` answer HTTP 401). The allowlist accepts
-  only a live language's exact path, so those feeds are never requested.
+  a reliably accessible anonymous feed (`fr_FR`, `it_IT` can answer HTTP 401).
+  The allowlist accepts only a live language's exact path, so those feeds are
+  never requested.
 - Product pages: `https://www.ravensburger.de/de-DE/pdp/ARTICLE`.
 - Images: HTTPS `/images/` URLs on `cdn.ravensburger.de` or `ravensburger.cloud`.
 
@@ -123,6 +124,34 @@ The catalog request carries no credentials. `PublisherHttp` still refuses to
 follow a redirect for any authorized or form request, and every redirect hop
 must pass the same allowlist. Descriptions are parsed as plain text;
 downloaded HTML is not executed.
+
+## Local catalogue snapshots
+
+Use the Python 3 script to fetch the five regions offered in Manager 5.3 or
+refresh a specific locale. It saves the publisher JSON to the repository's
+ignored `.local/catalog-sync/snapshots/<locale>.json` by default.
+
+```sh
+python3 scripts/fetch_catalogs.py fetch
+python3 scripts/fetch_catalogs.py fetch fr_FR it_IT
+python3 scripts/fetch_catalogs.py import it_IT /path/to/italian-catalog.json
+```
+
+The script uses direct anonymous HTTPS. A failed fetch, including HTTP 401,
+keeps the last valid snapshot and returns a nonzero exit status after checking
+the other requested locales. A change in product order alone keeps the saved
+file. Local imports use the locale supplied on the command line and run the
+same validation as a download. `--output-dir` before `fetch` or `import`
+selects another directory. Pass `en_GB` explicitly to probe the English
+endpoint. These snapshots are for local research.
+
+For a local scheduled run, use `python3 scripts/fetch_catalogs.py fetch --json`
+from the checkout or give the scheduler the absolute path to the script.
+Each run produces one JSON line with a UTC completion time and one result per
+requested locale. `saved` and `unchanged` indicate a valid publisher response.
+`kept_snapshot` means an earlier file is still available after a failed refresh.
+`unavailable` means there is no valid saved file. Check the exit status or
+`all_refreshed` to tell whether every locale refreshed during that run.
 
 ## Build configuration
 
