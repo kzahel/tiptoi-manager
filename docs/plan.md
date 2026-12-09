@@ -1,6 +1,6 @@
 # Pen Library Plan
 
-Updated: **2026-12-05**. Active and queued plans live in
+Updated: **2026-12-09**. Active and queued plans live in
 [`milestones/`](milestones/), finished plans in
 [`milestones/archive/`](milestones/archive/), architecture and invariants in
 [`architecture.md`](architecture.md), subsystem contracts in
@@ -15,7 +15,7 @@ and open defects/limitations in [`../gaps/`](../gaps/README.md).
 | **M1 Hardening, Storage Seam & Virtual USB Testing** | **Landed** (Slices 1–4 merged; 82 JVM tests, Android 35 virtual-USB SAF CI suite, foreground `TransferQueue`, FR/IT & cover audit) | [archive](milestones/archive/m1-hardening-and-virtual-usb.md) · [architecture](architecture.md) · [acceptance](acceptance.md) |
 | **M2 Interactive UX/UI Mocks & Design Baseline** | **Baseline approved** (2026-12-05) and implemented by M3 — 3-tab navigation, guided connect, covers, dark mode, progressive multi-pen | [m2](milestones/m2-ux-mocks-and-baseline.md) · [navigation](topics/navigation.md) |
 | **M3 Modern Compose UI, Library Covers & DE/FR/IT/EN** | **Implemented** (Slices 1–6 on `main`, Slice 7 in the working tree, 2026-12-05). 181 JVM and 118 Android JUnit tests passed. **Open** — physical Pixel + 4th-gen pen read/write/playback through Compose, household single-pen re-test, and usable FR/IT publisher feeds. | [m3](milestones/m3-compose-ui-covers-and-i18n.md) · [acceptance](acceptance.md#m3-final-compose-audit--2026-12-05) · [metadata](topics/book-metadata.md) |
-| **M4 iOS Hardware Spike & App** | **Queued** (gated on powered Lightning-to-USB-3 adapter hardware test) | [m4](milestones/m4-ios-spike-and-app.md) |
+| **M4 iOS Hardware Spike & App** | **In progress (Slice 1)** — `tiptoi` USB mounting confirmed in iOS Files over powered Lightning-to-USB-3 adapter; app-side picker/dotfile/write/bookmark spike next | [m4](milestones/m4-ios-spike-and-app.md) · [ios-host](topics/ios-host.md) · [acceptance](acceptance.md) |
 | **Growth & Support Prompts** | **Queued soon** — gentle Play review, partner/friend share, and optional support prompts gated on real-pen install success (`LocalUsageStats` on-device counters landed) | [backlog](milestones/backlog.md#next-up-near-term) · [architecture](architecture.md) |
 | **Backlog** | **Deferred** — Guest/party quick-load, missing-book tap auto-load, custom print-out kits, `libaums` fallback | [backlog](milestones/backlog.md) · [custom books](topics/custom-books.md) |
 
@@ -94,6 +94,8 @@ usage means **stability and effortless basic flows come first**.
   second-pen compatibility, reboot recovery across devices, and non-SAF
   phones (`libaums`) remain open
   ([gap](../gaps/second-pen-and-other-hardware-unverified.md)).
-- **iOS USB power & bookmarks:** Lightning iPhones require a powered
-  Lightning-to-USB-3 Camera Adapter to avoid power-draw rejection, and external
-  USB security-scoped bookmarks may not persist across replugs.
+- **iOS USB power & bookmarks:** Powered Apple Lightning-to-USB-3 Camera
+  Adapter mounting is verified in iOS Files (2026-12-09); third-party app
+  dotfile access, verified staged writes, and whether external USB
+  security-scoped bookmarks survive unplug/replug remain to be verified in the
+  Slice 1 spike ([ios-host](topics/ios-host.md)).

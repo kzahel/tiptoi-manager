@@ -37,6 +37,8 @@ When a milestone in [`milestones/`](../milestones/) lands:
 
 - [USB connection](usb-connection.md) — Guided plug-in/access/ready wizard,
   persisted SAF grants, and read-only connection diagnostics.
+- [iOS host and USB storage](ios-host.md) — Verified Lightning-to-USB-3
+  mounting findings and M4 Slice 1 hardware verification checklist.
 - [Navigation](navigation.md) — Current Compose screen structure, navigation
   state, and screen responsibilities.
 - [UI/UX review](ux-review.md) — First household user-test findings, pain

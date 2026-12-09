@@ -1,10 +1,12 @@
 # M4: iOS Hardware Spike & App
 
-Status: **Queued** — gated on acquiring a powered **Apple Lightning to USB 3
-Camera Adapter** (or testing on a USB-C iPhone/iPad) for physical pen
-verification.
+Status: **In progress (Slice 1 started — 2026-12-09)** — physical pen mounting
+in iOS Files is verified on iPhone SE (3rd generation) with a powered **Apple
+Lightning to USB 3 Camera Adapter**; app-side picker, dotfile, write/rename,
+and bookmark checks are next.
 
 Related: [`../plan.md`](../plan.md), [`../architecture.md`](../architecture.md),
+[`../topics/ios-host.md`](../topics/ios-host.md),
 [`../topics/research.md`](../topics/research.md).
 
 ## Why a Hardware Spike First
@@ -25,9 +27,12 @@ viability.
 ### Slice 1 — Physical iOS USB Hardware Spike (Gate)
 Build a minimal throwaway/prototype SwiftUI test harness and verify on a real
 iPhone + 4th-gen tiptoi pen:
-1. **Mounting & power:** Does the pen mount reliably in iOS Files over the
-   powered Lightning-to-USB-3 Camera Adapter (and on USB-C iPad/iPhone if
-   available)?
+1. **Mounting & power (verified 2026-12-09):** Confirmed on iPhone SE (3rd
+   gen, iOS 27.2.1) with the powered Apple Lightning to USB 3 Camera Adapter
+   and a 4th-gen tiptoi pen. The phone charges through the adapter with no
+   power-draw error, dismissing the initial iCloud prompt does not block USB
+   access, and `tiptoi` mounts cleanly in iOS Files under Locations. (USB-C
+   iPhone/iPad testing remains optional/separate.)
 2. **Dotfile & inventory visibility:** Once the user picks the pen's root
    volume, can `FileManager` read hidden `.tiptoi.log` (64 bytes), enumerate
    `.gme` headers, and query available volume capacity?

@@ -3,6 +3,29 @@
 Evidence is limited to the operations listed here. Raw screenshots,
 inventories, phone endpoints and pen identity data stay private.
 
+## M4 Slice 1 (initial) — physical iOS USB mounting — 2026-12-09
+
+- Tested on a physical iPhone SE (3rd generation) running iOS 27.2.1 with an
+  official **Apple Lightning to USB 3 Camera Adapter** (Lightning pass-through
+  power connected) and a fourth-generation tiptoi pen.
+- The iPhone charged continuously through the adapter with no power-draw
+  rejection error. An initial accessory update prompt led to a system iCloud
+  sign-in dialog; dismissing the dialog with **Cancel** did not block USB
+  access.
+- In the system **Files** app (**Browse → Locations**), the pen mounted cleanly
+  as an external drive named `tiptoi`. Opening the volume listed existing
+  `.gme` files (including non-ASCII German filenames) and `autorun.inf`. No
+  files on the pen were written or modified.
+- Xcode / CoreDevice `localNetwork` (Wi-Fi) control remained functional while
+  the Lightning port was occupied by the Camera Adapter and pen.
+- **Not yet verified:** Browsing in the system Files app does not prove
+  third-party app access. App-side `UIDocumentPickerViewController` access,
+  hidden `.tiptoi.log` reads, `.gme` header scanning, free-space queries,
+  staged `.part` write/`fsync`/read-back/rename/cleanup on a disposable
+  fixture, security-scoped bookmark persistence across relaunch and
+  unplug/replug, and background/idle-timer behavior remain pending the Slice 1
+  SwiftUI spike run on the Mac controller.
+
 ## Physical Pixel 9 + 4th-gen pen M3 Compose hardware check — 2026-12-05
 
 Tested on a physical Pixel 9 (Android 17) over a StarTech USB-C hub with a
