@@ -3,28 +3,22 @@
 Evidence is limited to the operations listed here. Raw screenshots,
 inventories, phone endpoints and pen identity data stay private.
 
-## M4 Slice 1 (initial) — physical iOS USB mounting — 2026-12-09
+## M4 Slice 1 — physical iOS hardware spike — 2026-12-09
 
-- Tested on a physical iPhone SE (3rd generation) running iOS 27.2.1 with an
-  official **Apple Lightning to USB 3 Camera Adapter** (Lightning pass-through
-  power connected) and a fourth-generation tiptoi pen.
-- The iPhone charged continuously through the adapter with no power-draw
-  rejection error. An initial accessory update prompt led to a system iCloud
-  sign-in dialog; dismissing the dialog with **Cancel** did not block USB
-  access.
-- In the system **Files** app (**Browse → Locations**), the pen mounted cleanly
-  as an external drive named `tiptoi`. Opening the volume listed existing
-  `.gme` files (including non-ASCII German filenames) and `autorun.inf`. No
-  files on the pen were written or modified.
-- Xcode / CoreDevice `localNetwork` (Wi-Fi) control remained functional while
-  the Lightning port was occupied by the Camera Adapter and pen.
-- **Not yet verified:** Browsing in the system Files app does not prove
-  third-party app access. App-side `UIDocumentPickerViewController` access,
-  hidden `.tiptoi.log` reads, `.gme` header scanning, free-space queries,
-  staged `.part` write/`fsync`/read-back/rename/cleanup on a disposable
-  fixture, security-scoped bookmark persistence across relaunch and
-  unplug/replug, and background/idle-timer behavior remain pending the Slice 1
-  SwiftUI spike run on the Mac controller.
+Tested on a physical iPhone SE (3rd generation) running iOS 27.2.1 with an
+official **Apple Lightning to USB 3 Camera Adapter** (Lightning pass-through
+power connected) and a fourth-generation tiptoi pen, controlled over Xcode /
+CoreDevice `localNetwork` (Wi-Fi) while the Lightning port held the adapter.
+
+| Check | Evidence |
+| --- | --- |
+| USB mounting & pass-through power | The iPhone charged continuously through the adapter with no power-draw rejection error. Dismissing an initial system iCloud sign-in dialog with **Cancel** did not block USB access. In **Files → Browse → Locations**, the pen mounted cleanly as external drive `tiptoi`. |
+| Folder grant & volume metadata | The throwaway SwiftUI spike (`io.github.kzahel.tiptoimanager.spike`) selected the `tiptoi` root via `UIDocumentPickerViewController` and gained security-scoped access to the `LiveFiles/com.apple.filesystems.userfsd` mount (`isRemovable = true`, `isReadOnly = false`). `volumeTotalCapacityKey` and `volumeAvailableCapacityKey` matched POSIX `statfs` identically; `volumeAvailableCapacityForImportantUsageKey` returned `0` on FAT32 (do not use for external USB space checks). |
+| Hidden `.tiptoi.log` & `.gme` scan | Read-only `.tiptoi.log` (64 bytes) was visible in directory listings and directly readable; serial parsing and salted SHA-256 hashing succeeded without storing or logging raw serials. Every `.gme` file on the pen scanned with `0` invalid headers (`0x238b` magic + audio product ID), including non-ASCII filenames, shared audio ID groups, protected `14999` (`WissenManage.gme`), and `system/download.log`. |
+| Disposable 1 MiB staged write, `fsync`, rename & cleanup | POSIX `open(O_CREAT \| O_EXCL \| O_WRONLY)` staged `.tiptoi-manager-spike-<id>.part` at ~1.56 MB/s, `fsync` returned `0`, full SHA-256 read-back matched, destination-absence recheck passed, `FileManager.moveItem` renamed cleanly on FAT32, post-rename SHA-256 matched, and cleanup removed both disposable paths. No existing `.gme` files or `.tiptoi.log` were modified. Read-back via `Data(contentsOf: .uncached)` hit OS cache (~843 MB/s), so production iOS verification should use `fcntl(fd, F_NOCACHE, 1)`. |
+| Bookmark persistence (relaunch & unplug/replug) & background APIs | A saved `url.bookmarkData(options: [])` bookmark resolved cleanly (`resolvedStale = false`, `startAccessOk = true`, full read-only `.tiptoi.log` + `.gme` scan succeeded) after killing and cold-relaunching the spike app both while the pen stayed attached and after physically unplugging the pen for ~10 s and replugging it (`userfsd` reused the same volume mount UUID, proving zero-tap reconnect on iOS). `isIdleTimerDisabled = true` and `beginBackgroundTask` both succeeded. |
+
+The throwaway spike app (`io.github.kzahel.tiptoimanager.spike`) was uninstalled after verification. Optional USB-C iPhone/iPad testing and real-book playback after an iOS MVP install remain future checks for Slice 3.
 
 ## Physical Pixel 9 + 4th-gen pen M3 Compose hardware check — 2026-12-05
 

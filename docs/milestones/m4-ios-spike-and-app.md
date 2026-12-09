@@ -1,9 +1,11 @@
 # M4: iOS Hardware Spike & App
 
-Status: **In progress (Slice 1 started — 2026-12-09)** — physical pen mounting
-in iOS Files is verified on iPhone SE (3rd generation) with a powered **Apple
-Lightning to USB 3 Camera Adapter**; app-side picker, dotfile, write/rename,
-and bookmark checks are next.
+Status: **Slices 1 & 2 complete (2026-12-09); ready for Slice 3 (iOS MVP)** —
+all physical hardware checks (including zero-tap security-scoped bookmark
+persistence across cold relaunch and physical unplug/replug) passed on iPhone SE
+(3rd gen, iOS 27.2.1) with a powered **Apple Lightning to USB 3 Camera
+Adapter** and a 4th-gen tiptoi pen. Core architecture decided as **Option B:
+native Swift core + shared fixture test vectors** ([D20](../decisions.md)).
 
 Related: [`../plan.md`](../plan.md), [`../architecture.md`](../architecture.md),
 [`../topics/ios-host.md`](../topics/ios-host.md),
@@ -33,32 +35,40 @@ iPhone + 4th-gen tiptoi pen:
    power-draw error, dismissing the initial iCloud prompt does not block USB
    access, and `tiptoi` mounts cleanly in iOS Files under Locations. (USB-C
    iPhone/iPad testing remains optional/separate.)
-2. **Dotfile & inventory visibility:** Once the user picks the pen's root
-   volume, can `FileManager` read hidden `.tiptoi.log` (64 bytes), enumerate
-   `.gme` headers, and query available volume capacity?
-3. **Verified write & rename:** Can the app write a `.tiptoi-manager-*.part`
-   file, flush/sync, read back SHA-256, and atomically rename to `.gme` on the
-   FAT32 volume without iOS Files interference?
-4. **Bookmark persistence:** Does a security-scoped bookmark survive unplug and
-   replug, or must the user re-select the pen volume each time? (Directly
-   shapes the iOS connect UX.)
-5. **Background limits:** Confirm screen-awake (`isIdleTimerDisabled`) and
-   background-task behavior during multi-tens-of-MB copies.
+2. **Dotfile & inventory visibility (verified 2026-12-09):** After picking the
+   `tiptoi` root volume, `FileManager` directly read hidden 64-byte
+   `.tiptoi.log` (hashed serial + firmware/language/processor), enumerated and
+   header-checked all `.gme` files (0 errors, including non-ASCII filenames and
+   `WissenManage.gme`), read `system/download.log`, and queried exact capacity
+   via `volumeAvailableCapacityKey` / `statfs` (note:
+   `volumeAvailableCapacityForImportantUsageKey` returns `0` on external FAT32).
+3. **Verified write & rename (verified 2026-12-09):** A disposable 1 MiB staged
+   write (`.tiptoi-manager-spike-*.part` → `fsync` = 0 → SHA-256 read-back →
+   destination-absence check → `FileManager.moveItem` → post-rename SHA-256 →
+   cleanup) passed at ~1.56 MB/s write speed with zero Files interference.
+   Production read-back should use POSIX `F_NOCACHE` to bypass OS buffer cache.
+4. **Bookmark persistence (verified 2026-12-09):** Security-scoped bookmark
+   resolution survived full app process termination and cold relaunch—both while
+   the pen stayed attached and after physically unplugging the pen for ~10 s and
+   replugging it (`userfsd` reused the same volume mount UUID, `resolvedStale =
+   false`). iOS supports zero-tap auto-reconnect after initial folder selection.
+5. **Background limits (verified 2026-12-09):** `isIdleTimerDisabled = true`
+   and `beginBackgroundTask` both succeeded; active multi-tens-of-MB transfers
+   must stay screen-awake in foreground and handle bounded background expiry
+   cleanly.
 
 Record findings in [`../acceptance.md`](../acceptance.md) and a new
 `docs/topics/ios-host.md`.
 
-### Slice 2 — Core Sharing Decision (KMP vs. Native Swift)
-After Slice 1 succeeds, decide whether to:
-- **Option A — Kotlin Multiplatform (KMP) shared `core` module:** Share pure
-  domain logic (GME parser/checksum, `.tiptoi.log` identity, CSV/metadata
-  parsing, sync planner, backup manifest format) across Android (Compose) and
-  iOS (SwiftUI).
-- **Option B — Native Swift core:** Port the ~800 lines of pure domain logic to
-  Swift for simpler Xcode-only builds and native Swift concurrency, kept in
-  sync via shared fixture test vectors.
-
-Record the choice in [`../decisions.md`](../decisions.md).
+### Slice 2 — Core Sharing Decision (Decided 2026-12-09: Option B)
+Chosen: **Option B — Native Swift core + shared fixture test vectors**
+([D20](../decisions.md)):
+- Keeps iOS builds pure Swift/Xcode with zero Gradle/KMP toolchain bridge,
+  native `CryptoKit` / `URLSession` / Swift Concurrency, and direct POSIX
+  `open`/`fsync`/`F_NOCACHE` control over external `userfsd` USB storage.
+- Keeps pure domain contracts (`.tiptoi.log` parsing/hashing, GME header &
+  trailing checksum validation, CSV/Ravensburger catalog matching, sync
+  planning, and backup manifests) aligned with Android via shared test vectors.
 
 ### Slice 3 — iOS MVP (Mirroring Approved M2/M3 UX)
 - Implement the same offline-first, non-overwriting, backup-before-delete
