@@ -130,6 +130,10 @@ public final class CoverOverrides: @unchecked Sendable {
     private let codec: any CoverPhotoCodec
     private let state = LockedBox<[String: Int64]>([:])
     private let ioLock = NSLock()
+    private var nextRevision: Int64 = 0
+    private let notifyCondition = NSCondition()
+    private var pendingRevisions: [Int64] = []
+    private var drainingNotifyThread: ObjectIdentifier? = nil
 
     public init(
         directory: URL,
@@ -186,15 +190,16 @@ public final class CoverOverrides: @unchecked Sendable {
     /// Indexes stored overrides and removes interrupted `.part` writes left by a previous process.
     public func load() {
         ioLock.lock()
-        defer { ioLock.unlock() }
-        guard !isSymlink(directory) else {
+        if isSymlink(directory) {
             state.withLock { $0 = [:] }
-            bump()
+            _ = enqueueRevisionLocked()
+            ioLock.unlock()
+            flushRevisions()
             return
         }
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         var loaded: [String: Int64] = [:]
-        let nextStamp = revision.value + 1
+        let nextStamp = nextRevision + 1
         for file in files {
             let name = file.lastPathComponent
             if name.hasRawSuffix(".part") {
@@ -210,7 +215,9 @@ public final class CoverOverrides: @unchecked Sendable {
             }
         }
         state.withLock { $0 = loaded }
-        bump()
+        _ = enqueueRevisionLocked()
+        ioLock.unlock()
+        flushRevisions()
     }
 
     /// Saves a user-chosen photo from raw data for `filename` (capped at `maxInputBytes`, encoded <= `maxBytes`).
@@ -238,28 +245,39 @@ public final class CoverOverrides: @unchecked Sendable {
     /// Deletes only this filename's override. Returns `true` when an existing file was removed.
     @discardableResult
     public func removeOverride(filename: String) throws -> Bool {
-        ioLock.lock()
-        defer { ioLock.unlock() }
-        guard let key = try? key(for: filename) else { return false }
-        let target = directory.appendingPathComponent("\(key).jpg", isDirectory: false)
-        var st = stat()
-        if lstat(target.path, &st) != 0 {
-            if errno == ENOENT {
-                let removed = state.withLock { $0.removeValue(forKey: key) != nil }
-                if removed { bump() }
-                return false
+        var shouldNotify = false
+        let result: Bool = try {
+            ioLock.lock()
+            defer { ioLock.unlock() }
+            guard let key = try? key(for: filename) else { return false }
+            let target = directory.appendingPathComponent("\(key).jpg", isDirectory: false)
+            var st = stat()
+            if lstat(target.path, &st) != 0 {
+                if errno == ENOENT {
+                    let removed = state.withLock { $0.removeValue(forKey: key) != nil }
+                    if removed {
+                        _ = enqueueRevisionLocked()
+                        shouldNotify = true
+                    }
+                    return false
+                }
+                throw CoverOverridesError.deleteFailed
             }
-            throw CoverOverridesError.deleteFailed
+            guard isOwnFile(target), (st.st_mode & S_IFMT) == S_IFREG else {
+                throw CoverOverridesError.unexpectedPath
+            }
+            guard unlink(target.path) == 0 else {
+                throw CoverOverridesError.deleteFailed
+            }
+            state.withLock { _ = $0.removeValue(forKey: key) }
+            _ = enqueueRevisionLocked()
+            shouldNotify = true
+            return true
+        }()
+        if shouldNotify {
+            flushRevisions()
         }
-        guard isOwnFile(target), (st.st_mode & S_IFMT) == S_IFREG else {
-            throw CoverOverridesError.unexpectedPath
-        }
-        guard unlink(target.path) == 0 else {
-            throw CoverOverridesError.deleteFailed
-        }
-        state.withLock { _ = $0.removeValue(forKey: key) }
-        bump()
-        return true
+        return result
     }
 
     // MARK: - Helpers
@@ -268,66 +286,69 @@ public final class CoverOverrides: @unchecked Sendable {
         filename: String,
         streamInput: (_ writeChunk: (Data) throws -> Void) throws -> Void
     ) throws -> URL {
-        ioLock.lock()
-        defer { ioLock.unlock() }
+        let destination: URL = try {
+            ioLock.lock()
+            defer { ioLock.unlock() }
 
-        let fileKey = try key(for: filename)
-        do {
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        } catch {
-            throw CoverOverridesError.storageUnavailable
-        }
+            let fileKey = try key(for: filename)
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            } catch {
+                throw CoverOverridesError.storageUnavailable
+            }
 
-        let destination = directory.appendingPathComponent("\(fileKey).jpg", isDirectory: false)
-        guard isOwnFile(destination) else {
-            throw CoverOverridesError.unexpectedPath
-        }
+            let destination = directory.appendingPathComponent("\(fileKey).jpg", isDirectory: false)
+            guard isOwnFile(destination) else {
+                throw CoverOverridesError.unexpectedPath
+            }
 
-        let inputTemp = directory.appendingPathComponent("cover-input-\(UUID().uuidString).part", isDirectory: false)
-        defer { _ = unlink(inputTemp.path) }
+            let inputTemp = directory.appendingPathComponent("cover-input-\(UUID().uuidString).part", isDirectory: false)
+            defer { _ = unlink(inputTemp.path) }
 
-        let fd = open(inputTemp.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
-        guard fd >= 0 else { throw CoverOverridesError.storageUnavailable }
-        var totalRead = 0
-        do {
-            defer { _ = close(fd) }
-            try streamInput { chunk in
-                guard !chunk.isEmpty else { return }
-                totalRead += chunk.count
-                guard totalRead <= self.maxInputBytes else {
-                    throw CoverOverridesError.photoTooLarge
-                }
-                try chunk.withUnsafeBytes { raw in
-                    guard let base = raw.baseAddress else { return }
-                    var offset = 0
-                    var remaining = raw.count
-                    while remaining > 0 {
-                        let n = write(fd, base.advanced(by: offset), remaining)
-                        if n < 0 {
-                            if errno == EINTR { continue }
-                            throw CoverOverridesError.saveFailed
+            let fd = open(inputTemp.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+            guard fd >= 0 else { throw CoverOverridesError.storageUnavailable }
+            var totalRead = 0
+            do {
+                defer { _ = close(fd) }
+                try streamInput { chunk in
+                    guard !chunk.isEmpty else { return }
+                    totalRead += chunk.count
+                    guard totalRead <= self.maxInputBytes else {
+                        throw CoverOverridesError.photoTooLarge
+                    }
+                    try chunk.withUnsafeBytes { raw in
+                        guard let base = raw.baseAddress else { return }
+                        var offset = 0
+                        var remaining = raw.count
+                        while remaining > 0 {
+                            let n = write(fd, base.advanced(by: offset), remaining)
+                            if n < 0 {
+                                if errno == EINTR { continue }
+                                throw CoverOverridesError.saveFailed
+                            }
+                            if n == 0 { throw CoverOverridesError.saveFailed }
+                            offset += n
+                            remaining -= n
                         }
-                        if n == 0 { throw CoverOverridesError.saveFailed }
-                        offset += n
-                        remaining -= n
                     }
                 }
             }
-        }
-        guard totalRead > 0 else {
-            throw CoverOverridesError.photoEmpty
-        }
+            guard totalRead > 0 else {
+                throw CoverOverridesError.photoEmpty
+            }
 
-        let encoded = try encodeWithinBounds(sourceURL: inputTemp)
-        do {
-            try atomicWriteFile(data: encoded, to: destination)
-        } catch {
-            throw CoverOverridesError.saveFailed
-        }
+            let encoded = try encodeWithinBounds(sourceURL: inputTemp)
+            do {
+                try atomicWriteFile(data: encoded, to: destination)
+            } catch {
+                throw CoverOverridesError.saveFailed
+            }
 
-        let nextStamp = revision.value + 1
-        state.withLock { $0[fileKey] = nextStamp }
-        bump()
+            let nextStamp = enqueueRevisionLocked()
+            state.withLock { $0[fileKey] = nextStamp }
+            return destination
+        }()
+        flushRevisions()
         return destination
     }
 
@@ -352,8 +373,44 @@ public final class CoverOverrides: @unchecked Sendable {
         throw CoverOverridesError.photoCouldNotFitBounds
     }
 
-    private func bump() {
-        revision.publish(revision.value + 1)
+    private func enqueueRevisionLocked() -> Int64 {
+        nextRevision += 1
+        let rev = nextRevision
+        notifyCondition.lock()
+        pendingRevisions.append(rev)
+        notifyCondition.unlock()
+        return rev
+    }
+
+    /// Publishes queued revision updates strictly AFTER releasing `ioLock` and in exact mutation order,
+    /// allowing reentrant observer calls to `load()` / `removeOverride()` / `setOverride()` without deadlock.
+    private func flushRevisions() {
+        let currentThread = ObjectIdentifier(Thread.current)
+        notifyCondition.lock()
+        if drainingNotifyThread == currentThread {
+            notifyCondition.unlock()
+            return
+        }
+        while drainingNotifyThread != nil {
+            notifyCondition.wait()
+        }
+        drainingNotifyThread = currentThread
+        notifyCondition.unlock()
+
+        defer {
+            notifyCondition.lock()
+            drainingNotifyThread = nil
+            notifyCondition.broadcast()
+            notifyCondition.unlock()
+        }
+
+        while true {
+            notifyCondition.lock()
+            let next: Int64? = pendingRevisions.isEmpty ? nil : pendingRevisions.removeFirst()
+            notifyCondition.unlock()
+            guard let rev = next else { return }
+            revision.publish(rev)
+        }
     }
 
     private func isSymlink(_ url: URL) -> Bool {

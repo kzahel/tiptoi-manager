@@ -215,15 +215,18 @@ public enum PenStorageError: Error, Equatable, Sendable, LocalizedError {
 public final class PenStorageCore: @unchecked Sendable {
     public let volume: any PenVolume
     public let localOps: any LocalStorageOps
+    public let operationGate: StorageOperationGate
     private let clock: @Sendable () -> Int64
 
     public init(
         volume: any PenVolume,
         localOps: any LocalStorageOps = PosixLocalStorageOps(),
+        operationGate: StorageOperationGate = StorageOperationGate(),
         clock: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
     ) {
         self.volume = volume
         self.localOps = localOps
+        self.operationGate = operationGate
         self.clock = clock
     }
 
@@ -308,26 +311,28 @@ public final class PenStorageCore: @unchecked Sendable {
         requiredReserve: Int64? = nil,
         progress: (String, Int64) -> Void = { _, _ in }
     ) throws -> PenInstallDiagnostics {
-        try cancel.checkCancelled()
-        progress(PenStorageStage.checkingCachedFile, 0)
-        let source = try inspectGmeWithCancel(
-            fileURL: cachedFile,
-            expectedSize: entry.size,
-            expectedId: entry.id,
-            cancel: cancel
-        )
-        let alternate = entry.legacyFilename.map { ($0, entry.id) }
-        return try copyVerified(
-            snapshot: snapshot,
-            filename: entry.filename,
-            sourceFile: cachedFile,
-            size: source.size,
-            sha256: source.sha256,
-            cancel: cancel,
-            alternate: alternate,
-            requiredReserve: requiredReserve,
-            progress: progress
-        )
+        try operationGate.withGate {
+            try cancel.checkCancelled()
+            progress(PenStorageStage.checkingCachedFile, 0)
+            let source = try inspectGmeWithCancel(
+                fileURL: cachedFile,
+                expectedSize: entry.size,
+                expectedId: entry.id,
+                cancel: cancel
+            )
+            let alternate = entry.legacyFilename.map { ($0, entry.id) }
+            return try copyVerified(
+                snapshot: snapshot,
+                filename: entry.filename,
+                sourceFile: cachedFile,
+                size: source.size,
+                sha256: source.sha256,
+                cancel: cancel,
+                alternate: alternate,
+                requiredReserve: requiredReserve,
+                progress: progress
+            )
+        }
     }
 
     @discardableResult
@@ -339,20 +344,22 @@ public final class PenStorageCore: @unchecked Sendable {
         cancel: any CancellationCheck = NoopCancellationCheck.none,
         progress: (String, Int64) -> Void = { _, _ in }
     ) throws -> PenInstallDiagnostics {
-        try cancel.checkCancelled()
-        guard (0...999).contains(source.id) else {
-            throw PenStorageError.unsupportedCustomProductId(source.id)
+        try operationGate.withGate {
+            try cancel.checkCancelled()
+            guard (0...999).contains(source.id) else {
+                throw PenStorageError.unsupportedCustomProductId(source.id)
+            }
+            return try copyVerified(
+                snapshot: snapshot,
+                filename: filename,
+                sourceFile: stagedFile,
+                size: source.size,
+                sha256: source.sha256,
+                cancel: cancel,
+                uniqueProductId: source.id,
+                progress: progress
+            )
         }
-        return try copyVerified(
-            snapshot: snapshot,
-            filename: filename,
-            sourceFile: stagedFile,
-            size: source.size,
-            sha256: source.sha256,
-            cancel: cancel,
-            uniqueProductId: source.id,
-            progress: progress
-        )
     }
 
     @discardableResult
@@ -363,33 +370,35 @@ public final class PenStorageCore: @unchecked Sendable {
         cancel: any CancellationCheck = NoopCancellationCheck.none,
         progress: (String, Int64) -> Void = { _, _ in }
     ) throws -> PenInstallDiagnostics {
-        try cancel.checkCancelled()
-        progress(PenStorageStage.checkingBackup, 0)
-        let source = try inspectRawFileWithCancel(
-            fileURL: backup.file,
-            expectedSize: backup.size,
-            cancel: cancel
-        )
-        guard source.sha256 == backup.sha256 else {
-            throw PenStorageError.phoneBackupChanged
+        try operationGate.withGate {
+            try cancel.checkCancelled()
+            progress(PenStorageStage.checkingBackup, 0)
+            let source = try inspectRawFileWithCancel(
+                fileURL: backup.file,
+                expectedSize: backup.size,
+                cancel: cancel
+            )
+            guard source.sha256 == backup.sha256 else {
+                throw PenStorageError.phoneBackupChanged
+            }
+            let alternate: (String, Int)?
+            if let entry, let legacy = entry.legacyFilename {
+                let altName = legacy.caseInsensitiveEqual(backup.filename) ? entry.filename : legacy
+                alternate = (altName, entry.id)
+            } else {
+                alternate = nil
+            }
+            return try copyVerified(
+                snapshot: snapshot,
+                filename: backup.filename,
+                sourceFile: backup.file,
+                size: backup.size,
+                sha256: backup.sha256,
+                cancel: cancel,
+                alternate: alternate,
+                progress: progress
+            )
         }
-        let alternate: (String, Int)?
-        if let entry, let legacy = entry.legacyFilename {
-            let altName = legacy.caseInsensitiveEqual(backup.filename) ? entry.filename : legacy
-            alternate = (altName, entry.id)
-        } else {
-            alternate = nil
-        }
-        return try copyVerified(
-            snapshot: snapshot,
-            filename: backup.filename,
-            sourceFile: backup.file,
-            size: backup.size,
-            sha256: backup.sha256,
-            cancel: cancel,
-            alternate: alternate,
-            progress: progress
-        )
     }
 
     /// Streams the selected pen file into app-private backup storage, verifies size + SHA-256 on disk,
@@ -402,6 +411,24 @@ public final class PenStorageCore: @unchecked Sendable {
         backupRoot: URL,
         cancel: any CancellationCheck = NoopCancellationCheck.none,
         progress: (String, Int64) -> Void = { _, _ in }
+    ) throws -> RemovalBackup {
+        try operationGate.withGate {
+            try removeFileWithVerifiedBackupGated(
+                snapshot: snapshot,
+                selected: selected,
+                backupRoot: backupRoot,
+                cancel: cancel,
+                progress: progress
+            )
+        }
+    }
+
+    private func removeFileWithVerifiedBackupGated(
+        snapshot: PenVolumeSnapshot,
+        selected: PenVolumeFile,
+        backupRoot: URL,
+        cancel: any CancellationCheck,
+        progress: (String, Int64) -> Void
     ) throws -> RemovalBackup {
         try cancel.checkCancelled()
         guard BookActions.removable(filename: selected.name, id: selected.id) else {
@@ -546,9 +573,19 @@ public final class PenStorageCore: @unchecked Sendable {
             throw PenStorageError.penFileChangedDuringBackup
         }
 
-        let liveFingerprint = try PenIdentity.sessionFingerprint(readMetadata(entries: volume.list(treeId: snapshot.treeId)))
-        guard liveFingerprint == snapshot.fingerprint else {
+        let liveEntries = try volume.list(treeId: snapshot.treeId)
+        let liveFingerprint = try PenIdentity.sessionFingerprint(readMetadata(entries: liveEntries))
+        guard liveFingerprint == snapshot.fingerprint,
+              liveEntries.contains(where: { $0.id == target.docId && $0.name.rawScalarEqual(target.name) && $0.size == target.size })
+        else {
             throw PenStorageError.penOrFileChangedAfterBackup
+        }
+
+        // Confirm the verified phone backup is still intact on disk immediately before pen deletion.
+        guard FileManager.default.fileExists(atPath: backup.file.path),
+              FileManager.default.fileExists(atPath: backup.manifestFile.path)
+        else {
+            throw PenStorageError.backupVerificationFailed
         }
 
         progress(PenStorageStage.removingFromPen, target.size)
@@ -712,6 +749,9 @@ public final class PenStorageCore: @unchecked Sendable {
             alternateExists = false
         }
 
+        guard currentDocs.contains(where: { $0.id == target && $0.name.rawScalarEqual(stageName) }) else {
+            throw PenStorageError.renameRefused
+        }
         guard !currentDocs.contains(where: { $0.name.caseInsensitiveEqual(filename) }), !alternateExists else {
             throw PenStorageError.destinationAppearedDuringTransfer(filename)
         }

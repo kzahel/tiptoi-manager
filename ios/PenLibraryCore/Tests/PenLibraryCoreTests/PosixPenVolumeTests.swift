@@ -82,6 +82,7 @@ struct PosixPenVolumeTests {
         // Non-overwriting rename succeeds when destination is absent
         let renamed = try #require(try volume.rename(docId: stage.id, newName: "Book.gme"))
         #expect(renamed.name == "Book.gme")
+        #expect(volume.readBackDiagnostics.renameUsedExclusivePrimitive == true)
         #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("Book.gme").path))
 
         // Second file cannot overwrite Book.gme (exact OR case-insensitive)
@@ -233,6 +234,180 @@ struct PosixPenVolumeTests {
         try FileManager.default.createSymbolicLink(at: regular, withDestinationURL: outsideFile)
         #expect(try volume.delete(docId: entries[0].id) == false)
         #expect(FileManager.default.fileExists(atPath: outsideFile.path))
+    }
+
+    @Test func pinnedDirfdSurvivesRootSwapAndRefusesReplacedInodeOnWriteRenameAndDelete() throws {
+        let root = try makeTempDir("posix-inode-pin")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let penDir = root.appendingPathComponent("pen", isDirectory: true)
+        let movedDir = root.appendingPathComponent("pen-moved", isDirectory: true)
+        try FileManager.default.createDirectory(at: penDir, withIntermediateDirectories: true)
+
+        let volume = PosixPenVolume()
+        volume.mount(treeId: "pen", at: penDir)
+
+        // 1. writeSynced must verify (st_dev, st_ino) BEFORE ftruncate so a replaced inode is untouched.
+        let stageForWrite = try volume.createTemp(treeId: "pen", name: ".tiptoi-manager-write.part")
+        let stageForWriteURL = penDir.appendingPathComponent(".tiptoi-manager-write.part")
+        let foreignPayload = Data("precious-foreign-file".utf8)
+        try FileManager.default.removeItem(at: stageForWriteURL)
+        try foreignPayload.write(to: stageForWriteURL)
+        #expect(throws: PosixVolumeError.fileIdentityChanged(".tiptoi-manager-write.part")) {
+            try volume.writeSynced(docId: stageForWrite.id) { try $0(Data("overwrite".utf8)) }
+        }
+        #expect(try Data(contentsOf: stageForWriteURL) == foreignPayload)
+        try FileManager.default.removeItem(at: stageForWriteURL)
+
+        // 2. Replacing staged file with a different inode between verification and rename is refused cleanly.
+        let stageForRename = try volume.createTemp(treeId: "pen", name: ".tiptoi-manager-rename.part")
+        let verifiedBytes = InMemoryPenVolume.gme(productId: 501, size: 1024)
+        try volume.writeSynced(docId: stageForRename.id) { try $0(verifiedBytes) }
+        let stageForRenameURL = penDir.appendingPathComponent(".tiptoi-manager-rename.part")
+        let tamperedBytes = InMemoryPenVolume.gme(productId: 502, size: 1024)
+        try FileManager.default.removeItem(at: stageForRenameURL)
+        try tamperedBytes.write(to: stageForRenameURL)
+        #expect(try volume.rename(docId: stageForRename.id, newName: "Final.gme") == nil)
+        #expect(!FileManager.default.fileExists(atPath: penDir.appendingPathComponent("Final.gme").path))
+        // Cleanup delete using stale docId must also refuse to delete the swapped-in inode.
+        #expect(try volume.delete(docId: stageForRename.id) == false)
+        #expect(try Data(contentsOf: stageForRenameURL) == tamperedBytes)
+        try FileManager.default.removeItem(at: stageForRenameURL)
+
+        // 3. Replacing a removal-target file with a different inode between verification and delete is refused cleanly.
+        let targetURL = penDir.appendingPathComponent("Target.gme")
+        let originalTarget = InMemoryPenVolume.gme(productId: 601, size: 1024)
+        try originalTarget.write(to: targetURL)
+        let listed = try volume.list(treeId: "pen")
+        let targetEntry = try #require(listed.first(where: { $0.name == "Target.gme" }))
+        let replacementTarget = InMemoryPenVolume.gme(productId: 602, size: 1024)
+        try FileManager.default.removeItem(at: targetURL)
+        try replacementTarget.write(to: targetURL)
+        #expect(try volume.delete(docId: targetEntry.id) == false)
+        #expect(try Data(contentsOf: targetURL) == replacementTarget)
+
+        // 4. End-to-end PenStorageCore: replacing staged or removal-target inode mid-operation is refused cleanly.
+        try InMemoryPenVolume.metadata(serial: "INODE-001").write(to: penDir.appendingPathComponent(".tiptoi.log"))
+        let backupRoot = root.appendingPathComponent("backups", isDirectory: true)
+        let core = PenStorageCore(volume: volume, localOps: PosixLocalStorageOps())
+        let scanBeforeRemove = try core.scanPen(treeId: "pen")
+        let fileToRemove = try #require(scanBeforeRemove.files.first(where: { $0.name == "Target.gme" }))
+        let swappedDuringRemove = InMemoryPenVolume.gme(productId: 602, size: 1024, payload: 7)
+        let swappedOnce = LockedBox(false)
+        #expect(throws: PenStorageError.penOrFileChangedAfterBackup) {
+            _ = try core.removeFileWithVerifiedBackup(
+                snapshot: scanBeforeRemove,
+                selected: fileToRemove,
+                backupRoot: backupRoot
+            ) { stage, bytes in
+                if stage == PenStorageStage.recheckingPenFile && bytes == Int64(replacementTarget.count) {
+                    let shouldSwap = swappedOnce.withLock { done -> Bool in
+                        if done { return false }
+                        done = true
+                        return true
+                    }
+                    if shouldSwap {
+                        try? FileManager.default.removeItem(at: targetURL)
+                        try? swappedDuringRemove.write(to: targetURL)
+                    }
+                }
+            }
+        }
+        #expect(try Data(contentsOf: targetURL) == swappedDuringRemove)
+
+        // 5. Pinned dirfd survives root-path swap: moving penDir and placing a decoy at penDir's old path
+        //    must continue operating on the original pinned directory, never the decoy!
+        let decoyBook = InMemoryPenVolume.gme(productId: 777, size: 512)
+        try FileManager.default.moveItem(at: penDir, to: movedDir)
+        try FileManager.default.createDirectory(at: penDir, withIntermediateDirectories: true)
+        try decoyBook.write(to: penDir.appendingPathComponent("Decoy.gme"))
+
+        let pinnedEntries = try volume.list(treeId: "pen")
+        #expect(!pinnedEntries.contains(where: { $0.name == "Decoy.gme" }))
+        #expect(pinnedEntries.contains(where: { $0.name == "Target.gme" }))
+        let pinnedStage = try volume.createTemp(treeId: "pen", name: ".tiptoi-manager-pinned.part")
+        #expect(FileManager.default.fileExists(atPath: movedDir.appendingPathComponent(".tiptoi-manager-pinned.part").path))
+        #expect(!FileManager.default.fileExists(atPath: penDir.appendingPathComponent(".tiptoi-manager-pinned.part").path))
+        #expect(try volume.delete(docId: pinnedStage.id) == true)
+    }
+
+    @Test func renameUsesAtomicRenameExclAndGuardsFat32EnotSupFallback() throws {
+        let dir = try makeTempDir("posix-rename-excl")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        // 1. APFS/local FS uses RENAME_EXCL atomically and records renameUsedExclusivePrimitive == true.
+        let apfsVolume = PosixPenVolume()
+        apfsVolume.mount(treeId: "pen", at: dir)
+
+        let payload1 = InMemoryPenVolume.gme(productId: 10, size: 256)
+        let payload2 = InMemoryPenVolume.gme(productId: 11, size: 256)
+        let stage1 = try apfsVolume.createTemp(treeId: "pen", name: ".tiptoi-manager-1.part")
+        try apfsVolume.writeSynced(docId: stage1.id) { try $0(payload1) }
+        let renamed1 = try #require(try apfsVolume.rename(docId: stage1.id, newName: "Alpha.gme"))
+        #expect(renamed1.name == "Alpha.gme")
+        #expect(apfsVolume.readBackDiagnostics.renameUsedExclusivePrimitive == true)
+
+        // Exact collision refused atomically by RENAME_EXCL without overwriting.
+        let stage2 = try apfsVolume.createTemp(treeId: "pen", name: ".tiptoi-manager-2.part")
+        try apfsVolume.writeSynced(docId: stage2.id) { try $0(payload2) }
+        #expect(try apfsVolume.rename(docId: stage2.id, newName: "Alpha.gme") == nil)
+        #expect(apfsVolume.readBackDiagnostics.renameUsedExclusivePrimitive == true)
+        #expect(try Data(contentsOf: dir.appendingPathComponent("Alpha.gme")) == payload1)
+        #expect(try apfsVolume.delete(docId: stage2.id) == true)
+
+        // 2. Simulated FAT32 ENOTSUP uses guarded fallback under mutationLock and records false.
+        let fat32Volume = PosixPenVolume(forceRenameExclErrno: ENOTSUP)
+        fat32Volume.mount(treeId: "pen", at: dir)
+        let stage3 = try fat32Volume.createTemp(treeId: "pen", name: ".tiptoi-manager-3.part")
+        try fat32Volume.writeSynced(docId: stage3.id) { try $0(payload2) }
+        #expect(try fat32Volume.rename(docId: stage3.id, newName: "Alpha.gme") == nil)
+        #expect(try fat32Volume.rename(docId: stage3.id, newName: "aLpHa.GME") == nil)
+        let renamed3 = try #require(try fat32Volume.rename(docId: stage3.id, newName: "Beta.gme"))
+        #expect(renamed3.name == "Beta.gme")
+        #expect(fat32Volume.readBackDiagnostics.renameUsedExclusivePrimitive == false)
+        #expect(try Data(contentsOf: dir.appendingPathComponent("Beta.gme")) == payload2)
+
+        // 3. Unexpected errno (e.g. EIO) throws immediately and NEVER falls back to moving the file.
+        let failingVolume = PosixPenVolume(forceRenameExclErrno: EIO)
+        failingVolume.mount(treeId: "pen", at: dir)
+        let stage4 = try failingVolume.createTemp(treeId: "pen", name: ".tiptoi-manager-4.part")
+        try failingVolume.writeSynced(docId: stage4.id) { try $0(payload2) }
+        #expect(throws: PosixVolumeError.posixFailure(operation: "renameatx_np", code: EIO)) {
+            _ = try failingVolume.rename(docId: stage4.id, newName: "Gamma.gme")
+        }
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("Gamma.gme").path))
+        #expect(try failingVolume.delete(docId: stage4.id) == true)
+    }
+
+    @Test func noCacheSurfacesUnexpectedErrnoLikeEioInsteadOfSilentCachedFallback() throws {
+        let dir = try makeTempDir("posix-nocache-eio")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let payload = InMemoryPenVolume.gme(productId: 88, size: 1024)
+
+        // Known unsupported codes (EINVAL, ENOTTY, EOPNOTSUPP) fall back cleanly.
+        for supportedFallback in [ENOTSUP, EOPNOTSUPP, EINVAL, ENOTTY] {
+            let vol = PosixPenVolume(forceNoCacheErrno: supportedFallback)
+            vol.mount(treeId: "pen", at: dir)
+            let stage = try vol.createTemp(treeId: "pen", name: ".tiptoi-manager-\(supportedFallback).part")
+            try vol.writeSynced(docId: stage.id) { try $0(payload) }
+            let reader = try #require(try vol.openRead(docId: stage.id, bypassCache: true))
+            reader.close()
+            #expect(reader.usedNoCache == false)
+            #expect(vol.readBackDiagnostics.lastNoCacheErrno == supportedFallback)
+            #expect(try vol.delete(docId: stage.id) == true)
+        }
+
+        // Unexpected errno (EIO) must throw instead of silently downgrading to cached read-back!
+        let eioVol = PosixPenVolume(forceNoCacheErrno: EIO)
+        eioVol.mount(treeId: "pen", at: dir)
+        let stage = try eioVol.createTemp(treeId: "pen", name: ".tiptoi-manager-eio.part")
+        try eioVol.writeSynced(docId: stage.id) { try $0(payload) }
+        #expect(throws: PosixVolumeError.posixFailure(operation: "fcntl(F_NOCACHE)", code: EIO)) {
+            _ = try eioVol.openRead(docId: stage.id, bypassCache: true)
+        }
+        #expect(eioVol.readBackDiagnostics.lastReadUsedNoCache == false)
+        #expect(eioVol.readBackDiagnostics.lastNoCacheErrno == EIO)
     }
 
     @Test func bookmarkStoreRoundTripsRealFoundationBookmarksAndBalancedScoping() throws {

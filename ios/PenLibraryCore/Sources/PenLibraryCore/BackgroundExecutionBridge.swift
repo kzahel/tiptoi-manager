@@ -46,53 +46,97 @@ public struct NoopTransferExecutionHooks: TransferExecutionHooks, Sendable {
 
 /// Coordinates keep-awake and background task begin/end/expiry transitions for an active transfer queue.
 /// Guarantees every valid `BackgroundTaskHandle` is ended at most once without deadlocking if the OS
-/// invokes `expirationHandler` synchronously or concurrently.
+/// invokes `expirationHandler` synchronously or concurrently, and binds every transition and expiration
+/// callback to a monotonic `lifecycleGeneration` so stale transitions or late expirations from an
+/// earlier busy epoch can never clobber newer queued/active work.
 public final class TransferLifecycleCoordinator: @unchecked Sendable {
     private struct State {
         var active = false
-        var sessionToken: UUID? = nil
+        var activeGeneration: UInt64? = nil
+        var highestSeenGeneration: UInt64 = 0
+        var fallbackGeneration: UInt64 = 0
         var handle: BackgroundTaskHandle = .invalid
         var expiredBeforeHandleStored = false
     }
 
     private let hooks: any TransferExecutionHooks
     private let taskName: String
-    private let onExpiration: @Sendable () -> Void
+    private let onGenerationExpiration: @Sendable (UInt64) -> Void
     private let state = LockedBox(State())
 
-    public init(
+    public convenience init(
         hooks: any TransferExecutionHooks,
         taskName: String = "io.github.kzahel.tiptoimanager.transfer",
         onExpiration: @escaping @Sendable () -> Void = {}
     ) {
+        self.init(
+            hooks: hooks,
+            taskName: taskName,
+            onGenerationExpiration: { _ in onExpiration() }
+        )
+    }
+
+    public init(
+        hooks: any TransferExecutionHooks,
+        taskName: String = "io.github.kzahel.tiptoimanager.transfer",
+        onGenerationExpiration: @escaping @Sendable (UInt64) -> Void
+    ) {
         self.hooks = hooks
         self.taskName = taskName
-        self.onExpiration = onExpiration
+        self.onGenerationExpiration = onGenerationExpiration
     }
 
     /// Updates keep-awake and background execution state when the transfer queue transitions
-    /// between idle and busy.
+    /// between idle and busy (using an internal monotonic generation).
     public func updateActive(_ running: Bool) {
+        let generation: UInt64 = state.withLock { s in
+            if running {
+                if s.active, let current = s.activeGeneration {
+                    return current
+                }
+                s.fallbackGeneration = max(s.fallbackGeneration, s.highestSeenGeneration) &+ 1
+                return s.fallbackGeneration
+            } else {
+                return s.activeGeneration ?? s.fallbackGeneration
+            }
+        }
+        updateActive(running, generation: generation)
+    }
+
+    /// Generation-bound update of keep-awake and background execution state.
+    /// Stale transitions for an older generation are ignored so an earlier idle transition can
+    /// never disable keep-awake or end the background task of newer queued/active work.
+    public func updateActive(_ running: Bool, generation: UInt64) {
         if running {
-            let token: UUID? = state.withLock { s in
-                guard !s.active else { return nil }
+            let beginInfo: (shouldBegin: Bool, staleHandleToEnd: BackgroundTaskHandle) = state.withLock { s in
+                guard generation >= s.highestSeenGeneration else {
+                    return (false, .invalid)
+                }
+                if s.active && s.activeGeneration == generation {
+                    return (false, .invalid)
+                }
+                let previousHandle = s.handle
+                s.highestSeenGeneration = generation
                 s.active = true
-                let newToken = UUID()
-                s.sessionToken = newToken
+                s.activeGeneration = generation
                 s.handle = .invalid
                 s.expiredBeforeHandleStored = false
-                return newToken
+                return (true, previousHandle)
             }
-            guard let token else { return }
+            guard beginInfo.shouldBegin else { return }
+
+            if beginInfo.staleHandleToEnd.isValid {
+                hooks.endBackgroundExecution(beginInfo.staleHandleToEnd)
+            }
 
             hooks.setKeepAwake(true)
             let handle = hooks.beginBackgroundExecution(name: taskName) { [weak self] in
-                self?.handleExpiration(for: token)
+                self?.handleExpiration(for: generation)
             }
 
             let shouldEndImmediately = state.withLock { s -> Bool in
-                guard s.sessionToken == token else {
-                    // Queue already went idle before beginBackgroundExecution returned.
+                guard s.active, s.activeGeneration == generation else {
+                    // Queue already went idle or moved to a newer generation before beginBackgroundExecution returned.
                     return handle.isValid
                 }
                 if s.expiredBeforeHandleStored {
@@ -107,9 +151,11 @@ public final class TransferLifecycleCoordinator: @unchecked Sendable {
             }
         } else {
             let toEnd: (hadActive: Bool, handle: BackgroundTaskHandle) = state.withLock { s in
-                guard s.active else { return (false, .invalid) }
+                guard s.active, s.activeGeneration == generation else {
+                    return (false, .invalid)
+                }
                 s.active = false
-                s.sessionToken = nil
+                s.activeGeneration = nil
                 let existing = s.handle
                 s.handle = .invalid
                 s.expiredBeforeHandleStored = false
@@ -123,9 +169,11 @@ public final class TransferLifecycleCoordinator: @unchecked Sendable {
         }
     }
 
-    private func handleExpiration(for token: UUID) {
+    private func handleExpiration(for generation: UInt64) {
         let result: (matched: Bool, handle: BackgroundTaskHandle) = state.withLock { s in
-            guard s.sessionToken == token else { return (false, .invalid) }
+            guard s.active, s.activeGeneration == generation else {
+                return (false, .invalid)
+            }
             let existing = s.handle
             s.handle = .invalid
             if !existing.isValid {
@@ -134,7 +182,7 @@ public final class TransferLifecycleCoordinator: @unchecked Sendable {
             return (true, existing)
         }
         guard result.matched else { return }
-        onExpiration()
+        onGenerationExpiration(generation)
         if result.handle.isValid {
             hooks.endBackgroundExecution(result.handle)
         }

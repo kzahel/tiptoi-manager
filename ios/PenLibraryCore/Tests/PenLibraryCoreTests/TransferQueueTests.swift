@@ -81,12 +81,18 @@ private final class RecordingExecutionHooks: TransferExecutionHooks, @unchecked 
         var endedTasks: [UInt64] = []
         var nextHandle: UInt64 = 1
         var latestExpiration: (@Sendable () -> Void)? = nil
+        var expirationsByHandle: [UInt64: @Sendable () -> Void] = [:]
+        var onKeepAwake: (@Sendable (Bool) -> Void)? = nil
     }
 
     let state = LockedBox(State())
 
     func setKeepAwake(_ enabled: Bool) {
-        state.withLock { $0.keepAwakeEvents.append(enabled) }
+        let hook = state.withLock { s -> (@Sendable (Bool) -> Void)? in
+            s.keepAwakeEvents.append(enabled)
+            return s.onKeepAwake
+        }
+        hook?(enabled)
     }
 
     func beginBackgroundExecution(
@@ -98,6 +104,7 @@ private final class RecordingExecutionHooks: TransferExecutionHooks, @unchecked 
             s.nextHandle += 1
             s.begunTasks.append((current, name))
             s.latestExpiration = expirationHandler
+            s.expirationsByHandle[current] = expirationHandler
             return current
         }
         return BackgroundTaskHandle(rawValue: id)
@@ -109,6 +116,11 @@ private final class RecordingExecutionHooks: TransferExecutionHooks, @unchecked 
 
     func triggerExpiration() {
         let handler = state.withLock { $0.latestExpiration }
+        handler?()
+    }
+
+    func triggerExpiration(forHandle id: UInt64) {
+        let handler = state.withLock { $0.expirationsByHandle[id] }
         handler?()
     }
 }
@@ -378,13 +390,14 @@ struct TransferQueueTests {
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             pen = volume.makePen(serial: "APP-001")
             volume.attach(treeId: "tree", pen: pen)
-            storage = PenStorageCore(volume: volume, localOps: StubLocalStorageOps())
+            let operationGate = StorageOperationGate()
+            storage = PenStorageCore(volume: volume, localOps: StubLocalStorageOps(), operationGate: operationGate)
             let profiles = PenProfilesStore(fileURL: root.appendingPathComponent("pens.json"))
             session = PenSessionStore(profiles: profiles, preferences: InMemoryPreferences())
             try session.load()
             let metadata = BookMetadataStore(directory: root.appendingPathComponent("book-metadata"), transport: transport)
             library = LibraryStore(directory: root, metadata: metadata, transport: transport)
-            phone = PhoneStorageStore(directory: root, retention: retention)
+            phone = PhoneStorageStore(directory: root, retention: retention, operationGate: operationGate)
             phone.load()
             let idleBox = idleSignal
             queue = TransferQueue(onActiveChanged: { running, _ in
@@ -975,5 +988,519 @@ struct TransferQueueTests {
         #expect(offlineLibrary.catalog.count == 1)
         #expect(offlineLibrary.book(filename: "Seasons.gme", id: 248)?.article == "49230")
         #expect(offlineMetadata.page(article: "49230")?.isbn == "978-3-473-49230-5")
+    }
+
+    // MARK: - Review Fix Regression Tests
+
+    @Test func clearAllWaitsDuringInFlightRemovalSoPenDeletionAlwaysHasSurvivingBackup() throws {
+        let stack = try AppStack(retention: .transferOnly)
+        defer { stack.cleanup() }
+
+        let bookBytes = InMemoryPenVolume.gme(productId: 333, size: 16 * 1024)
+        stack.pen.put(name: "SafeRemove.gme", bytes: bookBytes, modifiedAt: 900)
+        let snap = try stack.storage.scanPen(treeId: "tree")
+        _ = try stack.session.record(snapshot: snap, select: true)
+        let targetFile = try #require(snap.files.first(where: { $0.name == "SafeRemove.gme" }))
+
+        let atDelete = DispatchSemaphore(value: 0)
+        let allowDelete = DispatchSemaphore(value: 0)
+        let clearStarted = DispatchSemaphore(value: 0)
+        let clearFinished = DispatchSemaphore(value: 0)
+        let clearCompletedBeforeDelete = LockedBox(false)
+        let backupVerifiedAtDeleteInstant = LockedBox(false)
+
+        stack.volume.beforeDelete = { _ in
+            atDelete.signal()
+            _ = allowDelete.wait(timeout: .now() + 5.0)
+            // Verify backup is STILL intact on disk at the exact instant of pen deletion!
+            let checker = RemovalBackups(directory: stack.phone.backups.directory)
+            checker.load()
+            if let backup = checker.all.first(where: { $0.filename == "SafeRemove.gme" }),
+               let data = try? Data(contentsOf: backup.file),
+               GmeFormat.sha256Hex(data) == GmeFormat.sha256Hex(bookBytes),
+               FileManager.default.fileExists(atPath: backup.manifestFile.path) {
+                backupVerifiedAtDeleteInstant.withLock { $0 = true }
+            }
+        }
+
+        let idle = DispatchSemaphore(value: 0)
+        stack.idleSignal.withLock { $0 = idle }
+        let removeId = try stack.coordinator.enqueueRemove(file: targetFile)
+
+        // Wait until removal has created + verified the phone backup and is about to delete from pen.
+        wait(atDelete)
+
+        // Concurrently invoke clearAll() from another thread while removal is in flight.
+        DispatchQueue.global(qos: .userInitiated).async {
+            clearStarted.signal()
+            try? stack.phone.clearAll()
+            clearCompletedBeforeDelete.withLock { $0 = true }
+            clearFinished.signal()
+        }
+        wait(clearStarted)
+        // Give clearAll() a moment to contend on the shared StorageOperationGate; it MUST block!
+        let completedEarly = clearFinished.wait(timeout: .now() + 0.1)
+        #expect(completedEarly == .timedOut)
+        #expect(clearCompletedBeforeDelete.withLock { $0 } == false)
+
+        // Release pen deletion and verify removal finishes with a surviving verified backup at delete time.
+        allowDelete.signal()
+        wait(idle)
+        wait(clearFinished)
+
+        #expect(backupVerifiedAtDeleteInstant.withLock { $0 } == true)
+        #expect(stack.queue.state.value.recent.first(where: { $0.id == removeId })?.state == .completed)
+        #expect(stack.pen.bytes(named: "SafeRemove.gme") == nil)
+    }
+
+    @Test func rapidCancelThenEnqueueAndStaleGenerationExpirationNeverClobberNewerWork() {
+        // 1. Stale generation expiration callback cannot cancel newer queued/active work or end its background task.
+        do {
+            let hooks = RecordingExecutionHooks()
+            let idle = DispatchSemaphore(value: 0)
+            let gen2Started = DispatchSemaphore(value: 0)
+            let gen2Release = DispatchSemaphore(value: 0)
+
+            let queue = TransferQueue(
+                executionHooks: hooks,
+                cancelOnBackgroundExpiry: true,
+                onActiveChanged: { running, _ in
+                    if !running { idle.signal() }
+                }
+            )
+
+            // Generation 1: run and finish cleanly.
+            let id1 = queue.enqueue(action: "Test", filename: "Gen1.gme", title: "Gen 1") { _ in
+                return "Gen 1 done"
+            }
+            wait(idle)
+            #expect(queue.state.value.recent.first(where: { $0.id == id1 })?.state == .completed)
+            let gen1Handle = hooks.state.withLock { $0.begunTasks[0].id }
+
+            // Generation 2: start new active work and pause inside it.
+            let id2 = queue.enqueue(action: "Test", filename: "Gen2.gme", title: "Gen 2") { task in
+                gen2Started.signal()
+                _ = gen2Release.wait(timeout: .now() + 5.0)
+                try task.cancellation.checkCancelled()
+                return "Gen 2 done"
+            }
+            let id3 = queue.enqueue(action: "Test", filename: "Gen2Queued.gme", title: "Gen 2 Queued") { _ in
+                return "Gen 2 queued done"
+            }
+            wait(gen2Started)
+
+            let gen2Handle = hooks.state.withLock { $0.begunTasks[1].id }
+
+            // Fire STALE generation 1 expiration callback while generation 2 is active!
+            hooks.triggerExpiration(forHandle: gen1Handle)
+
+            // Generation 2 active + queued work must remain untouched and gen 2 background task must NOT be ended!
+            #expect(queue.state.value.queued.map(\.id) == [id3])
+            #expect(hooks.state.withLock { !$0.endedTasks.contains(gen2Handle) })
+            #expect(hooks.state.withLock { $0.keepAwakeEvents.last == true })
+
+            gen2Release.signal()
+            wait(idle)
+
+            #expect(queue.state.value.recent.first(where: { $0.id == id2 })?.state == .completed)
+            #expect(queue.state.value.recent.first(where: { $0.id == id3 })?.state == .completed)
+            let finalHooks = hooks.state.withLock { $0 }
+            #expect(finalHooks.keepAwakeEvents == [true, false, true, false])
+            #expect(finalHooks.endedTasks == [gen1Handle, gen2Handle])
+        }
+
+        // 2. Rapid concurrent cancel-then-enqueue delivers keepAwake and background task transitions strictly in order.
+        do {
+            let hooks = RecordingExecutionHooks()
+            hooks.state.withLock { s in
+                // Deliberately yield on idle transitions to widen any race window with concurrent enqueue.
+                s.onKeepAwake = { enabled in
+                    if !enabled {
+                        Thread.sleep(forTimeInterval: 0.005)
+                    }
+                }
+            }
+            let worker = DispatchQueue(label: "test.rapid-cancel-enqueue")
+            let gate = DispatchSemaphore(value: 0)
+            let allDone = DispatchSemaphore(value: 0)
+            let completedFlag = LockedBox(false)
+
+            worker.async { _ = gate.wait(timeout: .now() + 5.0) }
+
+            let queue = TransferQueue(
+                worker: worker,
+                executionHooks: hooks,
+                onActiveChanged: { running, _ in
+                    if !running, completedFlag.withLock({ $0 }) {
+                        allDone.signal()
+                    }
+                }
+            )
+
+            for i in 1...10 {
+                let id = queue.enqueue(action: "Test", filename: "C\(i).gme", title: "C\(i)") { _ in "Should cancel" }
+                let group = DispatchGroup()
+                group.enter()
+                DispatchQueue.global(qos: .userInitiated).async {
+                    queue.cancel(id: id)
+                    group.leave()
+                }
+                group.enter()
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let nextId = queue.enqueue(action: "Test", filename: "K\(i).gme", title: "K\(i)") { _ in "Kept" }
+                    queue.cancel(id: nextId)
+                    group.leave()
+                }
+                group.wait()
+            }
+
+            let finalId = queue.enqueue(action: "Test", filename: "Final.gme", title: "Final") { _ in
+                completedFlag.withLock { $0 = true }
+                return "Finished"
+            }
+            #expect(hooks.state.withLock { $0.keepAwakeEvents.last == true })
+
+            gate.signal()
+            wait(allDone)
+
+            #expect(queue.state.value.recent.first(where: { $0.id == finalId })?.state == .completed)
+            let hookState = hooks.state.withLock { $0 }
+            // keepAwakeEvents must strictly alternate true/false starting with true and ending with false!
+            #expect(!hookState.keepAwakeEvents.isEmpty)
+            #expect(hookState.keepAwakeEvents.first == true)
+            #expect(hookState.keepAwakeEvents.last == false)
+            for idx in 1..<hookState.keepAwakeEvents.count {
+                #expect(hookState.keepAwakeEvents[idx] != hookState.keepAwakeEvents[idx - 1])
+            }
+            #expect(Set(hookState.begunTasks.map(\.id)) == Set(hookState.endedTasks))
+            #expect(hookState.begunTasks.count == hookState.endedTasks.count)
+        }
+    }
+
+    @Test func lateConcurrentProgressCallbackCannotMutateCompletedTransferItem() {
+        let idle = DispatchSemaphore(value: 0)
+        let queue = TransferQueue(onActiveChanged: { running, _ in
+            if !running { idle.signal() }
+        })
+        let capturedTask = LockedBox<TransferTask?>(nil)
+
+        let id = queue.enqueue(action: "Test", filename: "Race.gme", title: "Race") { task in
+            capturedTask.withLock { $0 = task }
+            task.progress(stage: "Working", percent: 50)
+            return "Finalized"
+        }
+        wait(idle)
+
+        // Fire late progress callbacks from another thread AFTER completion.
+        let group = DispatchGroup()
+        for i in 0..<20 {
+            group.enter()
+            DispatchQueue.global(qos: .userInitiated).async {
+                capturedTask.withLock { $0 }?.progress(stage: "Late-\(i)", percent: 42)
+                capturedTask.withLock { $0 }?.nameFile(filename: "Stale.gme", audioId: 999)
+                group.leave()
+            }
+        }
+        group.wait()
+
+        let terminal = queue.state.value.recent.first(where: { $0.id == id })
+        #expect(terminal?.state == .completed)
+        #expect(terminal?.stage == "Finalized")
+        #expect(terminal?.percent == nil)
+        #expect(terminal?.filename == "Race.gme")
+        #expect(queue.state.value.active == nil)
+    }
+
+    @Test func demoModeSwitchBlocksQueuedAndInFlightDownloadsBeforeCachePublication() throws {
+        let bytes = InMemoryPenVolume.gme(productId: 404, size: 64 * 1024)
+        let entry = CatalogEntry(
+            id: 404,
+            version: "1",
+            url: "https://cdn.ravensburger.de/db/applications/DemoRace.gme",
+            filename: "DemoRace.gme",
+            size: Int64(bytes.count)
+        )
+
+        // 1. Queued download blocked when Demo mode is enabled before it starts.
+        do {
+            let stack = try AppStack(retention: .keep)
+            defer { stack.cleanup() }
+            stack.transport.setPayload(bytes, for: entry.url)
+
+            let gateStarted = DispatchSemaphore(value: 0)
+            let gateRelease = DispatchSemaphore(value: 0)
+            _ = stack.queue.enqueue(action: "Hold", filename: "Hold.gme", title: "Hold") { _ in
+                gateStarted.signal()
+                _ = gateRelease.wait(timeout: .now() + 5.0)
+                return "Released"
+            }
+            wait(gateStarted)
+
+            let dlId = try stack.coordinator.enqueueDownload(entry: entry)
+            stack.session.setDemo(true)
+
+            stack.waitUntilIdle {
+                gateRelease.signal()
+            }
+
+            let item = try #require(stack.queue.state.value.recent.first(where: { $0.id == dlId }))
+            #expect(item.state == .failed)
+            #expect(item.error == PenSessionError.demoReadOnly.localizedDescription)
+            #expect(stack.transport.state.withLock { $0.downloadRequests.isEmpty })
+            #expect(!stack.phone.isCached(entry, demoMode: false))
+        }
+
+        // 2. In-flight download aborted before cache publication when Demo mode turns on mid-download.
+        do {
+            let stack = try AppStack(retention: .keep)
+            defer { stack.cleanup() }
+            stack.transport.setPayload(bytes, for: entry.url)
+            stack.transport.state.withLock { s in
+                s.chunkHook = { _ in
+                    stack.session.setDemo(true)
+                }
+            }
+
+            var dlId: Int64 = 0
+            try stack.waitUntilIdle {
+                dlId = try stack.coordinator.enqueueDownload(entry: entry)
+            }
+            let item = try #require(stack.queue.state.value.recent.first(where: { $0.id == dlId }))
+            #expect(item.state == .failed)
+            #expect(item.error == PenSessionError.demoReadOnly.localizedDescription)
+            #expect(!FileManager.default.fileExists(atPath: stack.phone.cacheURL(for: entry).path))
+        }
+    }
+
+    @Test func downloadAndVerifyGmeAtomicallyReplacesExistingOfflineCopyWithoutLosingPriorOnFailure() throws {
+        let root = try makeTempDir("http-atomic-replace")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let oldBytes = InMemoryPenVolume.gme(productId: 71, size: 1024, payload: 1)
+        let newBytes = InMemoryPenVolume.gme(productId: 71, size: 1024, payload: 2)
+        var corruptBytes = newBytes
+        corruptBytes[40] = corruptBytes[40] &+ 1
+
+        let entry = CatalogEntry(
+            id: 71,
+            version: "2",
+            url: "https://cdn.ravensburger.de/db/applications/Replace.gme",
+            filename: "Replace.gme",
+            size: Int64(newBytes.count)
+        )
+        let dest = root.appendingPathComponent("Replace.gme")
+        try oldBytes.write(to: dest)
+
+        // Failed/corrupt download must NEVER remove or clobber the prior offline copy.
+        let badPayload = corruptBytes
+        MockURLProtocol.withMockHandler({ request in
+            let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+            return (resp, badPayload)
+        }) { config in
+            let transport = SecureHttpTransport(configuration: config)
+            #expect(throws: GmeError.checksumMismatch) {
+                _ = try transport.downloadAndVerifyGme(entry: entry, destination: dest)
+            }
+        }
+        #expect(try Data(contentsOf: dest) == oldBytes)
+
+        // Verified download atomically replaces the existing file via rename + parent dir fsync.
+        try MockURLProtocol.withMockHandler({ request in
+            let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+            return (resp, newBytes)
+        }) { config in
+            let transport = SecureHttpTransport(configuration: config)
+            let result = try transport.downloadAndVerifyGme(entry: entry, destination: dest)
+            #expect(result.id == 71)
+        }
+        #expect(try Data(contentsOf: dest) == newBytes)
+        let leftover = try FileManager.default.contentsOfDirectory(atPath: root.path)
+        #expect(leftover == ["Replace.gme"])
+    }
+
+    @Test func coverOverridesReentrantObserverCallsLoadAndRemoveWithoutDeadlockInOrder() throws {
+        let root = try makeTempDir("cover-overrides-reentrant")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        struct PassThroughCodec: CoverPhotoCodec {
+            func encode(sourceURL: URL, maxDimension _: Int, quality _: Int) throws -> Data {
+                try Data(contentsOf: sourceURL)
+            }
+        }
+
+        let overrides = CoverOverrides(directory: root, codec: PassThroughCodec(), maxBytes: 1024, maxInputBytes: 2048)
+        let observed = LockedBox<[Int64]>([])
+        let listenerId = overrides.revision.addListener { rev in
+            observed.withLock { $0.append(rev) }
+            if rev == 1 {
+                // Reentrant load() from inside revision observer must not deadlock!
+                overrides.load()
+            } else if rev == 2 {
+                // Reentrant removeOverride() from inside revision observer must not deadlock!
+                _ = try? overrides.removeOverride(filename: "Reentrant.gme")
+            }
+        }
+        defer { overrides.revision.removeListener(listenerId) }
+
+        _ = try overrides.setOverride(filename: "Reentrant.gme", data: Data(repeating: 0x55, count: 128))
+
+        #expect(observed.withLock { $0 } == [1, 2, 3])
+        #expect(!overrides.hasOverride(for: "Reentrant.gme"))
+    }
+
+    @Test func coverCacheSkipsWritingOversizedImageAndEvictsOversizedFilesOnDisk() throws {
+        let root = try makeTempDir("cover-cache-oversized")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let coversDir = root.appendingPathComponent("covers", isDirectory: true)
+        try FileManager.default.createDirectory(at: coversDir, withIntermediateDirectories: true)
+
+        let transport = StubHttpTransport()
+        let oversizedURL = "https://ravensburger.cloud/images/produktseiten/1024/huge.jpg"
+        let normalURL = "https://ravensburger.cloud/images/produktseiten/210/small.jpg"
+        let hugeBytes = Data(repeating: 0xAB, count: 1200)
+        let smallBytes = Data(repeating: 0xCD, count: 400)
+        transport.setPayload(hugeBytes, for: oversizedURL)
+        transport.setPayload(smallBytes, for: normalURL)
+
+        let cache = CoverCache(
+            directory: coversDir,
+            transport: transport,
+            memoryBudgetBytes: 2048,
+            diskBudgetBytes: 900,
+            validator: { !$0.isEmpty }
+        )
+
+        // Pre-seed an oversized file already on disk (1500 B > 900 B budget).
+        let staleOversized = coversDir.appendingPathComponent("stale-oversized.img")
+        try Data(repeating: 0xEF, count: 1500).write(to: staleOversized)
+
+        // Fetching an image larger than diskBudgetBytes returns the bytes, skips writing to disk,
+        // AND evicts the pre-existing oversized file!
+        let fetchedHuge = try cache.imageData(for: oversizedURL)
+        #expect(fetchedHuge == hugeBytes)
+        #expect(!FileManager.default.fileExists(atPath: cache.fileURL(for: oversizedURL).path))
+        #expect(!FileManager.default.fileExists(atPath: staleOversized.path))
+
+        // Fetching a normal image stores it on disk within budget.
+        let fetchedSmall = try cache.imageData(for: normalURL)
+        #expect(fetchedSmall == smallBytes)
+        #expect(FileManager.default.fileExists(atPath: cache.fileURL(for: normalURL).path))
+        let diskFiles = try FileManager.default.contentsOfDirectory(at: coversDir, includingPropertiesForKeys: [.fileSizeKey])
+        let totalBytes = diskFiles.reduce(Int64(0)) { acc, url in
+            acc + Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+        #expect(totalBytes == 400)
+        #expect(totalBytes <= cache.diskBudgetBytes)
+    }
+
+    @Test func libraryStoreRefreshChecksCancelBeforePublishAndPropagatesToMetadata() throws {
+        let csv = "248,20250813,https://cdn.ravensburger.de/db/applications/Seasons.gme,Seasons,64\n"
+        let catalogJson = """
+        {"products":[{"id":"49230","name":"Die Jahreszeiten","images":[{"dimension":"210","url":"https://ravensburger.cloud/images/produktseiten/210/49230.jpg"}],"gameFiles":[{"id":"459","fileName":"Seasons.gme"}]}]}
+        """
+
+        // 1. Cancel after CSV download completes but before CSV publish -> does not publish catalog or hit metadata.
+        do {
+            final class CancelAfterDownloadTransport: HttpTransport, @unchecked Sendable {
+                let inner: StubHttpTransport
+                let token: TransferCancelToken
+
+                init(inner: StubHttpTransport, token: TransferCancelToken) {
+                    self.inner = inner
+                    self.token = token
+                }
+
+                func conditionalGet(
+                    url: String,
+                    maxBytes: Int,
+                    allowUrl: @escaping @Sendable (String) -> Bool,
+                    ifModifiedSince: String?,
+                    authorization: String?,
+                    cancel: any CancellationCheck
+                ) throws -> PublisherResponse {
+                    try inner.conditionalGet(
+                        url: url,
+                        maxBytes: maxBytes,
+                        allowUrl: allowUrl,
+                        ifModifiedSince: ifModifiedSince,
+                        authorization: authorization,
+                        cancel: cancel
+                    )
+                }
+
+                func downloadToFile(
+                    url: String,
+                    destination: URL,
+                    expectedSize: Int64?,
+                    maxBytes: Int64,
+                    allowUrl: @escaping @Sendable (String) -> Bool,
+                    cancel: any CancellationCheck,
+                    progress: @escaping @Sendable (Int64) -> Void
+                ) throws {
+                    try inner.downloadToFile(
+                        url: url,
+                        destination: destination,
+                        expectedSize: expectedSize,
+                        maxBytes: maxBytes,
+                        allowUrl: allowUrl,
+                        cancel: cancel,
+                        progress: progress
+                    )
+                    // Simulate cancel arriving right after downloadToFile returns, before LibraryStore publishes CSV.
+                    token.cancel()
+                }
+            }
+
+            let root = try makeTempDir("library-cancel-csv")
+            defer { try? FileManager.default.removeItem(at: root) }
+
+            let token = TransferCancelToken()
+            let inner = StubHttpTransport()
+            inner.setPayload(Data(csv.utf8), for: Catalog.url)
+            inner.setPayload(Data(catalogJson.utf8), for: PublisherUrls.catalog)
+            let transport = CancelAfterDownloadTransport(inner: inner, token: token)
+
+            let metadata = BookMetadataStore(directory: root.appendingPathComponent("book-metadata"), transport: transport)
+            let library = LibraryStore(directory: root, metadata: metadata, transport: transport)
+            #expect(throws: TransferCancelledError()) {
+                _ = try library.refresh(languages: [.de], cancel: token)
+            }
+            #expect(library.catalog.isEmpty)
+            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("catalog.csv").path))
+            #expect(inner.state.withLock { $0.conditionalRequests.isEmpty })
+        }
+
+        // 2. Cancel propagated into metadata.refresh throws TransferCancelledError instead of swallowing into metadataNotice.
+        do {
+            let root = try makeTempDir("library-cancel-meta")
+            defer { try? FileManager.default.removeItem(at: root) }
+
+            let token = TransferCancelToken()
+            let transport = StubHttpTransport()
+            transport.setPayload(Data(csv.utf8), for: Catalog.url)
+            transport.setPayload(Data(catalogJson.utf8), for: PublisherUrls.catalog)
+
+            let metadata = BookMetadataStore(
+                directory: root.appendingPathComponent("book-metadata"),
+                cancellableFetcher: { url, since, cancel in
+                    token.cancel()
+                    try cancel.checkCancelled()
+                    return try transport.conditionalGet(
+                        url: url,
+                        maxBytes: BookMetadataStore.catalogLimit,
+                        allowUrl: PublisherUrls.catalog,
+                        ifModifiedSince: since,
+                        cancel: cancel
+                    )
+                }
+            )
+            let library = LibraryStore(directory: root, metadata: metadata, transport: transport)
+            #expect(throws: TransferCancelledError()) {
+                _ = try library.refresh(languages: [.de], cancel: token)
+            }
+            #expect(metadata.books.isEmpty)
+            #expect(library.state.value.metadataNotice == nil)
+        }
     }
 }

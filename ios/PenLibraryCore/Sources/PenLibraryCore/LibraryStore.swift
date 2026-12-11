@@ -124,16 +124,24 @@ public final class LibraryStore: @unchecked Sendable {
         guard !parsed.isEmpty else {
             throw LibraryStoreError.emptyCatalog
         }
+        try cancel.checkCancelled()
         try atomicWriteFile(data: csvData, to: catalogFile)
+        try cancel.checkCancelled()
         updateCatalog(parsed)
 
         let unavailable = Set(languages.filter { !$0.liveSupported })
         var notice: String? = nil
         do {
-            _ = try metadata.refresh(languages: languages)
+            try cancel.checkCancelled()
+            _ = try metadata.refresh(languages: languages, cancel: cancel)
+        } catch is TransferCancelledError {
+            throw TransferCancelledError()
+        } catch HttpTransportError.cancelled {
+            throw TransferCancelledError()
         } catch {
             notice = error.localizedDescription
         }
+        try cancel.checkCancelled()
         covers.clearFailures()
 
         withLock {

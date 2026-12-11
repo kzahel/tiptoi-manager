@@ -288,6 +288,17 @@ public final class PenSessionStore: @unchecked Sendable {
         }
     }
 
+    /// Executes `body` under the session lock only while Demo mode is inactive, preventing a
+    /// concurrent `setDemo(true)` from racing with final cache or pen publication.
+    public func withNonDemoGuard<R>(_ body: () throws -> R) throws -> R {
+        try withLock {
+            guard internalState.demoSelection == nil else {
+                throw PenSessionError.demoReadOnly
+            }
+            return try body()
+        }
+    }
+
     public func selectProfile(id: String) throws {
         try withLock {
             let available = internalState.demoSelection != nil ? DemoLibrary.pens(copy: demoCopy) : profiles.all

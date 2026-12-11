@@ -538,7 +538,7 @@ func strictJsonBool(_ raw: Any?) -> Bool? {
     return n.boolValue
 }
 
-private func isRegularOrAbsent(_ path: String) -> Bool {
+func isRegularOrAbsent(_ path: String) -> Bool {
     var st = stat()
     if lstat(path, &st) == 0 {
         return (st.st_mode & S_IFMT) == S_IFREG

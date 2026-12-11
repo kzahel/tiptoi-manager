@@ -1,5 +1,21 @@
 import Foundation
 
+/// Shared recursive serialization gate coordinating phone storage mutations (cleanup, backup
+/// deletion, retention changes) with active transfer and verified-removal operations so
+/// `clearAll()` / `deleteBackups()` can never race and erase a newly verified backup before
+/// pen deletion and backup publication finish.
+public final class StorageOperationGate: @unchecked Sendable {
+    private let lock = NSRecursiveLock()
+
+    public init() {}
+
+    public func withGate<R>(_ body: () throws -> R) rethrows -> R {
+        lock.lock()
+        defer { lock.unlock() }
+        return try body()
+    }
+}
+
 public struct PhoneStorageState: Equatable, Sendable {
     public let audioRetention: AudioRetention
     public let audioUsage: AudioUsage
@@ -25,14 +41,15 @@ public final class PhoneStorageStore: @unchecked Sendable {
     public let temporary: URL
     public let backups: RemovalBackups
     public let phoneAudio: PhoneAudioStore
+    public let operationGate: StorageOperationGate
     public let state: ObservableValue<PhoneStorageState>
 
     private let saveRetention: @Sendable (AudioRetention) -> Void
-    private let lock = NSRecursiveLock()
 
     public init(
         directory: URL,
         retention: AudioRetention,
+        operationGate: StorageOperationGate = StorageOperationGate(),
         saveRetention: @escaping @Sendable (AudioRetention) -> Void = { _ in }
     ) {
         let downloadsDir = directory.appendingPathComponent("downloads", isDirectory: true)
@@ -44,6 +61,7 @@ public final class PhoneStorageStore: @unchecked Sendable {
         self.temporary = temporaryDir
         self.backups = backupsStore
         self.phoneAudio = PhoneAudioStore(downloads: downloadsDir, temporary: temporaryDir, backups: backupsStore)
+        self.operationGate = operationGate
         self.saveRetention = saveRetention
         self.state = ObservableValue(PhoneStorageState(audioRetention: retention))
     }
@@ -53,14 +71,15 @@ public final class PhoneStorageStore: @unchecked Sendable {
     public convenience init(
         directory: URL,
         preferences: any KeyValuePreferences,
-        hasExistingUserState: Bool = false
+        hasExistingUserState: Bool = false,
+        operationGate: StorageOperationGate = StorageOperationGate()
     ) {
         let saved = preferences.string(forKey: Self.audioRetentionKey)
         let resolved = resolveInitialAudioRetention(savedPreference: saved, hasExistingUserState: hasExistingUserState)
         if saved != resolved.rawValue {
             preferences.set(resolved.rawValue, forKey: Self.audioRetentionKey)
         }
-        self.init(directory: directory, retention: resolved) { next in
+        self.init(directory: directory, retention: resolved, operationGate: operationGate) { next in
             preferences.set(next.rawValue, forKey: Self.audioRetentionKey)
         }
     }
@@ -182,8 +201,6 @@ public final class PhoneStorageStore: @unchecked Sendable {
     }
 
     private func withLock<R>(_ body: () throws -> R) rethrows -> R {
-        lock.lock()
-        defer { lock.unlock() }
-        return try body()
+        try operationGate.withGate(body)
     }
 }

@@ -123,13 +123,15 @@ public extension HttpTransport {
     }
 
     /// Streams a catalog `.gme` download into a staged `.part` file, validates size, GME header,
-    /// product ID, and trailing 32-bit checksum, and atomically finalizes to `destination`.
+    /// product ID, and trailing 32-bit checksum, and atomically finalizes to `destination` via
+    /// `rename(2)` + parent directory `fsync` without ever unlinking an existing copy first.
     func downloadAndVerifyGme(
         entry: CatalogEntry,
         destination: URL,
         cancel: any CancellationCheck = NoopCancellationCheck.none,
         downloadProgress: @escaping @Sendable (Int64) -> Void = { _ in },
-        verifyProgress: @escaping @Sendable (Int64) -> Void = { _ in }
+        verifyProgress: @escaping @Sendable (Int64) -> Void = { _ in },
+        publishGate: ((() throws -> Void) throws -> Void) = { try $0() }
     ) throws -> GmeResult {
         try cancel.checkCancelled()
         let parent = destination.deletingLastPathComponent()
@@ -152,10 +154,10 @@ public extension HttpTransport {
             progress: downloadProgress
         )
 
-        let handle = try FileHandle(forReadingFrom: staged)
-        defer { try? handle.close() }
         let inspected: GmeResult
         do {
+            let handle = try FileHandle(forReadingFrom: staged)
+            defer { try? handle.close() }
             inspected = try GmeFormat.inspectStream(
                 readChunk: {
                     try cancel.checkCancelled()
@@ -173,14 +175,31 @@ public extension HttpTransport {
             throw TransferCancelledError()
         }
 
-        try cancel.checkCancelled()
-        if FileManager.default.fileExists(atPath: destination.path) {
-            try removeRegularFileIfPresent(at: destination)
+        try publishGate {
+            try cancel.checkCancelled()
+            guard isRegularOrAbsent(destination.path) else {
+                throw HttpTransportError.fileWriteFailed("Download destination is not a regular file.")
+            }
+            // Atomic replacement via POSIX rename(2): never unlink an existing copy first.
+            guard rename(staged.path, destination.path) == 0 else {
+                throw HttpTransportError.fileWriteFailed("Could not finalize verified download (errno \(errno)).")
+            }
+            moved = true
+
+            let dirFd = open(parent.path, O_RDONLY | O_DIRECTORY)
+            guard dirFd >= 0 else {
+                throw HttpTransportError.fileWriteFailed("Could not open download directory for sync (errno \(errno)).")
+            }
+            defer { _ = close(dirFd) }
+            while fsync(dirFd) != 0 {
+                let err = errno
+                if err == EINTR { continue }
+                #if canImport(Darwin)
+                if err == EINVAL || err == ENOTSUP || err == EOPNOTSUPP { break }
+                #endif
+                throw HttpTransportError.fileWriteFailed("Could not sync download directory (errno \(err)).")
+            }
         }
-        guard rename(staged.path, destination.path) == 0 else {
-            throw HttpTransportError.fileWriteFailed("Could not finalize verified download.")
-        }
-        moved = true
         return inspected
     }
 }
@@ -281,7 +300,7 @@ public final class SecureHttpTransport: HttpTransport, @unchecked Sendable {
         let sink = try FileCollector(destination: destination, maxBytes: maxBytes)
         var succeeded = false
         defer {
-            sink.close(sync: succeeded)
+            sink.closeBestEffort()
             if !succeeded {
                 _ = unlink(destination.path)
             }
@@ -298,6 +317,7 @@ public final class SecureHttpTransport: HttpTransport, @unchecked Sendable {
             cancel: cancel,
             progress: progress
         )
+        try sink.syncAndClose()
         succeeded = true
     }
 
@@ -429,15 +449,32 @@ public final class SecureHttpTransport: HttpTransport, @unchecked Sendable {
             writtenBytes += Int64(data.count)
         }
 
-        func close(sync: Bool) {
+        func syncAndClose() throws {
             guard fd >= 0 else { return }
-            if sync {
-                while fsync(fd) != 0 {
-                    if errno != EINTR { break }
-                }
-            }
-            _ = Darwin.close(fd)
+            let currentFd = fd
             fd = -1
+            var syncErr: Int32? = nil
+            while fsync(currentFd) != 0 {
+                let err = errno
+                if err == EINTR { continue }
+                syncErr = err
+                break
+            }
+            let closeRc = Darwin.close(currentFd)
+            let closeErr: Int32? = closeRc == 0 ? nil : errno
+            if let syncErr {
+                throw HttpTransportError.fileWriteFailed("fsync failed (errno \(syncErr)).")
+            }
+            if let closeErr {
+                throw HttpTransportError.fileWriteFailed("close failed (errno \(closeErr)).")
+            }
+        }
+
+        func closeBestEffort() {
+            guard fd >= 0 else { return }
+            let currentFd = fd
+            fd = -1
+            _ = Darwin.close(currentFd)
         }
     }
 

@@ -604,6 +604,7 @@ public final class BookMetadataStore: @unchecked Sendable {
     public static let pageLimit = 3_000_000
 
     public typealias CatalogFetcher = @Sendable (_ url: String, _ ifModifiedSince: String?) throws -> PublisherResponse
+    public typealias CancellableCatalogFetcher = @Sendable (_ url: String, _ ifModifiedSince: String?, _ cancel: any CancellationCheck) throws -> PublisherResponse
     public typealias PageFetcher = @Sendable (_ url: String) throws -> String
 
     private struct State {
@@ -614,18 +615,18 @@ public final class BookMetadataStore: @unchecked Sendable {
     }
 
     private let directory: URL
-    private let fetcher: CatalogFetcher
+    private let cancellableFetcher: CancellableCatalogFetcher
     private let pageFetcher: PageFetcher
     private let refreshLock = NSLock()
     private let state = LockedBox(State())
 
     public init(
         directory: URL,
-        fetcher: @escaping CatalogFetcher,
+        cancellableFetcher: @escaping CancellableCatalogFetcher,
         pageFetcher: PageFetcher? = nil
     ) {
         self.directory = directory
-        self.fetcher = fetcher
+        self.cancellableFetcher = cancellableFetcher
         self.pageFetcher = pageFetcher ?? { url in
             let transport = SecureHttpTransport()
             let data = try transport.get(url: url, maxBytes: Self.pageLimit, allowUrl: PublisherUrls.page)
@@ -633,15 +634,33 @@ public final class BookMetadataStore: @unchecked Sendable {
         }
     }
 
+    public convenience init(
+        directory: URL,
+        fetcher: @escaping CatalogFetcher,
+        pageFetcher: PageFetcher? = nil
+    ) {
+        self.init(
+            directory: directory,
+            cancellableFetcher: { url, since, cancel in
+                try cancel.checkCancelled()
+                let response = try fetcher(url, since)
+                try cancel.checkCancelled()
+                return response
+            },
+            pageFetcher: pageFetcher
+        )
+    }
+
     public convenience init(directory: URL, transport: any HttpTransport) {
         self.init(
             directory: directory,
-            fetcher: { url, since in
+            cancellableFetcher: { url, since, cancel in
                 try transport.conditionalGet(
                     url: url,
                     maxBytes: Self.catalogLimit,
                     allowUrl: PublisherUrls.catalog,
-                    ifModifiedSince: since
+                    ifModifiedSince: since,
+                    cancel: cancel
                 )
             },
             pageFetcher: { url in
@@ -707,21 +726,31 @@ public final class BookMetadataStore: @unchecked Sendable {
     }
 
     @discardableResult
-    public func refresh(languages: Set<CatalogLanguage> = CatalogLanguage.defaultSet) throws -> CatalogRefresh {
+    public func refresh(
+        languages: Set<CatalogLanguage> = CatalogLanguage.defaultSet,
+        cancel: any CancellationCheck = NoopCancellationCheck.none
+    ) throws -> CatalogRefresh {
+        try cancel.checkCancelled()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let selected = CatalogLanguage.allCases.filter { languages.contains($0) }
         var refreshed: Set<CatalogLanguage> = []
         var firstError: Error?
 
         for language in selected {
+            try cancel.checkCancelled()
             guard let url = PublisherUrls.catalogUrl(for: language) else { continue }
             do {
-                try refresh(language: language, url: url)
+                try refresh(language: language, url: url, cancel: cancel)
                 refreshed.insert(language)
+            } catch is TransferCancelledError {
+                throw TransferCancelledError()
+            } catch HttpTransportError.cancelled {
+                throw TransferCancelledError()
             } catch {
                 if firstError == nil { firstError = error }
             }
         }
+        try cancel.checkCancelled()
         if let firstError {
             throw firstError
         }
@@ -796,9 +825,10 @@ public final class BookMetadataStore: @unchecked Sendable {
         }
     }
 
-    private func refresh(language: CatalogLanguage, url: String) throws {
+    private func refresh(language: CatalogLanguage, url: String, cancel: any CancellationCheck) throws {
         refreshLock.lock()
         defer { refreshLock.unlock() }
+        try cancel.checkCancelled()
         guard PublisherUrls.catalog(url) else {
             throw BookMetadataError.unexpectedAddress
         }
@@ -813,7 +843,8 @@ public final class BookMetadataStore: @unchecked Sendable {
             since = cachedLastModified(metaFile: metaFile, url: url, catalogSha256: GmeFormat.sha256Hex(diskBytes))
         }
 
-        let response = try fetcher(url, since)
+        let response = try cancellableFetcher(url, since, cancel)
+        try cancel.checkCancelled()
         if response.notModified {
             guard since != nil else {
                 throw BookMetadataError.unexpectedNotModified
@@ -831,6 +862,7 @@ public final class BookMetadataStore: @unchecked Sendable {
         guard !parsed.isEmpty else {
             throw BookMetadataError.emptyParsedCatalog
         }
+        try cancel.checkCancelled()
         try removeRegularFileIfPresent(at: metaFile)
         try atomicWriteFile(data: response.body, to: file)
         if let lastModified = response.lastModified, PublisherUrls.validHttpDate(lastModified) {

@@ -193,6 +193,11 @@ public final class CoverCache: @unchecked Sendable {
             try? removeRegularFileIfPresent(at: url)
             return nil
         }
+        if Int64(data.count) > diskBudgetBytes {
+            try? removeRegularFileIfPresent(at: url)
+            evictDiskLocked(preserving: nil)
+            return data
+        }
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
         return data
     }
@@ -202,7 +207,24 @@ public final class CoverCache: @unchecked Sendable {
         defer { diskLock.unlock() }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            if Int64(data.count) > diskBudgetBytes {
+                // Never persist a single image that exceeds the configured disk budget,
+                // and evict any oversized or excess files already on disk.
+                try? removeRegularFileIfPresent(at: destination)
+                evictDiskLocked(preserving: nil)
+                return
+            }
+            let shouldWrite: Bool
             if !FileManager.default.fileExists(atPath: destination.path) {
+                shouldWrite = true
+            } else if let attrs = try? FileManager.default.attributesOfItem(atPath: destination.path),
+                      let existingSize = (attrs[.size] as? NSNumber)?.int64Value,
+                      existingSize > diskBudgetBytes {
+                shouldWrite = true
+            } else {
+                shouldWrite = false
+            }
+            if shouldWrite {
                 try atomicWriteFile(data: data, to: destination)
             }
             try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: destination.path)
@@ -212,7 +234,7 @@ public final class CoverCache: @unchecked Sendable {
         }
     }
 
-    private func evictDiskLocked(preserving keep: URL) {
+    private func evictDiskLocked(preserving keep: URL?) {
         guard let urls = try? FileManager.default.contentsOfDirectory(
             at: directory,
             includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey, .isRegularFileKey]
@@ -236,15 +258,32 @@ public final class CoverCache: @unchecked Sendable {
             ))
         }
 
-        entries.sort { $0.modified < $1.modified }
         var total = entries.reduce(Int64(0)) { $0 + $1.size }
-        let keepPath = keep.standardizedFileURL.path
-        for old in entries {
+        // First evict any single oversized file already on disk that exceeds diskBudgetBytes.
+        var remaining: [DiskEntry] = []
+        for entry in entries {
+            if entry.size > diskBudgetBytes {
+                if (try? removeRegularFileIfPresent(at: entry.url)) != nil {
+                    total -= entry.size
+                } else {
+                    remaining.append(entry)
+                }
+            } else {
+                remaining.append(entry)
+            }
+        }
+
+        remaining.sort { $0.modified < $1.modified }
+        let keepPath = keep?.standardizedFileURL.path
+        for old in remaining {
             if total <= diskBudgetBytes { break }
-            if old.url.standardizedFileURL.path == keepPath { continue }
+            if let keepPath, old.url.standardizedFileURL.path == keepPath { continue }
             if (try? removeRegularFileIfPresent(at: old.url)) != nil {
                 total -= old.size
             }
+        }
+        if total > diskBudgetBytes, let keep {
+            _ = try? removeRegularFileIfPresent(at: keep)
         }
     }
 }

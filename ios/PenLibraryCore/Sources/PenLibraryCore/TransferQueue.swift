@@ -277,6 +277,7 @@ public final class TransferTask: @unchecked Sendable {
 public final class TransferQueue: @unchecked Sendable {
     private final class Work: @unchecked Sendable {
         var item: TransferItem
+        var closed: Bool = false
         let run: @Sendable (TransferTask) throws -> String
         let token = TransferCancelToken()
 
@@ -286,12 +287,27 @@ public final class TransferQueue: @unchecked Sendable {
         }
     }
 
+    private enum WorkOutcome {
+        case completed(String)
+        case canceled
+        case failed(String)
+    }
+
+    private struct LifecycleTransition {
+        let generation: UInt64
+        let isBusy: Bool
+        let active: TransferItem?
+    }
+
     private struct QueueState {
         var waiting: [Work] = []
         var recent: [TransferItem] = []
         var nextId: Int64 = 0
         var active: Work? = nil
         var draining = false
+        var lifecycleGeneration: UInt64 = 0
+        var wasBusy = false
+        var pendingTransitions: [LifecycleTransition] = []
     }
 
     public let state = ObservableValue(TransferQueueSnapshot())
@@ -302,6 +318,8 @@ public final class TransferQueue: @unchecked Sendable {
     private let lifecycleBox = LockedBox<TransferLifecycleCoordinator?>(nil)
     private let stateLock = NSRecursiveLock()
     private var queueState = QueueState()
+    private let transitionCondition = NSCondition()
+    private var drainingTransitionsThread: ObjectIdentifier? = nil
 
     public init(
         worker: DispatchQueue = DispatchQueue(label: "io.github.kzahel.tiptoimanager.transfer-queue", qos: .userInitiated),
@@ -315,9 +333,9 @@ public final class TransferQueue: @unchecked Sendable {
         self.onActiveChanged = onActiveChanged
         let coordinator = TransferLifecycleCoordinator(
             hooks: executionHooks,
-            onExpiration: { [weak self] in
+            onGenerationExpiration: { [weak self] generation in
                 if cancelOnBackgroundExpiry {
-                    self?.cancelAll()
+                    self?.cancelForGeneration(generation)
                 }
             }
         )
@@ -336,7 +354,7 @@ public final class TransferQueue: @unchecked Sendable {
         automatic: Bool = false,
         run: @escaping @Sendable (TransferTask) throws -> String
     ) -> Int64 {
-        let (id, shouldStart, transition) = withLock { () -> (Int64, Bool, (Bool, TransferItem?)?) in
+        let (id, shouldStart) = withLock { () -> (Int64, Bool) in
             queueState.nextId += 1
             let id = queueState.nextId
             let item = TransferItem(
@@ -354,10 +372,10 @@ public final class TransferQueue: @unchecked Sendable {
             queueState.waiting.append(Work(item: item, run: run))
             let start = !queueState.draining
             queueState.draining = true
-            let transition = publishLocked()
-            return (id, start, transition)
+            publishLocked()
+            return (id, start)
         }
-        notifyTransition(transition)
+        flushTransitions()
         if shouldStart {
             worker.async { [weak self] in
                 self?.drain()
@@ -367,20 +385,21 @@ public final class TransferQueue: @unchecked Sendable {
     }
 
     public func cancel(id: Int64) {
-        let (canceledQueued, activeToken, transition) = withLock { () -> (TransferItem?, TransferCancelToken?, (Bool, TransferItem?)?) in
+        let (canceledQueued, activeToken) = withLock { () -> (TransferItem?, TransferCancelToken?) in
             var canceled: TransferItem? = nil
-            var transition: (Bool, TransferItem?)? = nil
             if let index = queueState.waiting.firstIndex(where: { $0.item.id == id }) {
                 let queued = queueState.waiting.remove(at: index)
+                queued.closed = true
                 let terminal = queued.item.updating(state: .canceled, percent: .some(nil))
+                queued.item = terminal
                 rememberLocked(terminal)
                 canceled = terminal
-                transition = publishLocked()
+                publishLocked()
             }
             let token = queueState.active?.item.id == id ? queueState.active?.token : nil
-            return (canceled, token, transition)
+            return (canceled, token)
         }
-        notifyTransition(transition)
+        flushTransitions()
         if let canceledQueued {
             onFinished(canceledQueued)
         }
@@ -388,17 +407,42 @@ public final class TransferQueue: @unchecked Sendable {
     }
 
     public func cancelAll() {
-        let (canceledQueued, activeToken, transition) = withLock { () -> ([TransferItem], TransferCancelToken?, (Bool, TransferItem?)?) in
+        let (canceledQueued, activeToken) = withLock { () -> ([TransferItem], TransferCancelToken?) in
             let canceled = queueState.waiting.map { work -> TransferItem in
+                work.closed = true
                 let terminal = work.item.updating(state: .canceled, percent: .some(nil))
+                work.item = terminal
                 rememberLocked(terminal)
                 return terminal
             }
             queueState.waiting.removeAll()
-            let transition = publishLocked()
-            return (canceled, queueState.active?.token, transition)
+            publishLocked()
+            return (canceled, queueState.active?.token)
         }
-        notifyTransition(transition)
+        flushTransitions()
+        for item in canceledQueued {
+            onFinished(item)
+        }
+        activeToken?.cancel()
+    }
+
+    private func cancelForGeneration(_ expectedGeneration: UInt64) {
+        let (canceledQueued, activeToken) = withLock { () -> ([TransferItem], TransferCancelToken?) in
+            guard queueState.wasBusy, queueState.lifecycleGeneration == expectedGeneration else {
+                return ([], nil)
+            }
+            let canceled = queueState.waiting.map { work -> TransferItem in
+                work.closed = true
+                let terminal = work.item.updating(state: .canceled, percent: .some(nil))
+                work.item = terminal
+                rememberLocked(terminal)
+                return terminal
+            }
+            queueState.waiting.removeAll()
+            publishLocked()
+            return (canceled, queueState.active?.token)
+        }
+        flushTransitions()
         for item in canceledQueued {
             onFinished(item)
         }
@@ -408,21 +452,33 @@ public final class TransferQueue: @unchecked Sendable {
     // MARK: - Drain loop
 
     private func drain() {
-        var (next, initialTransition) = withLock { takeNextLocked() }
-        notifyTransition(initialTransition)
+        var next = withLock { takeNextLocked() }
+        flushTransitions()
         while let current = next {
-            let terminal = execute(current)
-            let (upcoming, transition) = withLock { () -> (Work?, (Bool, TransferItem?)?) in
-                rememberLocked(terminal)
-                return takeNextLocked()
+            let outcome = execute(current)
+            let (terminal, upcoming) = withLock { () -> (TransferItem, Work?) in
+                current.closed = true
+                let finalized: TransferItem
+                switch outcome {
+                case .completed(let finalStage):
+                    finalized = current.item.updating(state: .completed, stage: finalStage, percent: .some(nil))
+                case .canceled:
+                    finalized = current.item.updating(state: .canceled, percent: .some(nil))
+                case .failed(let message):
+                    finalized = current.item.updating(state: .failed, percent: .some(nil), error: .some(message))
+                }
+                current.item = finalized
+                rememberLocked(finalized)
+                let nextWork = takeNextLocked()
+                return (finalized, nextWork)
             }
-            notifyTransition(transition)
+            flushTransitions()
             onFinished(terminal)
             next = upcoming
         }
     }
 
-    private func takeNextLocked() -> (Work?, (Bool, TransferItem?)?) {
+    private func takeNextLocked() -> Work? {
         if queueState.waiting.isEmpty {
             queueState.active = nil
             queueState.draining = false
@@ -431,39 +487,38 @@ public final class TransferQueue: @unchecked Sendable {
             next.item = next.item.updating(state: .running)
             queueState.active = next
         }
-        let transition = publishLocked()
-        return (queueState.active, transition)
+        publishLocked()
+        return queueState.active
     }
 
-    private func execute(_ work: Work) -> TransferItem {
+    private func execute(_ work: Work) -> WorkOutcome {
         let task = TransferTask(cancellation: work.token) { [weak self] transform in
             guard let self else { return }
-            let transition = self.withLock { () -> (Bool, TransferItem?)? in
-                guard self.queueState.active === work else { return nil }
+            let updated = self.withLock { () -> Bool in
+                guard self.queueState.active === work, !work.closed else { return false }
                 work.item = transform(work.item)
-                return self.publishLocked()
+                self.publishLocked()
+                return true
             }
-            self.notifyTransition(transition)
+            if updated {
+                self.flushTransitions()
+            }
         }
         do {
             try work.token.checkCancelled()
             let finalStage = try work.run(task)
             // A task that returns has committed; a late cancellation cannot undo it.
-            return work.item.updating(state: .completed, stage: finalStage, percent: .some(nil))
+            return .completed(finalStage)
         } catch is TransferCancelledError {
-            return work.item.updating(state: .canceled, percent: .some(nil))
+            return .canceled
         } catch GmeError.cancelled {
-            return work.item.updating(state: .canceled, percent: .some(nil))
+            return .canceled
         } catch FileManagementError.cancelled {
-            return work.item.updating(state: .canceled, percent: .some(nil))
+            return .canceled
         } catch HttpTransportError.cancelled {
-            return work.item.updating(state: .canceled, percent: .some(nil))
+            return .canceled
         } catch {
-            return work.item.updating(
-                state: .failed,
-                percent: .some(nil),
-                error: .some(error.localizedDescription)
-            )
+            return .failed(error.localizedDescription)
         }
     }
 
@@ -474,7 +529,7 @@ public final class TransferQueue: @unchecked Sendable {
         }
     }
 
-    private func publishLocked() -> (Bool, TransferItem?)? {
+    private func publishLocked() {
         let previous = state.value
         let next = TransferQueueSnapshot(
             active: queueState.active?.item,
@@ -482,16 +537,56 @@ public final class TransferQueue: @unchecked Sendable {
             recent: queueState.recent
         )
         state.publish(next)
-        if previous.active != next.active || (previous.isBusy && !next.isBusy) {
-            return (next.isBusy, next.active)
+
+        if !queueState.wasBusy && next.isBusy {
+            queueState.lifecycleGeneration &+= 1
+            queueState.wasBusy = true
+            queueState.pendingTransitions.append(
+                LifecycleTransition(generation: queueState.lifecycleGeneration, isBusy: true, active: next.active)
+            )
+        } else if queueState.wasBusy && !next.isBusy {
+            queueState.wasBusy = false
+            queueState.pendingTransitions.append(
+                LifecycleTransition(generation: queueState.lifecycleGeneration, isBusy: false, active: nil)
+            )
+        } else if previous.active != next.active {
+            queueState.pendingTransitions.append(
+                LifecycleTransition(generation: queueState.lifecycleGeneration, isBusy: next.isBusy, active: next.active)
+            )
         }
-        return nil
     }
 
-    private func notifyTransition(_ transition: (Bool, TransferItem?)?) {
-        guard let (isBusy, active) = transition else { return }
-        lifecycleBox.withLock { $0 }?.updateActive(isBusy)
-        onActiveChanged(isBusy, active)
+    /// Delivers queued lifecycle transitions strictly in FIFO generation order across all calling
+    /// threads without holding `stateLock` across hooks/callbacks or deadlocking on same-thread reentrancy.
+    private func flushTransitions() {
+        let currentThread = ObjectIdentifier(Thread.current)
+        transitionCondition.lock()
+        if drainingTransitionsThread == currentThread {
+            transitionCondition.unlock()
+            return
+        }
+        while drainingTransitionsThread != nil {
+            transitionCondition.wait()
+        }
+        drainingTransitionsThread = currentThread
+        transitionCondition.unlock()
+
+        defer {
+            transitionCondition.lock()
+            drainingTransitionsThread = nil
+            transitionCondition.broadcast()
+            transitionCondition.unlock()
+        }
+
+        while true {
+            let next: LifecycleTransition? = withLock {
+                guard !queueState.pendingTransitions.isEmpty else { return nil }
+                return queueState.pendingTransitions.removeFirst()
+            }
+            guard let transition = next else { return }
+            lifecycleBox.withLock { $0 }?.updateActive(transition.isBusy, generation: transition.generation)
+            onActiveChanged(transition.isBusy, transition.active)
+        }
     }
 
     private func withLock<R>(_ body: () throws -> R) rethrows -> R {
@@ -578,13 +673,19 @@ public final class BookTransferCoordinator: @unchecked Sendable {
             stage: "Preparing",
             bookKey: entry.cacheKey,
             audioId: entry.id
-        ) { [self] task in
-            defer { self.phone.updateUsage() }
-            guard self.phone.state.value.audioRetention == .keep else {
-                throw BookTransferError.transferOnlyRequiresConnectedPen
+        ) { [self] rawTask in
+            try self.phone.operationGate.withGate {
+                defer { self.phone.updateUsage() }
+                try self.requireNotDemo()
+                let task = rawTask.checkingDestination {
+                    try self.requireNotDemo()
+                }
+                guard self.phone.state.value.audioRetention == .keep else {
+                    throw BookTransferError.transferOnlyRequiresConnectedPen
+                }
+                try self.fetchToCache(entry: entry, task: task)
+                return "Saved offline: \(entry.title)"
             }
-            try self.fetchToCache(entry: entry, task: task)
-            return "Saved offline: \(entry.title)"
         }
     }
 
@@ -613,18 +714,21 @@ public final class BookTransferCoordinator: @unchecked Sendable {
             audioId: entry.id,
             automatic: automatic
         ) { [self] rawTask in
-            defer { self.phone.updateUsage() }
-            let selected = try self.session.requireWritableDestination(expectedProfileId: profileId, approved: approvedPen)
-            let task = rawTask.checkingDestination {
-                _ = try self.session.requireWritableDestination(expectedProfileId: profileId, approved: approvedPen)
-            }
-            let retention = self.phone.state.value.audioRetention
-            if self.phone.isCached(entry, demoMode: self.session.state.value.demoMode) {
-                return try self.installCached(entry: entry, selected: selected, requiredReserve: requiredReserve, retention: retention, task: task)
-            } else if retention == .transferOnly {
-                return try self.downloadAndInstallTemporary(entry: entry, selected: selected, requiredReserve: requiredReserve, task: task)
-            } else {
-                return try self.downloadKeepAndInstall(entry: entry, selected: selected, requiredReserve: requiredReserve, task: task)
+            try self.phone.operationGate.withGate {
+                defer { self.phone.updateUsage() }
+                try self.requireNotDemo()
+                let selected = try self.session.requireWritableDestination(expectedProfileId: profileId, approved: approvedPen)
+                let task = rawTask.checkingDestination {
+                    _ = try self.session.requireWritableDestination(expectedProfileId: profileId, approved: approvedPen)
+                }
+                let retention = self.phone.state.value.audioRetention
+                if self.phone.isCached(entry, demoMode: self.session.state.value.demoMode) {
+                    return try self.installCached(entry: entry, selected: selected, requiredReserve: requiredReserve, retention: retention, task: task)
+                } else if retention == .transferOnly {
+                    return try self.downloadAndInstallTemporary(entry: entry, selected: selected, requiredReserve: requiredReserve, task: task)
+                } else {
+                    return try self.downloadKeepAndInstall(entry: entry, selected: selected, requiredReserve: requiredReserve, task: task)
+                }
             }
         }
     }
@@ -647,84 +751,87 @@ public final class BookTransferCoordinator: @unchecked Sendable {
             stage: "Preparing",
             target: targetName
         ) { [self] rawTask in
-            defer { self.phone.updateUsage() }
-            let selected = try self.session.requireWritableDestination(expectedProfileId: plan.profileId, approved: approvedPen)
-            let task = rawTask.checkingDestination {
-                _ = try self.session.requireWritableDestination(expectedProfileId: plan.profileId, approved: approvedPen)
-            }
-            defer { self.rescanAfterWrite(selected: selected) }
-
-            let fresh = try self.storage.scanPen(treeId: selected.treeId)
-            guard let activeProfileId = self.session.state.value.selectedProfileId else {
-                throw PenSessionError.destinationChanged
-            }
-            try plan.requireDestination(
-                profileId: activeProfileId,
-                identityKey: fresh.identity.key,
-                fingerprint: fresh.fingerprint
-            )
-            try task.cancellation.checkCancelled()
-            _ = try self.session.record(snapshot: fresh, select: false, expectedConnectionId: selected.connectionId)
-            guard fresh.identity.hasSerial else {
-                throw PenSessionError.serialUnavailable
-            }
-            guard let profile = self.session.state.value.viewedProfile else {
-                throw PenSessionError.destinationChanged
-            }
-            let current = PenPlan.create(profile: profile, targets: self.session.targets(for: profile))
-            guard current.items == plan.items else {
-                throw BookTransferError.planChangedReviewAgain
-            }
-            guard current.conflicts == 0 else {
-                throw BookTransferError.unresolvedConflicts
-            }
-            guard hasInstallSpace(free: fresh.free, size: current.bytes) else {
-                throw BookTransferError.insufficientPenSpace
-            }
-
-            var cleanupWarning = false
-            let retention = self.phone.state.value.audioRetention
-            let additions = current.additions
-            for (index, entry) in additions.enumerated() {
-                try task.cancellation.checkCancelled()
-                let prefix = "\(index + 1)/\(additions.count) · "
-                let report: @Sendable (String, Int64) -> Void = { stage, bytes in
-                    task.progressBytes(stage: "\(prefix)\(stage)", bytes: bytes, total: entry.size)
+            try self.phone.operationGate.withGate {
+                defer { self.phone.updateUsage() }
+                try self.requireNotDemo()
+                let selected = try self.session.requireWritableDestination(expectedProfileId: plan.profileId, approved: approvedPen)
+                let task = rawTask.checkingDestination {
+                    _ = try self.session.requireWritableDestination(expectedProfileId: plan.profileId, approved: approvedPen)
                 }
-                guard let snapshot = self.session.state.value.pen else {
-                    throw BookTransferError.penDisconnected
-                }
-                guard snapshot.identity.key == fresh.identity.key,
-                      snapshot.fingerprint == fresh.fingerprint
-                else {
+                defer { self.rescanAfterWrite(selected: selected) }
+
+                let fresh = try self.storage.scanPen(treeId: selected.treeId)
+                guard let activeProfileId = self.session.state.value.selectedProfileId else {
                     throw PenSessionError.destinationChanged
                 }
-
-                let cached = self.phone.isCached(entry, demoMode: false)
-                if cached || retention == .keep {
-                    if !cached {
-                        try self.fetchToCache(entry: entry, task: task, report: report)
-                    }
-                    let cleaned = try AudioTransfers.install(self.phone.cacheURL(for: entry), retention: retention) { source in
-                        _ = try self.storage.installFile(
-                            snapshot: snapshot,
-                            entry: entry,
-                            cachedFile: source,
-                            cancel: task.cancellation,
-                            progress: report
-                        )
-                    }
-                    if !cleaned { cleanupWarning = true }
-                } else {
-                    try self.installTemporaryCopy(snapshot: snapshot, entry: entry, requiredReserve: nil, task: task, report: report)
+                try plan.requireDestination(
+                    profileId: activeProfileId,
+                    identityKey: fresh.identity.key,
+                    fingerprint: fresh.fingerprint
+                )
+                try task.cancellation.checkCancelled()
+                _ = try self.session.record(snapshot: fresh, select: false, expectedConnectionId: selected.connectionId)
+                guard fresh.identity.hasSerial else {
+                    throw PenSessionError.serialUnavailable
                 }
-                self.onSyncBookInstalled()
-                self.rescanAfterWrite(selected: selected)
+                guard let profile = self.session.state.value.viewedProfile else {
+                    throw PenSessionError.destinationChanged
+                }
+                let current = PenPlan.create(profile: profile, targets: self.session.targets(for: profile))
+                guard current.items == plan.items else {
+                    throw BookTransferError.planChangedReviewAgain
+                }
+                guard current.conflicts == 0 else {
+                    throw BookTransferError.unresolvedConflicts
+                }
+                guard hasInstallSpace(free: fresh.free, size: current.bytes) else {
+                    throw BookTransferError.insufficientPenSpace
+                }
+
+                var cleanupWarning = false
+                let retention = self.phone.state.value.audioRetention
+                let additions = current.additions
+                for (index, entry) in additions.enumerated() {
+                    try task.cancellation.checkCancelled()
+                    let prefix = "\(index + 1)/\(additions.count) · "
+                    let report: @Sendable (String, Int64) -> Void = { stage, bytes in
+                        task.progressBytes(stage: "\(prefix)\(stage)", bytes: bytes, total: entry.size)
+                    }
+                    guard let snapshot = self.session.state.value.pen else {
+                        throw BookTransferError.penDisconnected
+                    }
+                    guard snapshot.identity.key == fresh.identity.key,
+                          snapshot.fingerprint == fresh.fingerprint
+                    else {
+                        throw PenSessionError.destinationChanged
+                    }
+
+                    let cached = self.phone.isCached(entry, demoMode: false)
+                    if cached || retention == .keep {
+                        if !cached {
+                            try self.fetchToCache(entry: entry, task: task, report: report)
+                        }
+                        let cleaned = try AudioTransfers.install(self.phone.cacheURL(for: entry), retention: retention) { source in
+                            _ = try self.storage.installFile(
+                                snapshot: snapshot,
+                                entry: entry,
+                                cachedFile: source,
+                                cancel: task.cancellation,
+                                progress: report
+                            )
+                        }
+                        if !cleaned { cleanupWarning = true }
+                    } else {
+                        try self.installTemporaryCopy(snapshot: snapshot, entry: entry, requiredReserve: nil, task: task, report: report)
+                    }
+                    self.onSyncBookInstalled()
+                    self.rescanAfterWrite(selected: selected)
+                }
+                if cleanupWarning {
+                    return "Books added and verified; phone cleanup needed."
+                }
+                return "\(additions.count) files added and read-back verified."
             }
-            if cleanupWarning {
-                return "Books added and verified; phone cleanup needed."
-            }
-            return "\(additions.count) files added and read-back verified."
         }
     }
 
@@ -747,24 +854,27 @@ public final class BookTransferCoordinator: @unchecked Sendable {
             target: targetName,
             audioId: file.id
         ) { [self] rawTask in
-            defer { self.phone.updateUsage() }
-            let selected = try self.session.requireWritableDestination(expectedProfileId: profileId, approved: approvedPen)
-            let task = rawTask.checkingDestination {
-                _ = try self.session.requireWritableDestination(expectedProfileId: profileId, approved: approvedPen)
+            try self.phone.operationGate.withGate {
+                defer { self.phone.updateUsage() }
+                try self.requireNotDemo()
+                let selected = try self.session.requireWritableDestination(expectedProfileId: profileId, approved: approvedPen)
+                let task = rawTask.checkingDestination {
+                    _ = try self.session.requireWritableDestination(expectedProfileId: profileId, approved: approvedPen)
+                }
+                defer {
+                    self.phone.backups.load()
+                    self.rescanAfterWrite(selected: selected)
+                }
+                _ = try self.storage.removeFileWithVerifiedBackup(
+                    snapshot: selected,
+                    selected: file,
+                    backupRoot: self.phone.backups.directory,
+                    cancel: task.cancellation
+                ) { stage, bytes in
+                    task.progressBytes(stage: stage, bytes: bytes, total: file.size)
+                }
+                return "Removed from pen; verified backup saved on this phone."
             }
-            defer {
-                self.phone.backups.load()
-                self.rescanAfterWrite(selected: selected)
-            }
-            _ = try self.storage.removeFileWithVerifiedBackup(
-                snapshot: selected,
-                selected: file,
-                backupRoot: self.phone.backups.directory,
-                cancel: task.cancellation
-            ) { stage, bytes in
-                task.progressBytes(stage: stage, bytes: bytes, total: file.size)
-            }
-            return "Removed from pen; verified backup saved on this phone."
         }
     }
 
@@ -787,30 +897,33 @@ public final class BookTransferCoordinator: @unchecked Sendable {
             target: targetName,
             audioId: backup.audioId
         ) { [self] rawTask in
-            defer { self.phone.updateUsage() }
-            let selected = try self.session.requireWritableDestination(expectedProfileId: profileId, approved: approvedPen)
-            let task = rawTask.checkingDestination {
-                _ = try self.session.requireWritableDestination(expectedProfileId: profileId, approved: approvedPen)
-            }
-            defer { self.rescanAfterWrite(selected: selected) }
+            try self.phone.operationGate.withGate {
+                defer { self.phone.updateUsage() }
+                try self.requireNotDemo()
+                let selected = try self.session.requireWritableDestination(expectedProfileId: profileId, approved: approvedPen)
+                let task = rawTask.checkingDestination {
+                    _ = try self.session.requireWritableDestination(expectedProfileId: profileId, approved: approvedPen)
+                }
+                defer { self.rescanAfterWrite(selected: selected) }
 
-            let matchingEntries = self.library.catalog.filter {
-                $0.legacyFilename != nil &&
-                    $0.occupiesDestination(name: backup.filename) &&
-                    (backup.audioId == nil || $0.id == backup.audioId)
-            }
-            let distinctKeyCount = Set(matchingEntries.map { "\($0.filename.rootLowercased())|\($0.legacyFilename?.rootLowercased() ?? "")|\($0.id)" }).count
-            let resolvedEntry = distinctKeyCount == 1 ? matchingEntries.first : nil
+                let matchingEntries = self.library.catalog.filter {
+                    $0.legacyFilename != nil &&
+                        $0.occupiesDestination(name: backup.filename) &&
+                        (backup.audioId == nil || $0.id == backup.audioId)
+                }
+                let distinctKeyCount = Set(matchingEntries.map { "\($0.filename.rootLowercased())|\($0.legacyFilename?.rootLowercased() ?? "")|\($0.id)" }).count
+                let resolvedEntry = distinctKeyCount == 1 ? matchingEntries.first : nil
 
-            _ = try self.storage.restoreFromBackup(
-                snapshot: selected,
-                backup: backup,
-                entry: resolvedEntry,
-                cancel: task.cancellation
-            ) { stage, bytes in
-                task.progressBytes(stage: stage, bytes: bytes, total: backup.size)
+                _ = try self.storage.restoreFromBackup(
+                    snapshot: selected,
+                    backup: backup,
+                    entry: resolvedEntry,
+                    cancel: task.cancellation
+                ) { stage, bytes in
+                    task.progressBytes(stage: stage, bytes: bytes, total: backup.size)
+                }
+                return "Restored and read-back verified; phone backup retained."
             }
-            return "Restored and read-back verified; phone backup retained."
         }
     }
 
@@ -836,75 +949,78 @@ public final class BookTransferCoordinator: @unchecked Sendable {
             stage: "Preparing",
             target: targetName
         ) { [self] rawTask in
-            defer { self.phone.updateUsage() }
-            let selected = try self.session.requireWritableDestination(expectedProfileId: profileId, approved: approvedPen)
-            let task = rawTask.checkingDestination {
-                _ = try self.session.requireWritableDestination(expectedProfileId: profileId, approved: approvedPen)
-            }
+            try self.phone.operationGate.withGate {
+                defer { self.phone.updateUsage() }
+                try self.requireNotDemo()
+                let selected = try self.session.requireWritableDestination(expectedProfileId: profileId, approved: approvedPen)
+                let task = rawTask.checkingDestination {
+                    _ = try self.session.requireWritableDestination(expectedProfileId: profileId, approved: approvedPen)
+                }
 
-            let forbiddenChars = CharacterSet(charactersIn: ":*?\"<>|")
-            guard Catalog.safeFilename(filename),
-                  filename.unicodeScalars.allSatisfy({ !forbiddenChars.contains($0) && $0.value != 127 })
-            else {
-                throw BookTransferError.invalidLocalGmeFile
-            }
-            try task.cancellation.checkCancelled()
-            task.nameFile(filename: filename)
+                let forbiddenChars = CharacterSet(charactersIn: ":*?\"<>|")
+                guard Catalog.safeFilename(filename),
+                      filename.unicodeScalars.allSatisfy({ !forbiddenChars.contains($0) && $0.value != 127 })
+                else {
+                    throw BookTransferError.invalidLocalGmeFile
+                }
+                try task.cancellation.checkCancelled()
+                task.nameFile(filename: filename)
 
-            try FileManager.default.createDirectory(at: self.phone.temporary, withIntermediateDirectories: true)
-            let stagedURL = self.phone.temporary.appendingPathComponent("local-\(UUID().uuidString).part", isDirectory: false)
-            try AudioTransfers.temporary(stagedURL) { staged in
-                task.progress(stage: "Checking local file", percent: nil)
-                let created = FileManager.default.createFile(atPath: staged.path, contents: nil)
-                guard created else { throw BookTransferError.invalidLocalGmeFile }
-                let readHandle = try FileHandle(forReadingFrom: sourceURL)
-                let writeHandle = try FileHandle(forWritingTo: staged)
-                let source: GmeResult
-                do {
-                    defer {
-                        try? readHandle.close()
-                        try? writeHandle.close()
+                try FileManager.default.createDirectory(at: self.phone.temporary, withIntermediateDirectories: true)
+                let stagedURL = self.phone.temporary.appendingPathComponent("local-\(UUID().uuidString).part", isDirectory: false)
+                try AudioTransfers.temporary(stagedURL) { staged in
+                    task.progress(stage: "Checking local file", percent: nil)
+                    let created = FileManager.default.createFile(atPath: staged.path, contents: nil)
+                    guard created else { throw BookTransferError.invalidLocalGmeFile }
+                    let readHandle = try FileHandle(forReadingFrom: sourceURL)
+                    let writeHandle = try FileHandle(forWritingTo: staged)
+                    let source: GmeResult
+                    do {
+                        defer {
+                            try? readHandle.close()
+                            try? writeHandle.close()
+                        }
+                        var copiedBytes: Int64 = 0
+                        source = try GmeFormat.inspectStream(
+                            readChunk: {
+                                try task.cancellation.checkCancelled()
+                                let chunk = try readHandle.read(upToCount: 64 * 1024)
+                                try task.cancellation.checkCancelled()
+                                return chunk
+                            },
+                            copyTo: { chunk in
+                                copiedBytes += Int64(chunk.count)
+                                guard copiedBytes <= 2_000_000_000 else {
+                                    throw BookTransferError.localGmeTooLarge
+                                }
+                                try writeHandle.write(contentsOf: chunk)
+                            },
+                            isCancelled: { task.cancellation.isCancelled }
+                        )
+                    } catch GmeError.cancelled {
+                        try task.cancellation.checkCancelled()
+                        throw TransferCancelledError()
                     }
-                    var copiedBytes: Int64 = 0
-                    source = try GmeFormat.inspectStream(
-                        readChunk: {
-                            try task.cancellation.checkCancelled()
-                            let chunk = try readHandle.read(upToCount: 64 * 1024)
-                            try task.cancellation.checkCancelled()
-                            return chunk
-                        },
-                        copyTo: { chunk in
-                            copiedBytes += Int64(chunk.count)
-                            guard copiedBytes <= 2_000_000_000 else {
-                                throw BookTransferError.localGmeTooLarge
-                            }
-                            try writeHandle.write(contentsOf: chunk)
-                        },
-                        isCancelled: { task.cancellation.isCancelled }
-                    )
-                } catch GmeError.cancelled {
-                    try task.cancellation.checkCancelled()
-                    throw TransferCancelledError()
+                    guard source.size <= 2_000_000_000 else {
+                        throw BookTransferError.localGmeTooLarge
+                    }
+                    guard source.sha256 == expectedSha256 else {
+                        throw BookTransferError.localGmeHashChanged
+                    }
+                    task.nameFile(filename: filename, audioId: source.id)
+                    defer { self.rescanAfterWrite(selected: selected) }
+                    _ = try self.storage.installLocal(
+                        snapshot: selected,
+                        filename: filename,
+                        stagedFile: staged,
+                        source: source,
+                        cancel: task.cancellation
+                    ) { stage, bytes in
+                        task.progressBytes(stage: stage, bytes: bytes, total: source.size)
+                    }
                 }
-                guard source.size <= 2_000_000_000 else {
-                    throw BookTransferError.localGmeTooLarge
-                }
-                guard source.sha256 == expectedSha256 else {
-                    throw BookTransferError.localGmeHashChanged
-                }
-                task.nameFile(filename: filename, audioId: source.id)
-                defer { self.rescanAfterWrite(selected: selected) }
-                _ = try self.storage.installLocal(
-                    snapshot: selected,
-                    filename: filename,
-                    stagedFile: staged,
-                    source: source,
-                    cancel: task.cancellation
-                ) { stage, bytes in
-                    task.progressBytes(stage: stage, bytes: bytes, total: source.size)
-                }
+                return "Installed and read-back verified: \(filename)"
             }
-            return "Installed and read-back verified: \(filename)"
         }
     }
 
@@ -921,6 +1037,7 @@ public final class BookTransferCoordinator: @unchecked Sendable {
         task: TransferTask,
         report: (@Sendable (String, Int64) -> Void)? = nil
     ) throws {
+        try requireNotDemo()
         let reporter = report ?? { stage, bytes in
             task.progressBytes(stage: stage, bytes: bytes, total: entry.size)
         }
@@ -929,7 +1046,10 @@ public final class BookTransferCoordinator: @unchecked Sendable {
             destination: phone.cacheURL(for: entry),
             cancel: task.cancellation,
             downloadProgress: { bytes in reporter("Downloading", bytes) },
-            verifyProgress: { bytes in reporter("Checking download", bytes) }
+            verifyProgress: { bytes in reporter("Checking download", bytes) },
+            publishGate: { publish in
+                try self.session.withNonDemoGuard(publish)
+            }
         )
     }
 
@@ -1062,6 +1182,7 @@ public final class BookTransferCoordinator: @unchecked Sendable {
     }
 
     private func rescanAfterWrite(selected: PenVolumeSnapshot) {
+        guard !session.state.value.demoMode else { return }
         guard session.state.value.connectionId == selected.connectionId else { return }
         guard let snapshot = try? storage.scanPen(treeId: selected.treeId) else { return }
         if snapshot.identity.key == selected.identity.key && snapshot.fingerprint == selected.fingerprint {
