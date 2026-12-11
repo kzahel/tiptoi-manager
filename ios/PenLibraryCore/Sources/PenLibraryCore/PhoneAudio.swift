@@ -45,6 +45,31 @@ public final class PhoneAudioStore: @unchecked Sendable {
         self.backups = backups
     }
 
+    public func cacheURL(for entry: CatalogEntry) -> URL {
+        downloads.appendingPathComponent(entry.cacheKey)
+    }
+
+    public func isCached(_ entry: CatalogEntry, demoMode: Bool = false) -> Bool {
+        guard !demoMode else { return false }
+        let file = cacheURL(for: entry)
+        var st = stat()
+        guard lstat(file.path, &st) == 0,
+              (st.st_mode & S_IFMT) == S_IFREG,
+              Int64(st.st_size) == entry.size
+        else {
+            return false
+        }
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return false }
+        defer { try? handle.close() }
+        guard let header = try? handle.read(upToCount: 24),
+              header.count == 24,
+              let productId = try? GmeFormat.productId(header: header)
+        else {
+            return false
+        }
+        return productId == entry.id
+    }
+
     public func downloadFiles() throws -> [URL] {
         try children(of: downloads)
             .filter { !isDirectory($0) }

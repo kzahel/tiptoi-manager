@@ -163,4 +163,17 @@ class RepositoryTest {
         assertEquals(listOf(AudioRetention.TRANSFER_ONLY), saved)
         assertEquals(AudioRetention.TRANSFER_ONLY, store.state.value.audioRetention)
     }
+
+    @Test fun phoneStorageRejectsCachedDownloadWithConflictingAudioId() {
+        val store = PhoneStorageStore(temporary.newFolder(), AudioRetention.KEEP) {}
+        val bytes = FakePenVolume.gme(101)
+        val entry101 = CatalogEntry(101, "1", "https://cdn.ravensburger.de/db/applications/Shared.gme", "Shared.gme", bytes.size.toLong())
+        val entry102 = CatalogEntry(102, "1", "https://cdn.ravensburger.de/db/applications/Shared.gme", "Shared.gme", bytes.size.toLong())
+        assertEquals(entry101.cacheKey, entry102.cacheKey)
+
+        store.cache(entry101).writeBytes(bytes)
+        assertTrue(store.cached(entry101))
+        assertFalse(store.cached(entry102))
+        assertEquals(101, store.cachedProductId(store.cache(entry101)))
+    }
 }

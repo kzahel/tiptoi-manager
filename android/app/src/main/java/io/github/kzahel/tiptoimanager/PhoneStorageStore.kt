@@ -38,8 +38,25 @@ class PhoneStorageStore(
 
     fun cache(entry: CatalogEntry): File = File(downloads, entry.cacheKey)
 
-    fun cached(entry: CatalogEntry, demoMode: Boolean = false): Boolean =
-        !demoMode && cache(entry).let { it.isFile && it.length() == entry.size }
+    fun cached(entry: CatalogEntry, demoMode: Boolean = false): Boolean {
+        if (demoMode) return false
+        val file = cache(entry)
+        if (!file.isFile || file.length() != entry.size) return false
+        return cachedProductId(file) == entry.id
+    }
+
+    internal fun cachedProductId(file: File): Int? = runCatching {
+        file.inputStream().use { input ->
+            val header = ByteArray(24)
+            var offset = 0
+            while (offset < header.size) {
+                val read = input.read(header, offset, header.size - offset)
+                if (read < 0) return@runCatching null
+                offset += read
+            }
+            Gme.productId(header)
+        }
+    }.getOrNull()
 
     fun backup(filename: String, entry: CatalogEntry?, profile: PenProfile?, demoMode: Boolean): RemovalBackup? =
         if (demoMode) null else backups.latest(filename, profile?.fingerprint, profile?.identity?.key, profile?.fingerprints.orEmpty(), entry)

@@ -21,6 +21,22 @@ public struct AudioReference: Equatable, Hashable, Codable, Sendable {
         self.filename = filename
         self.catalogFileId = catalogFileId
     }
+
+    public static func == (lhs: AudioReference, rhs: AudioReference) -> Bool {
+        lhs.filename.rawScalarEqual(rhs.filename) &&
+            ((lhs.catalogFileId == nil && rhs.catalogFileId == nil) ||
+                (lhs.catalogFileId != nil && rhs.catalogFileId != nil && lhs.catalogFileId!.rawScalarEqual(rhs.catalogFileId!)))
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hashRawScalars(filename, into: &hasher)
+        if let catalogFileId {
+            hasher.combine(true)
+            hashRawScalars(catalogFileId, into: &hasher)
+        } else {
+            hasher.combine(false)
+        }
+    }
 }
 
 public struct BookInfo: Equatable, Hashable, Codable, Sendable {
@@ -419,20 +435,35 @@ public enum BookMetadataParser {
     }
 
     private static let namedEntities: [String: String] = [
-        // Core XML & spacing
-        "amp": "&",
-        "lt": "<",
-        "gt": ">",
-        "quot": "\"",
+        // Core XML, HTML5 whitespace & ASCII punctuation
+        "amp": "&", "AMP": "&",
+        "lt": "<", "LT": "<",
+        "gt": ">", "GT": ">",
+        "quot": "\"", "QUOT": "\"",
         "apos": "'",
-        "nbsp": " ",
+        "Tab": "\t",
+        "NewLine": "\n",
+        "nbsp": " ", "NonBreakingSpace": " ",
+        "NoBreak": "\u{2060}",
         "ensp": "\u{2002}",
         "emsp": "\u{2003}",
-        "thinsp": "\u{2009}",
+        "thinsp": "\u{2009}", "ThinSpace": "\u{2009}",
+        "MediumSpace": "\u{205F}",
+        "ThickSpace": "\u{205F}\u{200A}",
+        "ZeroWidthSpace": "\u{200B}",
+        "zwnj": "\u{200C}", "zwj": "\u{200D}", "lrm": "\u{200E}", "rlm": "\u{200F}",
         "shy": "\u{00AD}",
-        // Typography & punctuation
+        "excl": "!", "num": "#", "dollar": "$", "percnt": "%",
+        "lpar": "(", "rpar": ")", "ast": "*", "plus": "+", "comma": ",",
+        "period": ".", "sol": "/", "colon": ":", "semi": ";", "equals": "=",
+        "quest": "?", "commat": "@", "lsqb": "[", "bsol": "\\", "rsqb": "]",
+        "Hat": "^", "lowbar": "_", "grave": "`", "lcub": "{", "verbar": "|",
+        "vert": "|", "rcub": "}", "tilde": "~",
+        // Typography, math & punctuation
+        "hyphen": "\u{2010}", "dash": "\u{2010}",
         "ndash": "–",
         "mdash": "—",
+        "minus": "−",
         "hellip": "…",
         "bdquo": "„",
         "ldquo": "“",
@@ -450,24 +481,44 @@ public enum BookMetadataParser {
         "pound": "£",
         "yen": "¥",
         "cent": "¢",
-        "reg": "®",
-        "copy": "©",
-        "trade": "™",
+        "curren": "¤",
+        "reg": "®", "REG": "®",
+        "copy": "©", "COPY": "©",
+        "trade": "™", "TRADE": "™",
         "deg": "°",
         "plusmn": "±",
         "times": "×",
         "divide": "÷",
+        "micro": "µ",
         "frac14": "¼",
         "frac12": "½",
         "frac34": "¾",
+        "sup1": "¹", "sup2": "²", "sup3": "³",
+        "ordf": "ª", "ordm": "º",
         "sect": "§",
         "para": "¶",
         "iexcl": "¡",
         "iquest": "¿",
+        "brvbar": "¦", "uml": "¨", "macr": "¯", "acute": "´", "cedil": "¸", "not": "¬",
+        "permil": "‰", "dagger": "†", "Dagger": "‡",
+        "prime": "′", "Prime": "″", "oline": "‾", "frasl": "⁄",
+        "larr": "←", "uarr": "↑", "rarr": "→", "darr": "↓", "harr": "↔", "crarr": "↵",
+        "loz": "◊", "spades": "♠", "clubs": "♣", "hearts": "♥", "diams": "♦",
+        "fnof": "ƒ", "circ": "ˆ",
+        // Greek letters
+        "Alpha": "Α", "Beta": "Β", "Gamma": "Γ", "Delta": "Δ", "Epsilon": "Ε", "Zeta": "Ζ",
+        "Eta": "Η", "Theta": "Θ", "Iota": "Ι", "Kappa": "Κ", "Lambda": "Λ", "Mu": "Μ",
+        "Nu": "Ν", "Xi": "Ξ", "Omicron": "Ο", "Pi": "Π", "Rho": "Ρ", "Sigma": "Σ",
+        "Tau": "Τ", "Upsilon": "Υ", "Phi": "Φ", "Chi": "Χ", "Psi": "Ψ", "Omega": "Ω",
+        "alpha": "α", "beta": "β", "gamma": "γ", "delta": "δ", "epsilon": "ε", "zeta": "ζ",
+        "eta": "η", "theta": "θ", "iota": "ι", "kappa": "κ", "lambda": "λ", "mu": "μ",
+        "nu": "ν", "xi": "ξ", "omicron": "ο", "pi": "π", "rho": "ρ", "sigmaf": "ς",
+        "sigma": "σ", "tau": "τ", "upsilon": "υ", "phi": "φ", "chi": "χ", "psi": "ψ", "omega": "ω",
         // German, French, Italian & European accented characters
         "Agrave": "À", "Aacute": "Á", "Acirc": "Â", "Atilde": "Ã", "Auml": "Ä", "Aring": "Å", "AElig": "Æ",
         "agrave": "à", "aacute": "á", "acirc": "â", "atilde": "ã", "auml": "ä", "aring": "å", "aelig": "æ",
         "Ccedil": "Ç", "ccedil": "ç",
+        "ETH": "Ð", "eth": "ð",
         "Egrave": "È", "Eacute": "É", "Ecirc": "Ê", "Euml": "Ë",
         "egrave": "è", "eacute": "é", "ecirc": "ê", "euml": "ë",
         "Igrave": "Ì", "Iacute": "Í", "Icirc": "Î", "Iuml": "Ï",
@@ -475,6 +526,7 @@ public enum BookMetadataParser {
         "Ntilde": "Ñ", "ntilde": "ñ",
         "Ograve": "Ò", "Oacute": "Ó", "Ocirc": "Ô", "Otilde": "Õ", "Ouml": "Ö", "Oslash": "Ø", "OElig": "Œ",
         "ograve": "ò", "oacute": "ó", "ocirc": "ô", "otilde": "õ", "ouml": "ö", "oslash": "ø", "oelig": "œ",
+        "THORN": "Þ", "thorn": "þ",
         "Ugrave": "Ù", "Uacute": "Ú", "Ucirc": "Û", "Uuml": "Ü",
         "ugrave": "ù", "uacute": "ú", "ucirc": "û", "uuml": "ü",
         "Yacute": "Ý", "Yuml": "Ÿ", "yacute": "ý", "yuml": "ÿ",
@@ -720,7 +772,7 @@ public final class BookMetadataStore: @unchecked Sendable {
         guard !parsed.isEmpty else {
             throw BookMetadataError.emptyParsedCatalog
         }
-        try? FileManager.default.removeItem(at: metaFile)
+        try removeRegularFileIfPresent(at: metaFile)
         try atomicWriteFile(data: response.body, to: file)
         if let lastModified = response.lastModified, PublisherUrls.validHttpDate(lastModified) {
             let meta: [String: Any] = [

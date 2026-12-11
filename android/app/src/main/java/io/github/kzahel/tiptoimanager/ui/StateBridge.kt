@@ -47,9 +47,11 @@ fun ManagerApp.librarySnapshot(refreshing: Boolean = false): LibrarySnapshot {
     val phoneState = phoneStorage.state.collectAsComposeState().value
     val transfers = transferQueue.collectAsComposeState().value
     val demo = session.demoMode
-    val cachedDownloads = remember(this, demo, phoneState, transfers.recent.firstOrNull()?.id) {
-        if (demo) emptyMap() else downloads.listFiles().orEmpty().filter { it.isFile }.associate { it.name to it.length() }
+    val cachedFiles = remember(this, demo, phoneState, transfers.recent.firstOrNull()?.id) {
+        if (demo) emptyList() else downloads.listFiles().orEmpty().filter { it.isFile }
     }
+    val cachedDownloads = remember(cachedFiles) { cachedFiles.associate { it.name to it.length() } }
+    val cachedDownloadIds = remember(cachedFiles) { cachedFiles.associate { it.name to phoneStorage.cachedProductId(it) } }
     return LibrarySnapshot(
         catalog = libraryState.catalog,
         profiles = session.knownProfiles,
@@ -58,6 +60,7 @@ fun ManagerApp.librarySnapshot(refreshing: Boolean = false): LibrarySnapshot {
         family = session.familySelection,
         backups = if (demo) emptyList() else phoneState.backups,
         cachedDownloads = cachedDownloads,
+        cachedDownloadIds = cachedDownloadIds,
         transfers = transfers,
         catalogLanguages = catalogLanguages.collectAsComposeState().value,
         audioRetention = phoneState.audioRetention,

@@ -1043,4 +1043,114 @@ struct PenLibraryCoreUnitTests {
         )
         #expect(decoded == "Café & «l’été»… ÄÖÜß çœur à é è é ½")
     }
+
+    @Test func catalogMetaRefreshRefusesDirectoryAndSymlinkWithoutDeleting() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let catalogJson = """
+        {"products":[{"id":"49230","name":"Seasons","gameFiles":[{"id":"459","fileName":"Seasons.gme"}]}]}
+        """
+        let metaDir = dir.appendingPathComponent("catalog-meta.json", isDirectory: true)
+        try FileManager.default.createDirectory(at: metaDir, withIntermediateDirectories: true)
+        let sentinel = metaDir.appendingPathComponent("keep.txt")
+        try Data("do-not-delete".utf8).write(to: sentinel)
+
+        let store = BookMetadataStore(directory: dir) { _, _ in
+            PublisherResponse(notModified: false, body: Data(catalogJson.utf8), lastModified: "Fri, 04 Dec 2026 13:56:22 GMT")
+        }
+        #expect(throws: CatalogError.atomicWriteFailed) {
+            _ = try store.refresh(languages: [.de])
+        }
+        #expect(FileManager.default.fileExists(atPath: metaDir.path))
+        #expect(FileManager.default.fileExists(atPath: sentinel.path))
+
+        // Symlink at catalog-meta.json must also be refused without removing the symlink or target.
+        try FileManager.default.removeItem(at: metaDir)
+        let targetFile = dir.appendingPathComponent("target.txt")
+        try Data("target".utf8).write(to: targetFile)
+        try FileManager.default.createSymbolicLink(at: metaDir, withDestinationURL: targetFile)
+        #expect(throws: CatalogError.atomicWriteFailed) {
+            _ = try store.refresh(languages: [.de])
+        }
+        #expect(FileManager.default.fileExists(atPath: targetFile.path))
+    }
+
+    @Test func unicodeParityAudioReferenceRawScalarsAndSupplementaryCaseFolding() {
+        // AudioReference must preserve distinct NFC vs NFD filenames in Sets.
+        let nfc = AudioReference(filename: "\u{00DC}bung.gme", catalogFileId: "1")
+        let nfd = AudioReference(filename: "U\u{0308}bung.gme", catalogFileId: "1")
+        #expect(nfc != nfd)
+        #expect(Set([nfc, nfd]).count == 2)
+
+        // Supplementary-plane case pairs (Deseret 𐐀 U+10400 / 𐐨 U+10428) match case-insensitively.
+        let upperDeseret = "\u{10400}book.gme"
+        let lowerDeseret = "\u{10428}BOOK.GME"
+        #expect(upperDeseret.caseInsensitiveEqual(lowerDeseret))
+        let book = BookInfo(
+            article: "12345",
+            title: "Deseret",
+            series: nil,
+            description: "",
+            shortDescription: "",
+            ageFrom: nil,
+            ageTo: nil,
+            thumbUrl: nil,
+            coverUrl: nil,
+            audioFiles: [AudioReference(filename: upperDeseret)]
+        )
+        #expect(BookMetadataParser.matching(books: [book], filename: lowerDeseret).map(\.article) == ["12345"])
+    }
+
+    @Test func strictUrlAllowlistRejectsFullwidthHostsAndInvalidPorts() {
+        // Non-ASCII / fullwidth hostnames must be rejected before URLComponents IDNA normalization.
+        #expect(!Catalog.allowedUrl("https://\u{FF43}\u{FF44}\u{FF4E}.ravensburger.de/db/applications/Book.gme"))
+        #expect(!PublisherUrls.image("https://\u{FF43}\u{FF44}\u{FF4E}.ravensburger.de/images/210/book.jpg"))
+        #expect(!PublisherUrls.catalog("https://\u{FF41}\u{FF50}\u{FF49}.tiptoi.ravensburger.com/api/v2/catalog/de_DE"))
+        #expect(!PublisherUrls.page("https://\u{FF57}\u{FF57}\u{FF57}.ravensburger.de/de-DE/pdp/49230"))
+
+        // Out-of-range, zero, empty, and non-digit explicit ports must be rejected rather than becoming nil.
+        #expect(!Catalog.allowedUrl("https://cdn.ravensburger.de:0/db/applications/Book.gme"))
+        #expect(!Catalog.allowedUrl("https://cdn.ravensburger.de:65536/db/applications/Book.gme"))
+        #expect(!Catalog.allowedUrl("https://cdn.ravensburger.de:99999999999999999999/db/applications/Book.gme"))
+        #expect(!Catalog.allowedUrl("https://cdn.ravensburger.de:abc/db/applications/Book.gme"))
+        #expect(!Catalog.allowedUrl("https://cdn.ravensburger.de:/db/applications/Book.gme"))
+        #expect(!Catalog.allowedUrl("https://cdn.ravensburger.de:443:443/db/applications/Book.gme"))
+        #expect(Catalog.allowedUrl("https://cdn.ravensburger.de:443/db/applications/Book.gme"))
+    }
+
+    @Test func html5NamedEntitiesDecodeForDisplayAndIsbnExtraction() throws {
+        #expect(BookMetadataParser.plainText(fromHTML: "10&micro;m&NewLine;Line&Tab;2&sol;3&colon; &Alpha;&beta;&gamma;") == "10µm Line 2/3: Αβγ")
+
+        let html = """
+        <script type="application/ld+json">{"@type":"Product","mpn":"49230"}</script>
+        <div><div>ISBN:</div><div>978&Tab;3473492305</div></div>
+        <div><div>Anzahl der Seiten:</div><div>16&NewLine;</div></div>
+        """
+        let page = try BookMetadataParser.parsePage(html: html, article: "49230", now: 123)
+        #expect(page.isbn == "978 3473492305")
+        #expect(page.pages == 16)
+    }
+
+    @Test func cachedDownloadChecksGmeHeaderProductIdForConflictingAudioIds() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let downloads = dir.appendingPathComponent("downloads", isDirectory: true)
+        let temporary = dir.appendingPathComponent("temporary", isDirectory: true)
+        let backupsDir = dir.appendingPathComponent("backups", isDirectory: true)
+        try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+        let store = PhoneAudioStore(downloads: downloads, temporary: temporary, backups: RemovalBackups(directory: backupsDir))
+
+        let gme101 = makeGme(id: 101, length: 65)
+        let entry101 = CatalogEntry(id: 101, version: "1", url: "https://cdn.ravensburger.de/db/applications/Shared.gme", filename: "Shared.gme", size: Int64(gme101.count))
+        let entry102 = CatalogEntry(id: 102, version: "1", url: "https://cdn.ravensburger.de/db/applications/Shared.gme", filename: "Shared.gme", size: Int64(gme101.count))
+        #expect(entry101.cacheKey == entry102.cacheKey)
+
+        try gme101.write(to: store.cacheURL(for: entry101))
+        #expect(store.isCached(entry101))
+        #expect(!store.isCached(entry102))
+        #expect(!store.isCached(entry101, demoMode: true))
+    }
 }

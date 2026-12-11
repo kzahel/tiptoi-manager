@@ -150,6 +150,8 @@ data class LibrarySnapshot(
     val backups: List<RemovalBackup> = emptyList(),
     /** Phone download file names (cache keys) to their byte length. */
     val cachedDownloads: Map<String, Long> = emptyMap(),
+    /** Optional verified GME header product ID per cached download file name. */
+    val cachedDownloadIds: Map<String, Int?> = emptyMap(),
     val transfers: TransferQueueSnapshot = TransferQueueSnapshot(),
     val catalogLanguages: Set<CatalogLanguage> = CatalogLanguage.DEFAULT,
     val audioRetention: AudioRetention = AudioRetention.TRANSFER_ONLY,
@@ -164,7 +166,10 @@ data class LibrarySnapshot(
         ((if (profile.useFamily) family else emptyList()) + profile.additions)
             .distinctBy { Triple(it.filename.lowercase(), it.id, it.cacheKey) }
 
-    fun cached(entry: CatalogEntry): Boolean = !demoMode && cachedDownloads[entry.cacheKey] == entry.size
+    fun cached(entry: CatalogEntry): Boolean {
+        if (demoMode || cachedDownloads[entry.cacheKey] != entry.size) return false
+        return if (entry.cacheKey in cachedDownloadIds) cachedDownloadIds[entry.cacheKey] == entry.id else true
+    }
 
     fun backup(filename: String, audioId: Int?, entry: CatalogEntry?): RemovalBackup? {
         if (demoMode) return null

@@ -316,11 +316,39 @@ private func isAsciiHexDigit(_ scalar: UnicodeScalar) -> Bool {
 }
 
 /// Parses an HTTPS URL with strict checks matching Java's `URI` allowlist contract:
-/// scheme == "https", no userInfo, no fragment, port absent or 443, no percent-encoded host,
-/// no malformed percent-escapes, and no unencoded whitespace/control chars.
+/// scheme == "https", raw ASCII authority (`host[:port]`) with no userInfo, no fragment,
+/// explicit port absent or exactly 443 (rejecting out-of-range/non-digit/empty ports),
+/// no percent-encoded host, no malformed percent-escapes, and no unencoded whitespace/control chars.
 func strictHttpsComponents(_ value: String) -> URLComponents? {
     guard hasValidUriSyntax(value) else { return nil }
     guard value.hasRawPrefix("https://") else { return nil }
+
+    let scalars = value.unicodeScalars
+    let authorityStart = scalars.index(scalars.startIndex, offsetBy: 8)
+    let authorityEnd = scalars[authorityStart...].firstIndex(where: { $0 == "/" || $0 == "?" || $0 == "#" }) ?? scalars.endIndex
+    let authority = scalars[authorityStart..<authorityEnd]
+    guard !authority.isEmpty else { return nil }
+    // Reject userInfo, percent-encoding, and any non-ASCII (e.g. fullwidth hostnames before IDNA normalization).
+    for scalar in authority {
+        if scalar.value >= 0x80 || scalar == "@" || scalar == "%" {
+            return nil
+        }
+    }
+
+    let rawAuthorityHost: String
+    if let colon = authority.firstIndex(of: ":") {
+        let hostSlice = authority[..<colon]
+        let portSlice = authority[authority.index(after: colon)...]
+        guard !hostSlice.isEmpty, !portSlice.isEmpty else { return nil }
+        guard portSlice.allSatisfy({ $0.value >= 0x30 && $0.value <= 0x39 }) else { return nil }
+        guard let parsedPort = Int(String(portSlice)), (1...65_535).contains(parsedPort), parsedPort == 443 else {
+            return nil
+        }
+        rawAuthorityHost = String(hostSlice)
+    } else {
+        rawAuthorityHost = String(authority)
+    }
+
     guard let components = URLComponents(string: value) else { return nil }
     guard components.scheme?.rawScalarEqual("https") == true else { return nil }
     guard components.user == nil && components.password == nil else { return nil }
@@ -332,7 +360,8 @@ func strictHttpsComponents(_ value: String) -> URLComponents? {
           !rawHost.isEmpty,
           !rawHost.unicodeScalars.contains("%"),
           let host = components.host,
-          rawHost.rawScalarEqual(host)
+          rawHost.rawScalarEqual(host),
+          rawAuthorityHost.rawScalarEqual(host)
     else { return nil }
     return components
 }
@@ -378,27 +407,27 @@ struct RawStringKey: Hashable, Sendable {
     }
 }
 
-private func simpleUpperUTF16(_ u: UInt16) -> UInt16 {
-    if u >= 0x61 && u <= 0x7A { return u - 32 }
-    if u < 0x80 { return u }
-    guard let scalar = UnicodeScalar(u) else { return u }
-    let up = scalar.properties.uppercaseMapping
-    if up.utf16.count == 1, let first = up.utf16.first {
+private func simpleUpperScalar(_ s: UnicodeScalar) -> UnicodeScalar {
+    let v = s.value
+    if v >= 0x61 && v <= 0x7A { return UnicodeScalar(v - 32)! }
+    if v < 0x80 { return s }
+    let up = s.properties.uppercaseMapping.unicodeScalars
+    if up.count == 1, let first = up.first {
         return first
     }
-    return u
+    return s
 }
 
-private func simpleLowerUTF16(_ u: UInt16) -> UInt16 {
-    if u >= 0x41 && u <= 0x5A { return u + 32 }
-    if u < 0x80 { return u }
-    if u == 0x0130 { return 0x0069 } // Simple lowercase of İ matches Java Character.toLowerCase('\u0130') == 'i'.
-    guard let scalar = UnicodeScalar(u) else { return u }
-    let low = scalar.properties.lowercaseMapping
-    if low.utf16.count == 1, let first = low.utf16.first {
+private func simpleLowerScalar(_ s: UnicodeScalar) -> UnicodeScalar {
+    let v = s.value
+    if v >= 0x41 && v <= 0x5A { return UnicodeScalar(v + 32)! }
+    if v < 0x80 { return s }
+    if v == 0x0130 { return UnicodeScalar(0x0069)! } // Simple lowercase of İ matches Java Character.toLowerCase('\u0130') == 'i'.
+    let low = s.properties.lowercaseMapping.unicodeScalars
+    if low.count == 1, let first = low.first {
         return first
     }
-    return u
+    return s
 }
 
 extension String {
@@ -443,18 +472,19 @@ extension String {
         utf16.lexicographicallyPrecedes(other.utf16)
     }
 
-    /// Code-unit case-insensitive equality matching JVM `String.equals(other, ignoreCase = true)`:
-    /// never collapses NFC vs NFD or expands `ß` to `ss`, while handling `ı`/`İ` vs `i` consistently.
+    /// Scalar-by-scalar case-insensitive equality matching JVM `String.equals(other, ignoreCase = true)`:
+    /// never collapses NFC vs NFD or expands `ß` to `ss`, while handling `ı`/`İ` vs `i` and
+    /// supplementary-plane case pairs (e.g. Deseret `𐐀` / `𐐨`) consistently.
     func caseInsensitiveEqual(_ other: String) -> Bool {
-        let a = utf16
-        let b = other.utf16
+        let a = unicodeScalars
+        let b = other.unicodeScalars
         guard a.count == b.count else { return false }
-        for (u1, u2) in zip(a, b) {
-            if u1 == u2 { continue }
-            let up1 = simpleUpperUTF16(u1)
-            let up2 = simpleUpperUTF16(u2)
+        for (s1, s2) in zip(a, b) {
+            if s1 == s2 { continue }
+            let up1 = simpleUpperScalar(s1)
+            let up2 = simpleUpperScalar(s2)
             if up1 == up2 { continue }
-            if simpleLowerUTF16(up1) == simpleLowerUTF16(up2) { continue }
+            if simpleLowerScalar(up1) == simpleLowerScalar(up2) { continue }
             return false
         }
         return true
@@ -500,6 +530,25 @@ private func isRegularOrAbsent(_ path: String) -> Bool {
         return (st.st_mode & S_IFMT) == S_IFREG
     }
     return errno == ENOENT
+}
+
+/// Removes a regular file if present; throws `CatalogError.atomicWriteFailed` without deleting
+/// when the path is a directory, symlink, or other non-regular file.
+func removeRegularFileIfPresent(at url: URL) throws {
+    let path = url.path
+    var st = stat()
+    if lstat(path, &st) != 0 {
+        if errno == ENOENT {
+            return
+        }
+        throw CatalogError.atomicWriteFailed
+    }
+    guard (st.st_mode & S_IFMT) == S_IFREG else {
+        throw CatalogError.atomicWriteFailed
+    }
+    guard unlink(path) == 0 || errno == ENOENT else {
+        throw CatalogError.atomicWriteFailed
+    }
 }
 
 private func fsyncDescriptor(_ fd: Int32) -> Bool {
