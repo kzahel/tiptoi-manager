@@ -216,18 +216,34 @@ public final class LibraryStore: @unchecked Sendable {
         return (try? metadata.fetchPage(book: book, now: now)) ?? metadata.page(article: book.article)
     }
 
+    /// Action/identity catalog lookup keyed by BOTH filename and audio ID.
+    /// Never returns a catalog entry whose audio ID conflicts with an observed header `id`.
+    /// When `id` is `nil`, only matches if there is an unambiguous single exact filename entry.
     public func catalogEntry(filename: String, id: Int?) -> CatalogEntry? {
         let entries = catalog
-        return entries.first(where: { $0.filename.caseInsensitiveEqual(filename) })
-            ?? entries.first(where: { $0.matchesLegacyFile(name: filename, audioId: id) })
+        if let id {
+            return entries.first(where: { $0.id == id && $0.filename.caseInsensitiveEqual(filename) })
+                ?? entries.first(where: { $0.matchesLegacyFile(name: filename, audioId: id) })
+        }
+        let exactMatches = entries.filter { $0.filename.caseInsensitiveEqual(filename) }
+        return exactMatches.count == 1 ? exactMatches.first : nil
+    }
+
+    /// Filename-only catalog entries used strictly to detect contradicting header audio IDs
+    /// for publisher metadata filtering (never used for action/install/backup identity resolution).
+    private func filenameCatalogEntries(filename: String) -> [CatalogEntry] {
+        catalog.filter { $0.filename.caseInsensitiveEqual(filename) }
     }
 
     /// All publisher editions sharing `filename`. Excludes shared support content (`14999` / `WissenManage.gme`)
     /// and any file whose observed header audio ID contradicts the CSV entry for that filename.
     public func books(filename: String, id: Int?) -> [BookInfo] {
         if Self.isSupport(filename: filename, id: id) { return [] }
+        let exactByName = filenameCatalogEntries(filename: filename)
+        if let id, !exactByName.isEmpty, !exactByName.contains(where: { $0.id == id }) {
+            return []
+        }
         let entry = catalogEntry(filename: filename, id: id)
-        if let id, let entry, entry.id != id { return [] }
         let metadataName = filename.unicodeScalars.contains("\u{FFFD}") ? (entry?.filename ?? filename) : filename
         if Self.isSupport(filename: metadataName, id: entry?.id ?? id) { return [] }
         return metadata.forFile(filename: metadataName, audioId: id)

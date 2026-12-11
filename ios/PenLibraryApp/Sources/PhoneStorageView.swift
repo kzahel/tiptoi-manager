@@ -6,10 +6,17 @@ public struct PhoneStorageView: View {
     @Environment(\.l10n) private var l10n
     @Environment(\.colorScheme) private var colorScheme
 
+    private struct PendingBackupRestore: Identifiable, Sendable {
+        let id: String
+        let backup: RemovalBackup
+        let title: String
+        let target: PenConfirmationTarget
+    }
+
     @State private var confirmClearDownloads = false
     @State private var confirmClearAll = false
     @State private var pendingDeleteBackup: IdentifiableBox<RemovalBackup>?
-    @State private var pendingRestoreBackup: IdentifiableBox<RemovalBackup>?
+    @State private var pendingRestoreBackup: PendingBackupRestore?
 
     public init() {}
 
@@ -105,7 +112,9 @@ public struct PhoneStorageView: View {
                     ForEach(phoneState.backups, id: \.directory) { backup in
                         let entry = model.library.catalogEntry(filename: backup.filename, id: backup.audioId)
                         let title = model.displayTitle(filename: backup.filename, audioId: backup.audioId, entry: entry)
-                        let alreadyOnPen = writablePen?.files.contains(where: { $0.name.lowercased() == backup.filename.lowercased() }) ?? false
+                        let alreadyOnPen = writablePen?.files.contains(where: {
+                            entry?.occupiesDestination(name: $0.name) ?? ($0.name.lowercased() == backup.filename.lowercased())
+                        }) ?? false
                         let canRestore = writablePen != nil && !alreadyOnPen && !busy && !sessionState.demoMode
 
                         VStack(alignment: .leading, spacing: 6) {
@@ -117,7 +126,14 @@ public struct PhoneStorageView: View {
                             HStack(spacing: 10) {
                                 if canRestore {
                                     Button(l10n.s("ios_restore_button")) {
-                                        pendingRestoreBackup = IdentifiableBox(id: backup.directory.path, value: backup)
+                                        if let target = model.capturePenTarget() {
+                                            pendingRestoreBackup = PendingBackupRestore(
+                                                id: backup.directory.path,
+                                                backup: backup,
+                                                title: title,
+                                                target: target
+                                            )
+                                        }
                                     }
                                     .buttonStyle(.borderedProminent)
                                     .tint(palette.primary)
@@ -166,24 +182,37 @@ public struct PhoneStorageView: View {
             let backup = box.value
             let entry = model.library.catalogEntry(filename: backup.filename, id: backup.audioId)
             let title = model.displayTitle(filename: backup.filename, audioId: backup.audioId, entry: entry)
+            let detailLine = l10n.f("more_backup_line_1_s_2_s", l10n.formatBytes(backup.size), l10n.formatDate(backup.savedAt))
             DestructiveConfirmSheet(
                 title: l10n.s("ios_delete_backup_confirm_title"),
-                message: l10n.f("lib_delete_backups_body_1_s", title),
+                message: l10n.f("lib_delete_backups_body_1_s", "\(title) (\(detailLine))"),
                 confirmLabel: l10n.s("ios_delete_button")
             ) {
-                model.deleteTitleBackups(confirmed: backup, entry: entry)
+                model.deleteBackup(backup)
             }
         }
-        .sheet(item: $pendingRestoreBackup) { box in
-            let backup = box.value
-            let penName = model.displayName(for: model.sessionState.viewedProfile)
-            let title = model.displayTitle(filename: backup.filename, audioId: backup.audioId)
+        .sheet(item: $pendingRestoreBackup) { pending in
             DestructiveConfirmSheet(
-                title: l10n.f("ios_backup_restore_confirm_title_1_s", penName),
-                message: l10n.f("ui_1_s_2_s_from_this_phone_s_backup_existing_filenames_are_preserved", title, l10n.formatBytes(backup.size)),
+                title: l10n.f("ios_backup_restore_confirm_title_1_s", pending.target.profileDisplayName),
+                message: l10n.f("ui_1_s_2_s_from_this_phone_s_backup_existing_filenames_are_preserved", pending.title, l10n.formatBytes(pending.backup.size)),
                 confirmLabel: l10n.s("ios_restore_button")
             ) {
-                model.restoreBackup(backup)
+                model.restoreBackup(pending.backup, target: pending.target)
+            }
+        }
+        .onChange(of: model.sessionState.connectionEpoch) { _, _ in
+            if let pending = pendingRestoreBackup, !model.isConfirmationTargetValid(pending.target) {
+                pendingRestoreBackup = nil
+            }
+        }
+        .onChange(of: model.sessionState.selectedProfileId) { _, _ in
+            if let pending = pendingRestoreBackup, !model.isConfirmationTargetValid(pending.target) {
+                pendingRestoreBackup = nil
+            }
+        }
+        .onChange(of: model.sessionState.demoMode) { _, _ in
+            if let pending = pendingRestoreBackup, !model.isConfirmationTargetValid(pending.target) {
+                pendingRestoreBackup = nil
             }
         }
     }

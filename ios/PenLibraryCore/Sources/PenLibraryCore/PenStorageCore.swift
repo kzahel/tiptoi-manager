@@ -209,6 +209,19 @@ public enum PenStorageError: Error, Equatable, Sendable, LocalizedError {
     }
 }
 
+/// Authoritative gate invoked immediately around the final irreversible pen mutation
+/// (`volume.rename` or `volume.delete`) so concurrent Demo mode entry cannot overlap a pen write.
+public protocol PenCommitGate: Sendable {
+    func withCommitGate<R>(_ body: () throws -> R) throws -> R
+}
+
+public struct NoopPenCommitGate: PenCommitGate, Sendable {
+    public init() {}
+    public func withCommitGate<R>(_ body: () throws -> R) throws -> R {
+        try body()
+    }
+}
+
 /// Core pen storage safety engine mirroring Android's `PenStorageCore`.
 /// Enforces read-only `.tiptoi.log` scanning, non-overwriting staged writes with `F_NOCACHE`
 /// full read-back SHA-256 verification, and verified phone backup before every pen deletion.
@@ -309,6 +322,7 @@ public final class PenStorageCore: @unchecked Sendable {
         cachedFile: URL,
         cancel: any CancellationCheck = NoopCancellationCheck.none,
         requiredReserve: Int64? = nil,
+        commitGate: any PenCommitGate = NoopPenCommitGate(),
         progress: (String, Int64) -> Void = { _, _ in }
     ) throws -> PenInstallDiagnostics {
         try operationGate.withGate {
@@ -330,6 +344,7 @@ public final class PenStorageCore: @unchecked Sendable {
                 cancel: cancel,
                 alternate: alternate,
                 requiredReserve: requiredReserve,
+                commitGate: commitGate,
                 progress: progress
             )
         }
@@ -342,6 +357,7 @@ public final class PenStorageCore: @unchecked Sendable {
         stagedFile: URL,
         source: GmeResult,
         cancel: any CancellationCheck = NoopCancellationCheck.none,
+        commitGate: any PenCommitGate = NoopPenCommitGate(),
         progress: (String, Int64) -> Void = { _, _ in }
     ) throws -> PenInstallDiagnostics {
         try operationGate.withGate {
@@ -357,6 +373,7 @@ public final class PenStorageCore: @unchecked Sendable {
                 sha256: source.sha256,
                 cancel: cancel,
                 uniqueProductId: source.id,
+                commitGate: commitGate,
                 progress: progress
             )
         }
@@ -368,11 +385,49 @@ public final class PenStorageCore: @unchecked Sendable {
         backup: RemovalBackup,
         entry: CatalogEntry? = nil,
         cancel: any CancellationCheck = NoopCancellationCheck.none,
+        commitGate: any PenCommitGate = NoopPenCommitGate(),
         progress: (String, Int64) -> Void = { _, _ in }
     ) throws -> PenInstallDiagnostics {
         try operationGate.withGate {
             try cancel.checkCancelled()
             progress(PenStorageStage.checkingBackup, 0)
+            if backup.isCustomImport {
+                // Offline custom .gme imports run the exact same custom product-ID bounds and
+                // duplicate audio-ID protection as direct custom .gme installs.
+                let inspected: GmeResult
+                do {
+                    inspected = try inspectGmeWithCancel(
+                        fileURL: backup.file,
+                        expectedSize: backup.size,
+                        expectedId: backup.audioId,
+                        cancel: cancel
+                    )
+                } catch is TransferCancelledError {
+                    throw TransferCancelledError()
+                } catch GmeError.cancelled {
+                    throw TransferCancelledError()
+                } catch {
+                    throw PenStorageError.phoneBackupChanged
+                }
+                guard inspected.sha256 == backup.sha256 else {
+                    throw PenStorageError.phoneBackupChanged
+                }
+                guard (0...999).contains(inspected.id) else {
+                    throw PenStorageError.unsupportedCustomProductId(inspected.id)
+                }
+                return try copyVerified(
+                    snapshot: snapshot,
+                    filename: backup.filename,
+                    sourceFile: backup.file,
+                    size: backup.size,
+                    sha256: backup.sha256,
+                    cancel: cancel,
+                    uniqueProductId: inspected.id,
+                    commitGate: commitGate,
+                    progress: progress
+                )
+            }
+
             let source = try inspectRawFileWithCancel(
                 fileURL: backup.file,
                 expectedSize: backup.size,
@@ -396,6 +451,7 @@ public final class PenStorageCore: @unchecked Sendable {
                 sha256: backup.sha256,
                 cancel: cancel,
                 alternate: alternate,
+                commitGate: commitGate,
                 progress: progress
             )
         }
@@ -410,6 +466,7 @@ public final class PenStorageCore: @unchecked Sendable {
         selected: PenVolumeFile,
         backupRoot: URL,
         cancel: any CancellationCheck = NoopCancellationCheck.none,
+        commitGate: any PenCommitGate = NoopPenCommitGate(),
         progress: (String, Int64) -> Void = { _, _ in }
     ) throws -> RemovalBackup {
         try operationGate.withRemovalGate {
@@ -418,6 +475,7 @@ public final class PenStorageCore: @unchecked Sendable {
                 selected: selected,
                 backupRoot: backupRoot,
                 cancel: cancel,
+                commitGate: commitGate,
                 progress: progress
             )
         }
@@ -428,6 +486,7 @@ public final class PenStorageCore: @unchecked Sendable {
         selected: PenVolumeFile,
         backupRoot: URL,
         cancel: any CancellationCheck,
+        commitGate: any PenCommitGate,
         progress: (String, Int64) -> Void
     ) throws -> RemovalBackup {
         try cancel.checkCancelled()
@@ -589,9 +648,10 @@ public final class PenStorageCore: @unchecked Sendable {
         }
 
         progress(PenStorageStage.removingFromPen, target.size)
-        try cancel.checkCancelled()
-
-        let deleted = try volume.delete(docId: target.docId)
+        let deleted = try commitGate.withCommitGate {
+            try cancel.checkCancelled()
+            return try volume.delete(docId: target.docId)
+        }
         guard deleted else {
             throw PenStorageError.removalNotConfirmed
         }
@@ -630,6 +690,7 @@ public final class PenStorageCore: @unchecked Sendable {
         uniqueProductId: Int? = nil,
         alternate: (String, Int)? = nil,
         requiredReserve: Int64? = nil,
+        commitGate: any PenCommitGate = NoopPenCommitGate(),
         progress: (String, Int64) -> Void
     ) throws -> PenInstallDiagnostics {
         try cancel.checkCancelled()
@@ -756,13 +817,15 @@ public final class PenStorageCore: @unchecked Sendable {
             throw PenStorageError.destinationAppearedDuringTransfer(filename)
         }
 
-        try cancel.checkCancelled()
         let finalEntry: VolumeEntry
         do {
-            guard let renamed = try volume.rename(docId: target, newName: filename) else {
-                throw PenStorageError.renameRefused
+            finalEntry = try commitGate.withCommitGate {
+                try cancel.checkCancelled()
+                guard let renamed = try volume.rename(docId: target, newName: filename) else {
+                    throw PenStorageError.renameRefused
+                }
+                return renamed
             }
-            finalEntry = renamed
         } catch let unavailable as RenamedEntryUnavailable {
             // The old ID may now refer to the finalized file; do not delete it during cleanup.
             stagingDocId = nil

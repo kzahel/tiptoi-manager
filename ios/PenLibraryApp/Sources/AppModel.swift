@@ -77,14 +77,58 @@ public struct LibraryRowItem: Identifiable, Hashable, Sendable {
     }
 }
 
+/// Captured target pen snapshot & connection epoch bound when a confirmation sheet or
+/// custom `.gme` picker is opened so actions cannot execute against a different or reconnected pen.
+public struct PenConfirmationTarget: Equatable, Hashable, Sendable {
+    public let profileId: String
+    public let profileDisplayName: String
+    public let connectionId: String
+    public let connectionEpoch: UInt64
+    public let approvedSnapshot: PenVolumeSnapshot
+
+    public init(
+        profileId: String,
+        profileDisplayName: String,
+        connectionId: String,
+        connectionEpoch: UInt64,
+        approvedSnapshot: PenVolumeSnapshot
+    ) {
+        self.profileId = profileId
+        self.profileDisplayName = profileDisplayName
+        self.connectionId = connectionId
+        self.connectionEpoch = connectionEpoch
+        self.approvedSnapshot = approvedSnapshot
+    }
+}
+
+/// Resolved identity and action targets for `TitleDetailView`, strictly keyed by filename + audio ID.
+public struct TitleDetailResolution: Sendable {
+    public let entry: CatalogEntry?
+    public let canonicalFilename: String
+    public let resolvedAudioId: Int?
+    public let matchedPenFile: SavedPenFile?
+    public let livePenFile: PenVolumeFile?
+    public let backup: RemovalBackup?
+    public let isDownloaded: Bool
+    public let isQueued: Bool
+    public let removable: Bool
+}
+
 public struct InspectedLocalGme: Identifiable, Sendable {
     public let id = UUID()
     public let stagedURL: URL
     public let filename: String
     public let gme: GmeResult?
     public let errorMessage: String?
-    public let approvedSnapshot: PenVolumeSnapshot?
-    public let expectedProfileId: String?
+    public let confirmationTarget: PenConfirmationTarget?
+
+    public var approvedSnapshot: PenVolumeSnapshot? {
+        confirmationTarget?.approvedSnapshot
+    }
+
+    public var expectedProfileId: String? {
+        confirmationTarget?.profileId
+    }
 }
 
 public enum LocalGmeInstallVerdict: Equatable, Sendable {
@@ -96,6 +140,7 @@ public enum LocalGmeInstallVerdict: Equatable, Sendable {
     case duplicateProductId(id: Int, existingName: String)
     case filenameAlreadyOnPen
     case insufficientSpace
+    case penChanged
     case penOfflineCanSaveCopy
 }
 
@@ -132,6 +177,7 @@ public final class AppModel {
     public let storageRoot: URL
     public let preferences: any KeyValuePreferences
     public let posixVolume: PosixPenVolume
+    public let mountRegistry: ActivePenMountRegistry
     public let storage: PenStorageCore
     public let profiles: PenProfilesStore
     public let session: PenSessionStore
@@ -153,6 +199,15 @@ public final class AppModel {
     public private(set) var themePreference: ThemePreference
     public private(set) var catalogLanguages: Set<CatalogLanguage>
     public private(set) var coverOverridesRevision: Int64 = 0
+
+    // Monotonic revisions applied on MainActor so stale async observer deliveries cannot clobber newer snapshots.
+    private var appliedSessionRevision: UInt64 = 0
+    private var appliedLibraryRevision: UInt64 = 0
+    private var appliedPhoneRevision: UInt64 = 0
+    private var appliedTransferRevision: UInt64 = 0
+    private var appliedThemeRevision: UInt64 = 0
+    private var appliedCatalogLangRevision: UInt64 = 0
+    private var appliedCoverOverridesRevision: UInt64 = 0
 
     // MARK: App UI state & preferences
     public var appLanguage: AppLanguage {
@@ -178,6 +233,8 @@ public final class AppModel {
 
     public var inspectedLocalGme: InspectedLocalGme? = nil
     public var isInspectingLocalGme: Bool = false
+    public var isSavingLocalGmeOffline: Bool = false
+    public var localGmeOfflineError: String? = nil
 
     public var connectNeedsRetry: Bool = false
     public var connectErrorMessage: String? = nil
@@ -197,7 +254,9 @@ public final class AppModel {
     public var penSearchQuery: String = ""
     public var penSort: PenSort = .title
 
-    private var activeScopedAccess: SecurityScopedAccess?
+    private var pendingLocalGmeTarget: PenConfirmationTarget? = nil
+    private var handedOffLocalGmeIds: Set<UUID> = []
+    private var deferredReconnectPending: Bool = false
     private nonisolated let observerBag = ObserverBag()
     private var started = false
     private var bannerDismissTask: Task<Void, Never>?
@@ -244,6 +303,7 @@ public final class AppModel {
 
         let gate = StorageOperationGate()
         let volume = PosixPenVolume()
+        let registry = ActivePenMountRegistry(volume: volume)
         let storageCore = PenStorageCore(volume: volume, localOps: PosixLocalStorageOps(), operationGate: gate)
         let profilesStore = PenProfilesStore(fileURL: storageRoot.appendingPathComponent("pens.json"))
         let savedLang = AppLanguage.parse(preferences.string(forKey: Self.appLanguageKey))
@@ -300,12 +360,14 @@ public final class AppModel {
             phone: phoneStore,
             transport: transport,
             queue: queue,
+            mountRegistry: registry,
             onSyncBookInstalled: {
                 stats.recordSyncBookInstalled()
             }
         )
 
         self.posixVolume = volume
+        self.mountRegistry = registry
         self.storage = storageCore
         self.profiles = profilesStore
         self.session = sessionStore
@@ -323,14 +385,37 @@ public final class AppModel {
         self.l10n = initialL10n
         self.libraryGridLayout = preferences.string(forKey: Self.libraryGridKey) != "list"
 
-        self.sessionState = sessionStore.state.value
-        self.libraryState = libraryStore.state.value
-        self.phoneState = phoneStore.state.value
-        self.transferSnapshot = queue.state.value
-        self.themePreference = sessionStore.themePreference.value
-        self.catalogLanguages = sessionStore.catalogLanguages.value
+        let initialSession = sessionStore.state.snapshotWithRevision()
+        let initialLibrary = libraryStore.state.snapshotWithRevision()
+        let initialPhone = phoneStore.state.snapshotWithRevision()
+        let initialQueue = queue.state.snapshotWithRevision()
+        let initialTheme = sessionStore.themePreference.snapshotWithRevision()
+        let initialLangs = sessionStore.catalogLanguages.snapshotWithRevision()
+        let initialOverrides = libraryStore.coverOverrides.revision.snapshotWithRevision()
+
+        self.sessionState = initialSession.value
+        self.appliedSessionRevision = initialSession.revision
+        self.libraryState = initialLibrary.value
+        self.appliedLibraryRevision = initialLibrary.revision
+        self.phoneState = initialPhone.value
+        self.appliedPhoneRevision = initialPhone.revision
+        self.transferSnapshot = initialQueue.value
+        self.appliedTransferRevision = initialQueue.revision
+        self.themePreference = initialTheme.value
+        self.appliedThemeRevision = initialTheme.revision
+        self.catalogLanguages = initialLangs.value
+        self.appliedCatalogLangRevision = initialLangs.revision
+        self.coverOverridesRevision = initialOverrides.value
+        self.appliedCoverOverridesRevision = initialOverrides.revision
 
         bindObservers()
+        registry.setOnAllLeasesDrained { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, self.deferredReconnectPending else { return }
+                self.deferredReconnectPending = false
+                self.reconnectSavedBookmarks()
+            }
+        }
         #if DEBUG
         applyDebugLaunchArguments(processArguments)
         #endif
@@ -354,12 +439,8 @@ public final class AppModel {
             usageStats.recordLaunch(versionCode: buildNumber)
         }
 
-        // Sync snapshots immediately after initial load.
-        sessionState = session.state.value
-        libraryState = library.state.value
-        phoneState = phone.state.value
-        transferSnapshot = transferQueue.state.value
-        coverOverridesRevision = library.coverOverrides.revision.value
+        // Sync snapshots atomically with their revisions immediately after initial load.
+        syncSnapshotsFromStores()
 
         if !sessionState.demoMode {
             reconnectSavedBookmarks()
@@ -407,6 +488,7 @@ public final class AppModel {
 
         let bookmarksRef = bookmarks
         let volumeRef = posixVolume
+        let registryRef = mountRegistry
         let storageRef = storage
         let sessionRef = session
         let statsRef = usageStats
@@ -421,19 +503,18 @@ public final class AppModel {
                     url.stopAccessingSecurityScopedResource()
                 }
                 let treeId = saved.id
+                // Mount under the fresh bookmark ID without touching any previous pen's active mount.
                 volumeRef.mount(treeId: treeId, at: resolved.url)
                 do {
                     let snapshot = try storageRef.scanPen(treeId: treeId, details: true)
+                    // Adopt into active-mount registry: retires previous pen mount only after its
+                    // in-flight transfers complete (or unmounts immediately if idle).
+                    registryRef.adoptMounted(treeId: treeId, url: resolved.url, access: resolved.access)
                     _ = try sessionRef.record(snapshot: snapshot, select: true)
                     statsRef.recordPenConnected(knownPenCount: sessionRef.knownProfiles.count)
                     let autoPicks = sessionRef.claimAutoInstallsIfReady(catalog: libraryRef.catalog)
                     Task { @MainActor [weak self] in
-                        guard let self else {
-                            resolved.access.end()
-                            return
-                        }
-                        self.activeScopedAccess?.end()
-                        self.activeScopedAccess = resolved.access
+                        guard let self else { return }
                         self.isScanningPen = false
                         self.connectNeedsRetry = false
                         self.connectErrorMessage = nil
@@ -480,8 +561,25 @@ public final class AppModel {
     public func reconnectSavedBookmarks() {
         guard !sessionState.demoMode else { return }
         guard !isScanningPen else { return }
+        if bookmarks.all.isEmpty && sessionState.pen == nil {
+            return
+        }
+
+        // Serialize bookmark reconnect with active transfers: if a transfer is in flight for the
+        // currently connected pen, verify the existing mount is healthy and reuse it without
+        // rotating document IDs or dropping its security scope (or defer reconnect until drain).
+        if let activeTree = mountRegistry.currentTreeId,
+           (mountRegistry.hasActiveTransfers(for: activeTree) || transferQueue.state.value.isBusy) {
+            if posixVolume.isMountHealthy(treeId: activeTree) {
+                return
+            }
+            deferredReconnectPending = true
+            return
+        }
+
         let bookmarksRef = bookmarks
         let volumeRef = posixVolume
+        let registryRef = mountRegistry
         let storageRef = storage
         let sessionRef = session
         let libraryRef = library
@@ -491,43 +589,85 @@ public final class AppModel {
 
         isScanningPen = true
         bgQueue.async { [weak self] in
+            // Re-check transfer activity on background queue before touching mounts.
+            if let activeTree = registryRef.currentTreeId, registryRef.hasActiveTransfers(for: activeTree) {
+                let healthy = volumeRef.isMountHealthy(treeId: activeTree)
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.isScanningPen = false
+                    if !healthy {
+                        self.deferredReconnectPending = true
+                    }
+                }
+                return
+            }
+
             let available = bookmarksRef.resolveAvailableForReconnect(requireSecurityScopedAccess: false)
-            var matched: (ResolvedBookmark, PenVolumeSnapshot)?
+            var matched: (resolved: ResolvedBookmark, snapshot: PenVolumeSnapshot, reusedExisting: Bool)?
+            var deferredDueToBusy = false
+
             for item in available {
+                if registryRef.isTrackedAndHealthy(treeId: item.id, expectedURL: item.url) {
+                    // Healthy existing mount for the same pen: reuse WITHOUT rotating mountToken!
+                    if let snapshot = try? storageRef.scanPen(treeId: item.id, details: true) {
+                        matched = (item, snapshot, true)
+                        break
+                    }
+                }
+                if registryRef.hasActiveTransfers(for: item.id) {
+                    deferredDueToBusy = true
+                    item.access.end()
+                    continue
+                }
                 volumeRef.mount(treeId: item.id, at: item.url)
                 if let snapshot = try? storageRef.scanPen(treeId: item.id, details: true) {
-                    matched = (item, snapshot)
+                    matched = (item, snapshot, false)
                     break
                 } else {
                     volumeRef.unmount(treeId: item.id)
                     item.access.end()
                 }
             }
-            for item in available where item.id != matched?.0.id {
+            for item in available where item.id != matched?.resolved.id {
                 item.access.end()
             }
 
-            if let (resolved, snapshot) = matched {
+            if let match = matched {
                 do {
-                    _ = try sessionRef.record(snapshot: snapshot, select: nil)
+                    guard !sessionRef.state.value.demoMode else {
+                        if !match.reusedExisting {
+                            volumeRef.unmount(treeId: match.resolved.id)
+                        }
+                        match.resolved.access.end()
+                        Task { @MainActor [weak self] in
+                            self?.isScanningPen = false
+                        }
+                        return
+                    }
+                    if match.reusedExisting {
+                        // Reuse existing healthy mount & scope, ending the duplicate resolved access token.
+                        _ = registryRef.activate(treeId: match.resolved.id, url: match.resolved.url, access: match.resolved.access)
+                    } else {
+                        registryRef.adoptMounted(treeId: match.resolved.id, url: match.resolved.url, access: match.resolved.access)
+                    }
+                    _ = try sessionRef.record(snapshot: match.snapshot, select: nil)
                     if !hadConnection {
                         statsRef.recordPenConnected(knownPenCount: sessionRef.knownProfiles.count)
                     }
                     let autoPicks = sessionRef.claimAutoInstallsIfReady(catalog: libraryRef.catalog)
                     Task { @MainActor [weak self] in
-                        guard let self else {
-                            resolved.access.end()
-                            return
-                        }
-                        self.activeScopedAccess?.end()
-                        self.activeScopedAccess = resolved.access
+                        guard let self else { return }
                         self.isScanningPen = false
                         self.connectNeedsRetry = false
                         self.connectErrorMessage = nil
                         self.enqueueAutoInstalls(autoPicks)
                     }
                 } catch {
-                    resolved.access.end()
+                    if !match.reusedExisting {
+                        registryRef.retire(treeId: match.resolved.id)
+                    } else {
+                        match.resolved.access.end()
+                    }
                     Task { @MainActor [weak self] in
                         self?.isScanningPen = false
                     }
@@ -536,14 +676,17 @@ public final class AppModel {
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     self.isScanningPen = false
+                    if deferredDueToBusy {
+                        self.deferredReconnectPending = true
+                        return
+                    }
                     #if DEBUG
                     if self.syntheticPenDir != nil {
                         return
                     }
                     #endif
                     if hadConnection {
-                        self.activeScopedAccess?.end()
-                        self.activeScopedAccess = nil
+                        self.mountRegistry.retire()
                         self.session.clearConnection(expectedConnectionId: existingConnId)
                     }
                 }
@@ -561,6 +704,7 @@ public final class AppModel {
                 entry: pick.entry,
                 expectedProfileId: profileId,
                 approved: approved,
+                expectedConnectionEpoch: sessionState.connectionEpoch,
                 requiredReserve: autoInstallReserve,
                 automatic: true
             )
@@ -569,7 +713,18 @@ public final class AppModel {
 
     // MARK: - Demo Mode & Preferences
 
-    public func setDemoMode(_ enabled: Bool) {
+    public var hasActiveRealOperations: Bool {
+        transferQueue.state.value.isBusy ||
+            isSavingLocalGmeOffline ||
+            isInspectingLocalGme
+    }
+
+    @discardableResult
+    public func setDemoMode(_ enabled: Bool) -> Bool {
+        if enabled && hasActiveRealOperations {
+            showBanner(l10n.s("app_wait_for_transfer"), isError: true)
+            return false
+        }
         if enabled {
             usageStats.recordDemoEntered()
         }
@@ -580,6 +735,7 @@ public final class AppModel {
         if !enabled {
             reconnectSavedBookmarks()
         }
+        return true
     }
 
     public func setThemePreference(_ pref: ThemePreference) {
@@ -786,16 +942,56 @@ public final class AppModel {
         }
     }
 
-    // MARK: - Transfers & Pen Actions
+    // MARK: - Confirmation Targets & Pen Actions
 
-    public func putOnPen(entry: CatalogEntry) {
+    public func capturePenTarget() -> PenConfirmationTarget? {
+        guard !sessionState.demoMode,
+              let profileId = sessionState.selectedProfileId,
+              let live = sessionState.writablePen,
+              let connectionId = live.connectionId
+        else {
+            return nil
+        }
+        return PenConfirmationTarget(
+            profileId: profileId,
+            profileDisplayName: displayName(for: sessionState.viewedProfile),
+            connectionId: connectionId,
+            connectionEpoch: sessionState.connectionEpoch,
+            approvedSnapshot: live
+        )
+    }
+
+    public func isConfirmationTargetValid(_ target: PenConfirmationTarget) -> Bool {
+        guard !sessionState.demoMode,
+              sessionState.selectedProfileId == target.profileId,
+              sessionState.connectionEpoch == target.connectionEpoch,
+              sessionState.connectionId == target.connectionId,
+              let live = sessionState.writablePen,
+              live.connectionId == target.connectionId,
+              live.identity.key == target.approvedSnapshot.identity.key,
+              live.fingerprint == target.approvedSnapshot.fingerprint,
+              live.treeId == target.approvedSnapshot.treeId
+        else {
+            return false
+        }
+        return true
+    }
+
+    public func putOnPen(entry: CatalogEntry, target: PenConfirmationTarget? = nil) {
         if sessionState.demoMode {
             showDemoReadOnlyNotice()
             return
         }
-        guard let profileId = sessionState.selectedProfileId,
-              let approved = sessionState.writablePen
-        else {
+        let resolvedTarget: PenConfirmationTarget
+        if let target {
+            guard isConfirmationTargetValid(target) else {
+                showBanner(l10n.s("error_the_selected_pen_changed_review_the_destination_again"), isError: true)
+                return
+            }
+            resolvedTarget = target
+        } else if let captured = capturePenTarget() {
+            resolvedTarget = captured
+        } else {
             if sessionState.viewedProfile != nil {
                 toggleQueueForViewedPen(entry: entry, forceSelect: true)
             } else {
@@ -806,8 +1002,9 @@ public final class AppModel {
         do {
             _ = try coordinator.enqueuePutOnPen(
                 entry: entry,
-                expectedProfileId: profileId,
-                approved: approved
+                expectedProfileId: resolvedTarget.profileId,
+                approved: resolvedTarget.approvedSnapshot,
+                expectedConnectionEpoch: resolvedTarget.connectionEpoch
             )
         } catch {
             showBanner(error.localizedDescription, isError: true)
@@ -862,59 +1059,105 @@ public final class AppModel {
         }
     }
 
-    public func syncPen(plan: PenPlan) {
+    @discardableResult
+    public func syncPen(plan: PenPlan, target: PenConfirmationTarget? = nil) -> Bool {
         if sessionState.demoMode {
             showDemoReadOnlyNotice()
-            return
+            return false
         }
-        guard let approved = sessionState.writablePen else {
+        let resolvedTarget: PenConfirmationTarget
+        if let target {
+            guard isConfirmationTargetValid(target), target.profileId == plan.profileId else {
+                showBanner(l10n.s("error_the_selected_pen_changed_review_the_destination_again"), isError: true)
+                return false
+            }
+            resolvedTarget = target
+        } else if let captured = capturePenTarget(), captured.profileId == plan.profileId {
+            resolvedTarget = captured
+        } else {
             showBanner(l10n.s("sync_blocked_unverified"), isError: true)
-            return
+            return false
         }
         do {
-            _ = try coordinator.enqueueApplySelection(plan: plan, approved: approved)
+            _ = try coordinator.enqueueApplySelection(
+                plan: plan,
+                approved: resolvedTarget.approvedSnapshot,
+                expectedConnectionEpoch: resolvedTarget.connectionEpoch
+            )
+            return true
         } catch {
             showBanner(error.localizedDescription, isError: true)
+            return false
         }
     }
 
-    public func removeFromPen(file: PenVolumeFile) {
+    @discardableResult
+    public func removeFromPen(file: PenVolumeFile, target: PenConfirmationTarget? = nil) -> Bool {
         if sessionState.demoMode {
             showDemoReadOnlyNotice()
-            return
+            return false
         }
         guard BookActions.removable(filename: file.name, id: file.id) else {
             showBanner(l10n.s("error_shared_support_files_cannot_be_removed_here"), isError: true)
-            return
+            return false
         }
-        guard let profileId = sessionState.selectedProfileId,
-              let approved = sessionState.writablePen
-        else {
+        let resolvedTarget: PenConfirmationTarget
+        if let target {
+            guard isConfirmationTargetValid(target) else {
+                showBanner(l10n.s("error_the_selected_pen_changed_review_the_destination_again"), isError: true)
+                return false
+            }
+            resolvedTarget = target
+        } else if let captured = capturePenTarget() {
+            resolvedTarget = captured
+        } else {
             showBanner(l10n.s("error_the_pen_disconnected"), isError: true)
-            return
+            return false
         }
         do {
-            _ = try coordinator.enqueueRemove(file: file, expectedProfileId: profileId, approved: approved)
+            _ = try coordinator.enqueueRemove(
+                file: file,
+                expectedProfileId: resolvedTarget.profileId,
+                approved: resolvedTarget.approvedSnapshot,
+                expectedConnectionEpoch: resolvedTarget.connectionEpoch
+            )
+            return true
         } catch {
             showBanner(error.localizedDescription, isError: true)
+            return false
         }
     }
 
-    public func restoreBackup(_ backup: RemovalBackup) {
+    @discardableResult
+    public func restoreBackup(_ backup: RemovalBackup, target: PenConfirmationTarget? = nil) -> Bool {
         if sessionState.demoMode {
             showDemoReadOnlyNotice()
-            return
+            return false
         }
-        guard let profileId = sessionState.selectedProfileId,
-              let approved = sessionState.writablePen
-        else {
+        let resolvedTarget: PenConfirmationTarget
+        if let target {
+            guard isConfirmationTargetValid(target) else {
+                showBanner(l10n.s("error_the_selected_pen_changed_review_the_destination_again"), isError: true)
+                return false
+            }
+            resolvedTarget = target
+        } else if let captured = capturePenTarget() {
+            resolvedTarget = captured
+        } else {
             showBanner(l10n.s("error_the_pen_disconnected"), isError: true)
-            return
+            return false
         }
         do {
-            _ = try coordinator.enqueueRestore(backup: backup, expectedProfileId: profileId, approved: approved)
+            _ = try coordinator.enqueueRestore(
+                backup: backup,
+                expectedProfileId: resolvedTarget.profileId,
+                approved: resolvedTarget.approvedSnapshot,
+                expectedConnectionEpoch: resolvedTarget.connectionEpoch
+            )
+            return true
         } catch {
             showBanner(error.localizedDescription, isError: true)
+            return false
         }
     }
 
@@ -943,6 +1186,28 @@ public final class AppModel {
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     self.showBanner(self.l10n.s("msg_phone_download_deleted"))
+                }
+            } catch {
+                let msg = error.localizedDescription
+                Task { @MainActor [weak self] in
+                    self?.showBanner(msg, isError: true)
+                }
+            }
+        }
+    }
+
+    public func deleteBackup(_ backup: RemovalBackup) {
+        if sessionState.demoMode {
+            showDemoReadOnlyNotice()
+            return
+        }
+        let phoneRef = phone
+        bgQueue.async { [weak self] in
+            do {
+                try phoneRef.deleteBackup(backup)
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.showBanner(self.l10n.s("msg_phone_backups_deleted"))
                 }
             } catch {
                 let msg = error.localizedDescription
@@ -1025,50 +1290,116 @@ public final class AppModel {
 
     // MARK: - Custom .gme Import
 
-    public func inspectLocalGme(url: URL) {
+    /// Captures the currently connected pen target at the moment the custom `.gme` picker is opened
+    /// so a pen swap while the picker is open cannot redirect an import to a different pen.
+    public func beginLocalGmeImport() {
         if sessionState.demoMode {
             showDemoReadOnlyNotice()
             return
         }
+        pendingLocalGmeTarget = capturePenTarget()
+        showLocalGmeImporter = true
+    }
+
+    public func cancelLocalGmePicker() {
+        pendingLocalGmeTarget = nil
+        showLocalGmeImporter = false
+    }
+
+    public func inspectLocalGme(url: URL, capturedTarget: PenConfirmationTarget? = nil) {
+        if sessionState.demoMode {
+            pendingLocalGmeTarget = nil
+            showDemoReadOnlyNotice()
+            return
+        }
+        let target = capturedTarget ?? pendingLocalGmeTarget
+        pendingLocalGmeTarget = nil
+
+        let filename = url.lastPathComponent
+        let forbidden = CharacterSet(charactersIn: ":*?\"<>|")
+        let validFilename = Catalog.safeFilename(filename) &&
+            filename.unicodeScalars.allSatisfy({ !forbidden.contains($0) && $0.value != 127 })
+
+        // Validate filename BEFORE opening or copying any bytes from the picker input.
+        guard validFilename else {
+            let dummyURL = phone.temporary.appendingPathComponent("invalid-\(UUID().uuidString).gme")
+            localGmeOfflineError = nil
+            inspectedLocalGme = InspectedLocalGme(
+                stagedURL: dummyURL,
+                filename: filename,
+                gme: nil,
+                errorMessage: l10n.s("more_local_bad_name"),
+                confirmationTarget: target
+            )
+            return
+        }
+
         isInspectingLocalGme = true
-        let approved = sessionState.writablePen
-        let profileId = sessionState.selectedProfileId
+        localGmeOfflineError = nil
         let tempDir = phone.temporary
+        let maxBytes = BookTransferCoordinator.maxLocalGmeBytes
+        let tooLargeMsg = l10n.s("error_local_gme_too_large")
 
         bgQueue.async { [weak self] in
             let didStart = url.startAccessingSecurityScopedResource()
             defer {
                 if didStart { url.stopAccessingSecurityScopedResource() }
             }
-            let filename = url.lastPathComponent
             let stagedURL = tempDir.appendingPathComponent("inspect-\(UUID().uuidString).gme")
             do {
                 try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-                try FileManager.default.copyItem(at: url, to: stagedURL)
-                let result = try LocalGmeInspector.inspect(fileURL: stagedURL, filename: filename)
+                guard FileManager.default.createFile(atPath: stagedURL.path, contents: nil) else {
+                    throw BookTransferError.invalidLocalGmeFile
+                }
+                let readHandle = try FileHandle(forReadingFrom: url)
+                let writeHandle = try FileHandle(forWritingTo: stagedURL)
+                let gme: GmeResult
+                do {
+                    defer {
+                        try? readHandle.close()
+                        try? writeHandle.close()
+                    }
+                    var copiedBytes: Int64 = 0
+                    gme = try GmeFormat.inspectStream(
+                        readChunk: { try readHandle.read(upToCount: 64 * 1024) },
+                        copyTo: { chunk in
+                            copiedBytes += Int64(chunk.count)
+                            guard copiedBytes <= maxBytes else {
+                                throw BookTransferError.localGmeTooLarge
+                            }
+                            try writeHandle.write(contentsOf: chunk)
+                        }
+                    )
+                }
+                guard gme.size <= maxBytes else {
+                    throw BookTransferError.localGmeTooLarge
+                }
                 let inspected = InspectedLocalGme(
                     stagedURL: stagedURL,
-                    filename: result.filename,
-                    gme: result.gme,
+                    filename: filename,
+                    gme: gme,
                     errorMessage: nil,
-                    approvedSnapshot: approved,
-                    expectedProfileId: profileId
+                    confirmationTarget: target
                 )
                 Task { @MainActor [weak self] in
-                    guard let self else { return }
+                    guard let self else {
+                        try? FileManager.default.removeItem(at: stagedURL)
+                        return
+                    }
                     self.isInspectingLocalGme = false
                     self.inspectedLocalGme = inspected
                 }
             } catch {
                 try? FileManager.default.removeItem(at: stagedURL)
-                let msg = error.localizedDescription
+                let msg = (error as? BookTransferError) == .localGmeTooLarge
+                    ? tooLargeMsg
+                    : error.localizedDescription
                 let inspected = InspectedLocalGme(
                     stagedURL: stagedURL,
                     filename: filename,
                     gme: nil,
                     errorMessage: msg,
-                    approvedSnapshot: approved,
-                    expectedProfileId: profileId
+                    confirmationTarget: target
                 )
                 Task { @MainActor [weak self] in
                     guard let self else { return }
@@ -1093,10 +1424,11 @@ public final class AppModel {
         guard (0...999).contains(gme.id) else {
             return .unsupportedProductId(gme.id)
         }
-        guard let live = sessionState.writablePen,
-              live.connectionId == inspected.approvedSnapshot?.connectionId
-        else {
+        guard let target = inspected.confirmationTarget else {
             return .penOfflineCanSaveCopy
+        }
+        guard isConfirmationTargetValid(target), let live = sessionState.writablePen else {
+            return .penChanged
         }
         if live.files.contains(where: { $0.name.lowercased() == inspected.filename.lowercased() }) {
             return .filenameAlreadyOnPen
@@ -1110,23 +1442,35 @@ public final class AppModel {
         return .readyToInstall
     }
 
-    public func installInspectedLocalGme(_ inspected: InspectedLocalGme) {
+    @discardableResult
+    public func installInspectedLocalGme(_ inspected: InspectedLocalGme) -> Bool {
         if sessionState.demoMode {
             showDemoReadOnlyNotice()
-            return
+            return false
         }
-        guard let gme = inspected.gme else { return }
+        guard let gme = inspected.gme else { return false }
+        guard let target = inspected.confirmationTarget, isConfirmationTargetValid(target) else {
+            showBanner(l10n.s("error_the_selected_pen_changed_review_the_destination_again"), isError: true)
+            return false
+        }
         do {
             _ = try coordinator.enqueueInstallLocal(
                 sourceURL: inspected.stagedURL,
                 filename: inspected.filename,
                 expectedSha256: gme.sha256,
-                expectedProfileId: inspected.expectedProfileId,
-                approved: inspected.approvedSnapshot
+                expectedProfileId: target.profileId,
+                approved: target.approvedSnapshot,
+                expectedConnectionEpoch: target.connectionEpoch,
+                deleteSourceOnFinish: true
             )
+            // Ownership of `inspected.stagedURL` is now exclusively held by the admitted queue item.
+            handedOffLocalGmeIds.insert(inspected.id)
+            localGmeOfflineError = nil
             inspectedLocalGme = nil
+            return true
         } catch {
             showBanner(error.localizedDescription, isError: true)
+            return false
         }
     }
 
@@ -1135,20 +1479,46 @@ public final class AppModel {
             showDemoReadOnlyNotice()
             return
         }
+        guard !isSavingLocalGmeOffline else { return }
         guard let gme = inspected.gme else { return }
+        guard (0...999).contains(gme.id) else {
+            localGmeOfflineError = l10n.s("error_unsupported_custom_product_id")
+            return
+        }
+
+        // Transfer exclusive ownership of `inspected.stagedURL` to this operation BEFORE
+        // starting background work so sheet dismissal can never race staged-file cleanup.
+        handedOffLocalGmeIds.insert(inspected.id)
+        isSavingLocalGmeOffline = true
+        localGmeOfflineError = nil
+
         let phoneRef = phone
+        let sessionRef = session
         let staged = inspected.stagedURL
         let filename = inspected.filename
+        let inspectedId = inspected.id
+
         bgQueue.async { [weak self] in
+            defer {
+                try? FileManager.default.removeItem(at: staged)
+            }
             do {
                 try phoneRef.operationGate.withGate {
+                    guard !sessionRef.state.value.demoMode else {
+                        throw PenSessionError.demoReadOnly
+                    }
                     let folder = phoneRef.backups.directory.appendingPathComponent(UUID().uuidString.lowercased(), isDirectory: true)
+                    var committed = false
+                    defer {
+                        if !committed {
+                            try? FileManager.default.removeItem(at: folder)
+                        }
+                    }
                     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                     let destFile = folder.appendingPathComponent("content.gme")
                     try FileManager.default.copyItem(at: staged, to: destFile)
                     let verified = try GmeFormat.inspect(fileURL: destFile, expectedSize: gme.size, expectedId: gme.id)
                     guard verified.sha256 == gme.sha256 else {
-                        try? FileManager.default.removeItem(at: folder)
                         throw BookTransferError.localGmeHashChanged
                     }
                     let backup = RemovalBackup(
@@ -1157,34 +1527,50 @@ public final class AppModel {
                         size: gme.size,
                         audioId: gme.id,
                         sourceDate: nil,
-                        fingerprint: GmeFormat.sha256Hex("local-import-v1"),
+                        fingerprint: RemovalBackup.localImportLegacyFingerprint,
                         sha256: verified.sha256,
                         savedAt: Int64(Date().timeIntervalSince1970 * 1000),
-                        identityKey: nil
+                        identityKey: nil,
+                        sourceKind: .customImport
                     )
-                    try backup.saveManifest()
-                    phoneRef.backups.load()
-                    phoneRef.updateUsage()
+                    // Recheck authoritative Demo state under the session lock before committing.
+                    try sessionRef.withNonDemoGuard {
+                        try backup.saveManifest()
+                        phoneRef.backups.load()
+                        phoneRef.updateUsage()
+                        committed = true
+                    }
                 }
-                try? FileManager.default.removeItem(at: staged)
                 Task { @MainActor [weak self] in
                     guard let self else { return }
-                    self.inspectedLocalGme = nil
+                    self.isSavingLocalGmeOffline = false
+                    self.localGmeOfflineError = nil
+                    if self.inspectedLocalGme?.id == inspectedId {
+                        self.inspectedLocalGme = nil
+                    }
                     self.showBanner(self.l10n.s("ios_local_gme_saved_offline"))
                 }
             } catch {
                 let msg = error.localizedDescription
                 Task { @MainActor [weak self] in
-                    self?.showBanner(msg, isError: true)
+                    guard let self else { return }
+                    self.isSavingLocalGmeOffline = false
+                    self.localGmeOfflineError = msg
+                    self.showBanner(msg, isError: true)
                 }
             }
         }
     }
 
     public func dismissInspectedLocalGme() {
-        if let staged = inspectedLocalGme?.stagedURL {
-            try? FileManager.default.removeItem(at: staged)
+        guard !isSavingLocalGmeOffline else { return }
+        if let inspected = inspectedLocalGme {
+            // Only delete the staged file when ownership was NOT transferred to an admitted operation.
+            if !handedOffLocalGmeIds.contains(inspected.id) {
+                try? FileManager.default.removeItem(at: inspected.stagedURL)
+            }
         }
+        localGmeOfflineError = nil
         inspectedLocalGme = nil
     }
 
@@ -1245,10 +1631,57 @@ public final class AppModel {
 
     private func matchesTransfer(_ item: TransferItem, filename: String, audioId: Int?) -> Bool {
         guard item.filename.lowercased() == filename.lowercased() else { return false }
-        if let a = item.audioId, let b = audioId {
-            return a == b
+        if item.actionKind == .installLocal && item.audioId == nil {
+            return true
         }
-        return true
+        return item.audioId == audioId
+    }
+
+    /// Resolves catalog entry, installed pen file, live pen file, and verified phone backup for a
+    /// `TitleRoute` strictly by filename + audio ID so conflicting audio IDs are never conflated.
+    public func resolveTitleDetail(for route: TitleRoute) -> TitleDetailResolution {
+        let state = sessionState
+        let profile = state.viewedProfile
+        let livePen = state.viewedPen
+        let entry = library.catalogEntry(filename: route.filename, id: route.audioId)
+        let canonicalFilename = entry?.filename ?? route.filename
+        let resolvedAudioId = route.audioId ?? entry?.id
+
+        let penFiles = livePen?.files.map { $0.toSavedPenFile() } ?? profile?.files ?? []
+        let matchedPenFile = penFiles.first { file in
+            if let entry {
+                return file.id == entry.id && entry.matchesFile(name: file.name, audioId: file.id)
+            }
+            return file.name.lowercased() == route.filename.lowercased() && file.id == resolvedAudioId
+        }
+        let livePenFile = livePen?.files.first { file in
+            guard let matchedPenFile else { return false }
+            return file.name == matchedPenFile.name && file.id == matchedPenFile.id
+        }
+        let backup = phone.backup(
+            filename: canonicalFilename,
+            audioId: resolvedAudioId,
+            entry: entry,
+            profile: profile,
+            demoMode: state.demoMode
+        )
+        let isDownloaded = entry.map { phone.isCached($0, demoMode: state.demoMode) } ?? false
+        let isQueued: Bool = {
+            guard let profile, let entry, matchedPenFile == nil else { return false }
+            return session.targets(for: profile).contains { sameSelection($0, entry) }
+        }()
+        let removable = BookActions.removable(filename: canonicalFilename, id: resolvedAudioId)
+        return TitleDetailResolution(
+            entry: entry,
+            canonicalFilename: canonicalFilename,
+            resolvedAudioId: resolvedAudioId,
+            matchedPenFile: matchedPenFile,
+            livePenFile: livePenFile,
+            backup: backup,
+            isDownloaded: isDownloaded,
+            isQueued: isQueued,
+            removable: removable
+        )
     }
 
     // MARK: - Library Row Construction (Zero Item Cap)
@@ -1269,7 +1702,7 @@ public final class AppModel {
         if liveSelected || sessionState.demoMode {
             for entry in libraryState.catalog {
                 let matchedPenFile = penFiles.first { $0.id == entry.id && entry.matchesFile(name: $0.name, audioId: $0.id) }
-                let backup = phone.backup(filename: entry.filename, entry: entry, profile: profile, demoMode: sessionState.demoMode)
+                let backup = phone.backup(filename: entry.filename, audioId: entry.id, entry: entry, profile: profile, demoMode: sessionState.demoMode)
                 let book = displayBook(filename: entry.filename, audioId: entry.id)
                 let cover = displayCoverBook(filename: entry.filename, audioId: entry.id)
                 let kind = classifyProductKind(book: book ?? cover, filename: entry.filename, audioId: entry.id, inCatalog: true)
@@ -1306,7 +1739,7 @@ public final class AppModel {
             let book = displayBook(filename: file.name, audioId: file.id)
             let cover = displayCoverBook(filename: file.name, audioId: file.id)
             let kind = classifyProductKind(book: book ?? cover, filename: file.name, audioId: file.id, inCatalog: entry != nil)
-            let backup = phone.backup(filename: file.name, entry: entry, profile: profile, demoMode: sessionState.demoMode)
+            let backup = phone.backup(filename: file.name, audioId: file.id, entry: entry, profile: profile, demoMode: sessionState.demoMode)
             items.append(LibraryRowItem(
                 filename: file.name,
                 audioId: file.id,
@@ -1432,6 +1865,34 @@ public final class AppModel {
 
     // MARK: - Private wiring
 
+    private func syncSnapshotsFromStores() {
+        let s = session.state.snapshotWithRevision()
+        if s.revision >= appliedSessionRevision {
+            appliedSessionRevision = s.revision
+            sessionState = s.value
+        }
+        let l = library.state.snapshotWithRevision()
+        if l.revision >= appliedLibraryRevision {
+            appliedLibraryRevision = l.revision
+            libraryState = l.value
+        }
+        let p = phone.state.snapshotWithRevision()
+        if p.revision >= appliedPhoneRevision {
+            appliedPhoneRevision = p.revision
+            phoneState = p.value
+        }
+        let q = transferQueue.state.snapshotWithRevision()
+        if q.revision >= appliedTransferRevision {
+            appliedTransferRevision = q.revision
+            transferSnapshot = q.value
+        }
+        let o = library.coverOverrides.revision.snapshotWithRevision()
+        if o.revision >= appliedCoverOverridesRevision {
+            appliedCoverOverridesRevision = o.revision
+            coverOverridesRevision = o.value
+        }
+    }
+
     private func bindObservers() {
         @Sendable func deliverOnMain(_ work: @escaping @MainActor @Sendable () -> Void) {
             if Thread.isMainThread {
@@ -1441,26 +1902,54 @@ public final class AppModel {
             }
         }
 
-        let sId = session.state.addListener { [weak self] next in
-            deliverOnMain { self?.sessionState = next }
+        let sId = session.state.addRevisionedListener { [weak self] next, rev in
+            deliverOnMain {
+                guard let self, rev > self.appliedSessionRevision else { return }
+                self.appliedSessionRevision = rev
+                self.sessionState = next
+            }
         }
-        let tId = session.themePreference.addListener { [weak self] next in
-            deliverOnMain { self?.themePreference = next }
+        let tId = session.themePreference.addRevisionedListener { [weak self] next, rev in
+            deliverOnMain {
+                guard let self, rev > self.appliedThemeRevision else { return }
+                self.appliedThemeRevision = rev
+                self.themePreference = next
+            }
         }
-        let cId = session.catalogLanguages.addListener { [weak self] next in
-            deliverOnMain { self?.catalogLanguages = next }
+        let cId = session.catalogLanguages.addRevisionedListener { [weak self] next, rev in
+            deliverOnMain {
+                guard let self, rev > self.appliedCatalogLangRevision else { return }
+                self.appliedCatalogLangRevision = rev
+                self.catalogLanguages = next
+            }
         }
-        let lId = library.state.addListener { [weak self] next in
-            deliverOnMain { self?.libraryState = next }
+        let lId = library.state.addRevisionedListener { [weak self] next, rev in
+            deliverOnMain {
+                guard let self, rev > self.appliedLibraryRevision else { return }
+                self.appliedLibraryRevision = rev
+                self.libraryState = next
+            }
         }
-        let pId = phone.state.addListener { [weak self] next in
-            deliverOnMain { self?.phoneState = next }
+        let pId = phone.state.addRevisionedListener { [weak self] next, rev in
+            deliverOnMain {
+                guard let self, rev > self.appliedPhoneRevision else { return }
+                self.appliedPhoneRevision = rev
+                self.phoneState = next
+            }
         }
-        let qId = transferQueue.state.addListener { [weak self] next in
-            deliverOnMain { self?.transferSnapshot = next }
+        let qId = transferQueue.state.addRevisionedListener { [weak self] next, rev in
+            deliverOnMain {
+                guard let self, rev > self.appliedTransferRevision else { return }
+                self.appliedTransferRevision = rev
+                self.transferSnapshot = next
+            }
         }
-        let oId = library.coverOverrides.revision.addListener { [weak self] next in
-            deliverOnMain { self?.coverOverridesRevision = next }
+        let oId = library.coverOverrides.revision.addRevisionedListener { [weak self] next, rev in
+            deliverOnMain {
+                guard let self, rev > self.appliedCoverOverridesRevision else { return }
+                self.appliedCoverOverridesRevision = rev
+                self.coverOverridesRevision = next
+            }
         }
 
         let sessionRef = session
@@ -1552,7 +2041,7 @@ public final class AppModel {
             try Self.makeValidSyntheticGme(productId: 123).write(to: dir.appendingPathComponent("Debug_Book.gme"))
 
             let treeId = "debug-synthetic-pen"
-            posixVolume.mount(treeId: treeId, at: dir)
+            _ = mountRegistry.activate(treeId: treeId, url: dir, access: nil)
             let snapshot = try storage.scanPen(treeId: treeId, details: true)
             _ = try session.record(snapshot: snapshot, select: true)
             if let old = syntheticPenDir {
@@ -1567,7 +2056,7 @@ public final class AppModel {
     }
 
     public func unmountSyntheticDebugPen() {
-        posixVolume.unmount(treeId: "debug-synthetic-pen")
+        mountRegistry.retire(treeId: "debug-synthetic-pen")
         if let dir = syntheticPenDir {
             try? FileManager.default.removeItem(at: dir)
             syntheticPenDir = nil

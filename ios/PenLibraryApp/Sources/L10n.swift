@@ -168,6 +168,180 @@ public struct L10n: @unchecked Sendable {
         case .oldest: return s("pen_sort_oldest")
         }
     }
+
+    // MARK: - Live Localized Transfer Rendering
+
+    public func transferTitle(_ item: TransferItem) -> String {
+        if item.filename == "@selection" {
+            return s("msg_selected_books")
+        }
+        return item.title
+    }
+
+    public func transferAction(_ item: TransferItem) -> String {
+        guard let kind = item.actionKind else {
+            return item.action
+        }
+        switch kind {
+        case .download: return s("task_download")
+        case .install: return s("task_install")
+        case .sync: return s("task_sync")
+        case .remove: return s("task_remove")
+        case .restore: return s("task_restore")
+        case .installLocal: return s("ui_install_gme")
+        }
+    }
+
+    public func transferStage(_ item: TransferItem) -> String {
+        guard let info = item.stageInfo else {
+            return item.stage
+        }
+        let base = stageText(info)
+        if let idx = info.stepIndex, let total = info.stepTotal {
+            return "\(idx)/\(total) · \(base)"
+        }
+        return base
+    }
+
+    public func transferError(_ item: TransferItem) -> String? {
+        guard let code = item.errorCode else {
+            return item.error
+        }
+        switch code {
+        case .demoReadOnly:
+            return s("ui_demo_readonly")
+        case .penNotConnected, .penDisconnected:
+            return s("error_the_pen_disconnected")
+        case .serialUnavailable:
+            return s("error_this_pen_s_serial_could_not_be_read_collection_sync_needs_a_recogniz")
+        case .destinationChanged:
+            return s("error_the_selected_pen_changed_review_the_destination_again")
+        case .transferOnlyRequiresConnectedPen:
+            return s("error_transfer_only_is_selected_connect_a_pen_and_choose_download_install")
+        case .planChangedReviewAgain:
+            return s("error_the_pen_inventory_or_selection_changed_review_the_plan_again")
+        case .unresolvedConflicts:
+            return s("sync_blocked_conflicts")
+        case .insufficientPenSpace:
+            return s("error_the_selected_books_do_not_fit_free_space_and_review_again")
+        case .insufficientPhoneBackupSpace:
+            return s("msg_the_phone_needs_more_space_for_a_backup_nothing_was_removed_from_the")
+        case .filenameAlreadyOnPen:
+            return s("error_this_filename_is_already_on_the_pen_existing_files_are_preserved")
+        case .destinationAppearedDuringTransfer:
+            return s("error_this_filename_is_already_on_the_pen_existing_files_are_preserved")
+        case .invalidLocalGmeFile:
+            return s("error_choose_a_gme_file")
+        case .localGmeTooLarge:
+            return s("error_local_gme_too_large")
+        case .localGmeHashChanged:
+            return s("error_this_file_changed_since_the_scan_scan_again_before_removing_it")
+        case .unsupportedCustomProductId:
+            return s("error_unsupported_custom_product_id")
+        case let .customProductIdInUse(id, existingName):
+            return f("error_custom_product_in_use", id, existingName)
+        case .protectedSupportFile:
+            return s("error_shared_support_files_cannot_be_removed_here")
+        case .fileChangedSinceScan:
+            return s("error_this_file_changed_since_the_scan_scan_again_before_removing_it")
+        case .readBackUnavailable:
+            return s("error_could_not_verify_the_transferred_file")
+        case .readBackHashMismatch:
+            return s("error_read_back_hash_differs_from_the_phone_copy")
+        case .renameRefused:
+            return s("error_could_not_finalize_the_verified_file")
+        case .backupVerificationFailed:
+            return s("error_backup_verification_failed_nothing_was_removed")
+        case .penOrFileChangedAfterBackup:
+            return s("msg_the_pen_or_file_changed_the_backup_is_safe_the_file_was_not_removed")
+        case .penFileChangedDuringBackup:
+            return s("error_the_pen_file_changed_during_backup_it_was_not_removed")
+        case .removalNotConfirmed:
+            return s("error_removal_was_not_confirmed_the_phone_backup_is_safe_scan_again")
+        case .unexpectedInventoryChangeAfterRemoval:
+            return s("msg_other_inventory_changes_were_observed_the_phone_backup_is_safe_scan")
+        case .phoneBackupChanged:
+            return s("error_the_phone_backup_changed_it_was_not_restored")
+        case .gmeChecksumMismatch:
+            return s("error_gme_checksum_failed_file_may_be_incomplete_or_corrupt")
+        case .gmeInvalidHeader:
+            return s("error_not_a_recognized_gme_file")
+        case .gmeUnexpectedSize:
+            return s("error_file_size_does_not_match_the_catalog")
+        case .gmeUnexpectedProductId:
+            return s("error_product_id_does_not_match_the_catalog")
+        case .httpStatus(let status):
+            return f("error_publisher_data_unavailable_http_1_d", status)
+        case .httpDisallowedUrl:
+            return s("error_download_source_must_be_the_ravensburger_https_cdn")
+        case .httpResponseTooLarge:
+            return s("error_download_exceeded_the_expected_size")
+        case .httpIncompleteDownload:
+            return s("error_download_ended_before_all_bytes_arrived")
+        }
+    }
+
+    public func transferRecentSubtitle(_ item: TransferItem) -> String {
+        switch item.state {
+        case .failed:
+            return transferError(item) ?? s("msg_operation_failed_reconnect_and_try_again")
+        case .canceled:
+            return s("ios_cancel_transfer")
+        case .completed, .queued, .running:
+            return transferStage(item)
+        }
+    }
+
+    private func stageText(_ info: TransferStageInfo) -> String {
+        switch info.code {
+        case .preparing:
+            return s("msg_preparing")
+        case .downloading:
+            return s("msg_downloading")
+        case .downloadingTemporary:
+            return s("msg_downloading_temporary_copy")
+        case .checkingDownload:
+            return s("msg_checking_download")
+        case .checkingCachedFile:
+            return s("msg_checking_cached_file")
+        case .checkingBackup:
+            return s("msg_checking_backup")
+        case .checkingLocalFile:
+            return s("msg_checking_local_file")
+        case .copyingToPen:
+            return s("msg_copying_to_pen")
+        case .readingBackFromPen:
+            return s("msg_reading_back_from_pen")
+        case .savingPhoneBackup:
+            return s("msg_saving_phone_backup")
+        case .checkingPhoneBackup:
+            return s("msg_checking_phone_backup")
+        case .recheckingPenFile:
+            return s("msg_rechecking_pen_file")
+        case .removingFromPen:
+            return s("msg_removing_from_pen")
+        case .savedOffline:
+            return f("msg_saved_offline_1_s_size_product_id_and_checksum_verified", info.detail ?? "")
+        case .installedVerified:
+            return f("msg_installed_and_read_back_verified_1_s_unplug_and_tap_the_book_to_chec", info.detail ?? "")
+        case .installedTemporaryDeleted:
+            return f("msg_installed_and_verified_1_s_temporary_phone_copy_deleted", info.detail ?? "")
+        case .installedDownloadDeleted:
+            return s("msg_installed_and_verified_phone_download_deleted")
+        case .installedCleanupFailed:
+            return s("msg_installed_and_verified_phone_cleanup_failed_use_phone_storage")
+        case .syncCompleted:
+            return plural("msg_1_d_files_added_read_back_verified", info.count ?? 0)
+        case .syncCompletedCleanupNeeded:
+            return s("msg_books_added_and_verified_phone_cleanup_needed")
+        case .removedWithBackup:
+            return s("msg_removed_from_pen_a_verified_backup_is_saved_on_this_phone")
+        case .restoredVerified:
+            return s("msg_restored_and_read_back_verified_phone_backup_retained")
+        case .canceled:
+            return s("ios_cancel_transfer")
+        }
+    }
 }
 
 private struct L10nKey: EnvironmentKey {

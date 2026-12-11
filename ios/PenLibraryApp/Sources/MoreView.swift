@@ -134,11 +134,7 @@ public struct MoreView: View {
             // Tools & support
             Section {
                 Button {
-                    if state.demoMode {
-                        model.showDemoReadOnlyNotice()
-                    } else {
-                        model.showLocalGmeImporter = true
-                    }
+                    model.beginLocalGmeImport()
                 } label: {
                     HStack {
                         Label(l10n.s("more_custom_gme"), systemImage: "doc.badge.plus")
@@ -149,7 +145,7 @@ public struct MoreView: View {
                         }
                     }
                 }
-                .disabled(busy)
+                .disabled(busy || model.isInspectingLocalGme || model.isSavingLocalGmeOffline)
                 .accessibilityIdentifier("more.customGmeButton")
 
                 if let profile, !state.demoMode {
@@ -171,7 +167,7 @@ public struct MoreView: View {
 
                 Toggle(isOn: Binding(
                     get: { state.demoMode },
-                    set: { model.setDemoMode($0) }
+                    set: { _ = model.setDemoMode($0) }
                 )) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(l10n.s("more_demo_mode"))
@@ -180,6 +176,7 @@ public struct MoreView: View {
                             .foregroundStyle(palette.onSurfaceVariant)
                     }
                 }
+                .disabled(!state.demoMode && model.hasActiveRealOperations)
                 .tint(palette.primary)
                 .accessibilityIdentifier("more.demoToggle")
 
@@ -223,7 +220,13 @@ public struct MoreView: View {
         .fileImporter(
             isPresented: Binding(
                 get: { model.showLocalGmeImporter },
-                set: { model.showLocalGmeImporter = $0 }
+                set: { presented in
+                    if !presented {
+                        model.cancelLocalGmePicker()
+                    } else {
+                        model.showLocalGmeImporter = true
+                    }
+                }
             ),
             allowedContentTypes: [.data],
             allowsMultipleSelection: false
@@ -232,8 +235,11 @@ public struct MoreView: View {
             case .success(let urls):
                 if let url = urls.first {
                     model.inspectLocalGme(url: url)
+                } else {
+                    model.cancelLocalGmePicker()
                 }
             case .failure(let error):
+                model.cancelLocalGmePicker()
                 model.showBanner(error.localizedDescription, isError: true)
             }
         }
@@ -299,7 +305,6 @@ private struct LocalGmeImportSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.l10n) private var l10n
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.dismiss) private var dismiss
 
     let inspected: InspectedLocalGme
 
@@ -351,14 +356,43 @@ private struct LocalGmeImportSheet: View {
                     case .insufficientSpace:
                         Text(l10n.s("more_local_no_space"))
                             .foregroundStyle(palette.error)
+                    case .penChanged:
+                        Text(l10n.s("error_the_selected_pen_changed_review_the_destination_again"))
+                            .foregroundStyle(palette.error)
+                    }
+
+                    if let saveError = model.localGmeOfflineError {
+                        Text(saveError)
+                            .font(.footnote)
+                            .foregroundStyle(palette.error)
+                            .accessibilityIdentifier("localGme.offlineError")
                     }
                 }
 
                 Section {
-                    if verdict == .readyToInstall {
+                    if model.isSavingLocalGmeOffline {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text(l10n.s("msg_saving_phone_backup"))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .center)
+                    } else if model.localGmeOfflineError != nil {
                         Button {
-                            model.installInspectedLocalGme(inspected)
-                            dismiss()
+                            model.dismissInspectedLocalGme()
+                            model.beginLocalGmeImport()
+                        } label: {
+                            Text(l10n.s("ios_local_gme_choose"))
+                                .fontWeight(.semibold)
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(palette.primary)
+                        .accessibilityIdentifier("localGme.retryPickButton")
+                    } else if verdict == .readyToInstall {
+                        Button {
+                            _ = model.installInspectedLocalGme(inspected)
                         } label: {
                             Text(l10n.s("ui_install_gme"))
                                 .fontWeight(.semibold)
@@ -370,7 +404,6 @@ private struct LocalGmeImportSheet: View {
                     } else if verdict == .penOfflineCanSaveCopy {
                         Button {
                             model.saveInspectedLocalGmeOffline(inspected)
-                            dismiss()
                         } label: {
                             Text(l10n.s("ios_local_gme_import_offline"))
                                 .fontWeight(.semibold)
@@ -388,11 +421,12 @@ private struct LocalGmeImportSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(l10n.s("ios_cancel_transfer")) {
                         model.dismissInspectedLocalGme()
-                        dismiss()
                     }
+                    .disabled(model.isSavingLocalGmeOffline)
                 }
             }
         }
+        .interactiveDismissDisabled(model.isSavingLocalGmeOffline)
     }
 
     private func row(_ label: String, _ value: String) -> some View {

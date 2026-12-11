@@ -108,6 +108,26 @@ public final class PhoneAudioStore: @unchecked Sendable {
         }
     }
 
+    /// Deletes ONLY the single specified backup directory, leaving all other backups for the
+    /// same filename/audioId on other pens or dates intact.
+    public func deleteBackup(_ backup: RemovalBackup) throws {
+        try deleteBackupDirectory(id: backup.directory.lastPathComponent)
+    }
+
+    /// Deletes ONLY the single backup directory named `id` directly inside `backups.directory`.
+    public func deleteBackupDirectory(id: String) throws {
+        guard !id.isEmpty,
+              id != ".",
+              id != "..",
+              id.unicodeScalars.allSatisfy({ $0 != "/" && $0 != "\\" && $0.value != 0 })
+        else {
+            throw PhoneAudioError.outsideManagedRoot
+        }
+        let target = backups.directory.appendingPathComponent(id, isDirectory: true)
+        defer { backups.load() }
+        try erase(parent: backups.directory, child: target)
+    }
+
     public func deleteBackups(filename: String) throws {
         try deleteMatchingBackups { $0.filename.caseInsensitiveEqual(filename) }
     }

@@ -1153,4 +1153,131 @@ struct PenLibraryCoreUnitTests {
         #expect(!store.isCached(entry102))
         #expect(!store.isCached(entry101, demoMode: true))
     }
+
+    @Test func catalogEntryAndUnlistedBackupsKeyByFilenameAndAudioId() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        // Setup catalog with Story.gme (id 100) + official companions CompanionA.gme & CompanionB.gme (both id 200)
+        let csv = """
+        100,1,https://cdn.ravensburger.de/db/applications/Story.gme,Story,64
+        200,1,https://cdn.ravensburger.de/db/applications/CompanionA.gme,CompanionA,64
+        200,1,https://cdn.ravensburger.de/db/applications/CompanionB.gme,CompanionB,64
+        """
+        try Data(csv.utf8).write(to: dir.appendingPathComponent("catalog.csv"))
+
+        let metaDir = dir.appendingPathComponent("metadata", isDirectory: true)
+        let meta = BookMetadataStore(directory: metaDir, transport: SecureHttpTransport())
+        let library = LibraryStore(directory: dir, metadata: meta, transport: SecureHttpTransport())
+        library.load()
+
+        // 1. Same filename + conflicting audio ID MUST NOT match the catalog entry.
+        #expect(library.catalogEntry(filename: "Story.gme", id: 100)?.id == 100)
+        #expect(library.catalogEntry(filename: "Story.gme", id: 555) == nil)
+        #expect(library.books(filename: "Story.gme", id: 555).isEmpty)
+
+        // 2. Official companions sharing one audio ID stay distinct by filename + audio ID.
+        #expect(library.catalogEntry(filename: "CompanionA.gme", id: 200)?.filename == "CompanionA.gme")
+        #expect(library.catalogEntry(filename: "CompanionB.gme", id: 200)?.filename == "CompanionB.gme")
+        #expect(library.catalogEntry(filename: "CompanionA.gme", id: 999) == nil)
+
+        // 3. Unlisted backups with identical filename and different audio IDs stay separate in latestCopies() and backup().
+        let phone = PhoneStorageStore(directory: dir, retention: .keep)
+        let gme555 = makeGme(id: 555, length: 64)
+        let gme556 = makeGme(id: 556, length: 64)
+        let fp = String(repeating: "a", count: 64)
+
+        let b555Dir = phone.backups.directory.appendingPathComponent("backup-555", isDirectory: true)
+        try FileManager.default.createDirectory(at: b555Dir, withIntermediateDirectories: true)
+        try gme555.write(to: b555Dir.appendingPathComponent("content.gme"))
+        let b555 = RemovalBackup(
+            directory: b555Dir,
+            filename: "Story.gme",
+            size: Int64(gme555.count),
+            audioId: 555,
+            sourceDate: nil,
+            fingerprint: fp,
+            sha256: GmeFormat.sha256Hex(gme555),
+            savedAt: 1000,
+            sourceKind: .customImport
+        )
+        try b555.saveManifest()
+
+        let b556Dir = phone.backups.directory.appendingPathComponent("backup-556", isDirectory: true)
+        try FileManager.default.createDirectory(at: b556Dir, withIntermediateDirectories: true)
+        try gme556.write(to: b556Dir.appendingPathComponent("content.gme"))
+        let b556 = RemovalBackup(
+            directory: b556Dir,
+            filename: "Story.gme",
+            size: Int64(gme556.count),
+            audioId: 556,
+            sourceDate: nil,
+            fingerprint: fp,
+            sha256: GmeFormat.sha256Hex(gme556),
+            savedAt: 2000,
+            sourceKind: .customImport
+        )
+        try b556.saveManifest()
+
+        phone.backups.load()
+        let latestCopies = phone.backups.latestCopies()
+        #expect(latestCopies.count == 2)
+        #expect(Set(latestCopies.compactMap(\.audioId)) == [555, 556])
+
+        #expect(phone.backup(filename: "Story.gme", audioId: 555, entry: nil, profile: nil, demoMode: false)?.audioId == 555)
+        #expect(phone.backup(filename: "Story.gme", audioId: 556, entry: nil, profile: nil, demoMode: false)?.audioId == 556)
+        #expect(phone.backup(filename: "Story.gme", audioId: 100, entry: library.catalogEntry(filename: "Story.gme", id: 100), profile: nil, demoMode: false) == nil)
+        #expect(phone.backup(filename: "Story.gme", audioId: nil, entry: nil, profile: nil, demoMode: false) == nil)
+    }
+
+    @Test func deletingSingleBackupRecordLeavesOtherBackupsForSameFilenameAndAudioIdIntact() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let phone = PhoneStorageStore(directory: dir, retention: .keep)
+        let bytes = makeGme(id: 209, length: 64)
+        let sha = GmeFormat.sha256Hex(bytes)
+
+        let dir1 = phone.backups.directory.appendingPathComponent("pen1-backup", isDirectory: true)
+        let dir2 = phone.backups.directory.appendingPathComponent("pen2-backup", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir1, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: dir2, withIntermediateDirectories: true)
+        try bytes.write(to: dir1.appendingPathComponent("content.gme"))
+        try bytes.write(to: dir2.appendingPathComponent("content.gme"))
+
+        let b1 = RemovalBackup(
+            directory: dir1,
+            filename: "Book.gme",
+            size: Int64(bytes.count),
+            audioId: 209,
+            sourceDate: nil,
+            fingerprint: String(repeating: "a", count: 64),
+            sha256: sha,
+            savedAt: 1000,
+            identityKey: "pen-1"
+        )
+        let b2 = RemovalBackup(
+            directory: dir2,
+            filename: "Book.gme",
+            size: Int64(bytes.count),
+            audioId: 209,
+            sourceDate: nil,
+            fingerprint: String(repeating: "b", count: 64),
+            sha256: sha,
+            savedAt: 2000,
+            identityKey: "pen-2"
+        )
+        try b1.saveManifest()
+        try b2.saveManifest()
+        phone.backups.load()
+        #expect(phone.backups.all.count == 2)
+
+        // Deleting ONLY backup b1 must leave b2 intact on disk and in PhoneStorageStore.
+        try phone.deleteBackup(b1)
+        #expect(!FileManager.default.fileExists(atPath: dir1.path))
+        #expect(FileManager.default.fileExists(atPath: dir2.path))
+        #expect(phone.backups.all.count == 1)
+        #expect(phone.backups.all.first?.directory.lastPathComponent == "pen2-backup")
+        #expect(phone.state.value.backups.count == 1)
+    }
 }

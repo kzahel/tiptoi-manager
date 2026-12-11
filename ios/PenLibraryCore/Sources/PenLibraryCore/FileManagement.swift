@@ -160,7 +160,14 @@ public enum RawIntegrity {
     }
 }
 
+public enum BackupSourceKind: String, Equatable, Hashable, Codable, Sendable {
+    case penRemoval = "pen_removal"
+    case customImport = "custom_import"
+}
+
 public struct RemovalBackup: Equatable, Hashable, Sendable {
+    public static let localImportLegacyFingerprint = GmeFormat.sha256Hex("local-import-v1")
+
     public let directory: URL
     public let filename: String
     public let size: Int64
@@ -170,6 +177,11 @@ public struct RemovalBackup: Equatable, Hashable, Sendable {
     public let sha256: String
     public let savedAt: Int64
     public let identityKey: String?
+    public let sourceKind: BackupSourceKind
+
+    public var isCustomImport: Bool {
+        sourceKind == .customImport
+    }
 
     public var file: URL {
         directory.appendingPathComponent("content.gme")
@@ -188,7 +200,8 @@ public struct RemovalBackup: Equatable, Hashable, Sendable {
         fingerprint: String,
         sha256: String,
         savedAt: Int64,
-        identityKey: String? = nil
+        identityKey: String? = nil,
+        sourceKind: BackupSourceKind = .penRemoval
     ) {
         self.directory = directory
         self.filename = filename
@@ -199,6 +212,7 @@ public struct RemovalBackup: Equatable, Hashable, Sendable {
         self.sha256 = sha256
         self.savedAt = savedAt
         self.identityKey = identityKey
+        self.sourceKind = sourceKind
     }
 
     public func saveManifest() throws {
@@ -211,6 +225,7 @@ public struct RemovalBackup: Equatable, Hashable, Sendable {
             "sha256": sha256,
             "savedAt": savedAt,
             "identityKey": identityKey ?? NSNull(),
+            "sourceKind": sourceKind.rawValue,
         ]
         let data = try JSONSerialization.data(withJSONObject: json)
         try atomicWriteFile(data: data, to: manifestFile)
@@ -283,6 +298,18 @@ public final class RemovalBackups: @unchecked Sendable {
                 identityKey = nil
             }
 
+            let sourceKind: BackupSourceKind
+            if let rawKind = json["sourceKind"], !(rawKind is NSNull) {
+                guard let rawString = rawKind as? String,
+                      let parsedKind = BackupSourceKind(rawValue: rawString)
+                else { continue }
+                sourceKind = parsedKind
+            } else if fingerprint == RemovalBackup.localImportLegacyFingerprint && identityKey == nil {
+                sourceKind = .customImport
+            } else {
+                sourceKind = .penRemoval
+            }
+
             var contentIsDir: ObjCBool = false
             guard FileManager.default.fileExists(atPath: contentURL.path, isDirectory: &contentIsDir),
                   !contentIsDir.boolValue,
@@ -300,7 +327,8 @@ public final class RemovalBackups: @unchecked Sendable {
                 fingerprint: fingerprint,
                 sha256: sha,
                 savedAt: savedAt,
-                identityKey: identityKey
+                identityKey: identityKey,
+                sourceKind: sourceKind
             ))
         }
 
@@ -314,7 +342,8 @@ public final class RemovalBackups: @unchecked Sendable {
         identityKey: String? = nil,
         fingerprints: Set<String> = [],
         catalogEntry: CatalogEntry? = nil,
-        audioId: Int? = nil
+        audioId: Int? = nil,
+        requireExactAudioId: Bool = false
     ) -> RemovalBackup? {
         latestBackup(
             backups: all,
@@ -323,15 +352,27 @@ public final class RemovalBackups: @unchecked Sendable {
             identityKey: identityKey,
             fingerprints: fingerprints,
             catalogEntry: catalogEntry,
-            audioId: audioId
+            audioId: audioId,
+            requireExactAudioId: requireExactAudioId
         )
     }
 
+    private struct BackupCopyKey: Hashable {
+        let filename: RawStringKey
+        let audioId: Int?
+    }
+
+    /// Returns the newest verified backup per `(filename, audioId)` identity so two unlisted backups
+    /// sharing a filename with different audio IDs are never collapsed together.
     public func latestCopies() -> [RemovalBackup] {
         var result: [RemovalBackup] = []
-        var seen = Set<RawStringKey>()
+        var seen = Set<BackupCopyKey>()
         for backup in all {
-            if seen.insert(RawStringKey(backup.filename.rootLowercased())).inserted {
+            let key = BackupCopyKey(
+                filename: RawStringKey(backup.filename.rootLowercased()),
+                audioId: backup.audioId
+            )
+            if seen.insert(key).inserted {
                 result.append(backup)
             }
         }
@@ -349,6 +390,7 @@ public final class RemovalBackups: @unchecked Sendable {
 /// The newest verified backup of `filename` (or of `catalogEntry`'s legacy spelling) in `backups`,
 /// which are ordered newest first. Prefers this pen's identity, then a known fingerprint.
 /// When `catalogEntry` or `audioId` is supplied, matching backups must also match the audio ID.
+/// When `requireExactAudioId` is `true`, even a `nil` `audioId` matches only backups with `audioId == nil`.
 public func latestBackup(
     backups: [RemovalBackup],
     filename: String,
@@ -356,15 +398,18 @@ public func latestBackup(
     identityKey: String? = nil,
     fingerprints: Set<String> = [],
     catalogEntry: CatalogEntry? = nil,
-    audioId: Int? = nil
+    audioId: Int? = nil,
+    requireExactAudioId: Bool = false
 ) -> RemovalBackup? {
     if let catalogEntry, let audioId, audioId != catalogEntry.id {
         return nil
     }
     let requiredAudioId = audioId ?? catalogEntry?.id
     let matches = backups.filter { backup in
-        if let requiredAudioId, backup.audioId != requiredAudioId {
-            return false
+        if let requiredAudioId {
+            guard backup.audioId == requiredAudioId else { return false }
+        } else if requireExactAudioId {
+            guard backup.audioId == nil else { return false }
         }
         return backup.filename.caseInsensitiveEqual(filename) ||
             (catalogEntry?.matchesTitleFile(name: backup.filename, audioId: backup.audioId) == true)

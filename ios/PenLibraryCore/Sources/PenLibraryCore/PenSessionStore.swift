@@ -2,10 +2,12 @@ import Foundation
 
 /// Dependency-free, thread-safe observable state container mirroring Android's `ObservableState`.
 /// Listeners are invoked outside the lock so callbacks can inspect state or unsubscribe safely.
+/// Each publication advances a monotonic `revision` so async observers can drop stale snapshots.
 public final class ObservableValue<Value: Sendable>: @unchecked Sendable {
     private struct Storage {
         var value: Value
-        var listeners: [(id: UUID, handler: @Sendable (Value) -> Void)] = []
+        var revision: UInt64 = 0
+        var listeners: [(id: UUID, handler: @Sendable (Value, UInt64) -> Void)] = []
     }
 
     private let storage: LockedBox<Storage>
@@ -18,18 +20,32 @@ public final class ObservableValue<Value: Sendable>: @unchecked Sendable {
         storage.withLock { $0.value }
     }
 
+    public var revision: UInt64 {
+        storage.withLock { $0.revision }
+    }
+
+    public func snapshotWithRevision() -> (value: Value, revision: UInt64) {
+        storage.withLock { ($0.value, $0.revision) }
+    }
+
     public func publish(_ next: Value) {
-        let snapshotListeners = storage.withLock { s -> [@Sendable (Value) -> Void] in
+        let (rev, snapshotListeners) = storage.withLock { s -> (UInt64, [@Sendable (Value, UInt64) -> Void]) in
+            s.revision &+= 1
             s.value = next
-            return s.listeners.map(\.handler)
+            return (s.revision, s.listeners.map(\.handler))
         }
         for listener in snapshotListeners {
-            listener(next)
+            listener(next, rev)
         }
     }
 
     @discardableResult
     public func addListener(_ listener: @escaping @Sendable (Value) -> Void) -> UUID {
+        addRevisionedListener { value, _ in listener(value) }
+    }
+
+    @discardableResult
+    public func addRevisionedListener(_ listener: @escaping @Sendable (Value, UInt64) -> Void) -> UUID {
         let id = UUID()
         storage.withLock { $0.listeners.append((id, listener)) }
         return id
@@ -136,6 +152,7 @@ public struct PenSessionState: Equatable, Sendable {
     public let displayConnection: PenVolumeSnapshot?
     public let familySelection: [CatalogEntry]
     public let connectionId: String
+    public let connectionEpoch: UInt64
     public let dismissedTapAudioIds: Set<Int>
 
     public init(
@@ -147,6 +164,7 @@ public struct PenSessionState: Equatable, Sendable {
         displayConnection: PenVolumeSnapshot? = nil,
         familySelection: [CatalogEntry] = [],
         connectionId: String = UUID().uuidString.lowercased(),
+        connectionEpoch: UInt64 = 1,
         dismissedTapAudioIds: Set<Int> = []
     ) {
         self.treeId = treeId
@@ -157,6 +175,7 @@ public struct PenSessionState: Equatable, Sendable {
         self.displayConnection = displayConnection
         self.familySelection = familySelection
         self.connectionId = connectionId
+        self.connectionEpoch = connectionEpoch
         self.dismissedTapAudioIds = dismissedTapAudioIds
     }
 
@@ -204,7 +223,7 @@ public struct PenSessionState: Equatable, Sendable {
 /// Manages saved pen profiles (hashed serials only), active USB pen session, live fingerprint,
 /// `system/download.log` tap requests + dismissals, once-per-connection auto-install guard,
 /// and the read-only Demo mode overlay (blocking every mutation).
-public final class PenSessionStore: @unchecked Sendable {
+public final class PenSessionStore: PenCommitGate, @unchecked Sendable {
     public static let treeKey = "tree"
     public static let selectedProfileKey = "selectedProfile"
     public static let themePreferenceKey = "themePreference"
@@ -216,6 +235,7 @@ public final class PenSessionStore: @unchecked Sendable {
         var realSelection: String?
         var demoSelection: String?
         var connectionId: String
+        var connectionEpoch: UInt64 = 1
         var dismissedTapAudioIds: Set<Int> = []
     }
 
@@ -283,7 +303,11 @@ public final class PenSessionStore: @unchecked Sendable {
 
     public func setDemo(_ enabled: Bool) {
         withLock {
+            let wasDemo = internalState.demoSelection != nil
             internalState.demoSelection = enabled ? DemoLibrary.pens(copy: demoCopy).first?.id : nil
+            if wasDemo != enabled {
+                internalState.connectionEpoch &+= 1
+            }
             publishLocked()
         }
     }
@@ -297,6 +321,10 @@ public final class PenSessionStore: @unchecked Sendable {
             }
             return try body()
         }
+    }
+
+    public func withCommitGate<R>(_ body: () throws -> R) throws -> R {
+        try withNonDemoGuard(body)
     }
 
     public func selectProfile(id: String) throws {
@@ -320,6 +348,7 @@ public final class PenSessionStore: @unchecked Sendable {
                 return
             }
             internalState.connectionId = UUID().uuidString.lowercased()
+            internalState.connectionEpoch &+= 1
             internalState.pen = nil
             internalState.dismissedTapAudioIds.removeAll()
             publishLocked()
@@ -337,6 +366,7 @@ public final class PenSessionStore: @unchecked Sendable {
                 return nil
             }
             let choose = select ?? (internalState.pen?.identity.key != snapshot.identity.key)
+            let wasDisconnected = internalState.pen == nil
             let changedIdentity: Bool
             if let current = internalState.pen {
                 changedIdentity = current.identity.key != snapshot.identity.key ||
@@ -357,7 +387,10 @@ public final class PenSessionStore: @unchecked Sendable {
             )
             if changedIdentity {
                 internalState.connectionId = UUID().uuidString.lowercased()
+                internalState.connectionEpoch &+= 1
                 internalState.dismissedTapAudioIds.removeAll()
+            } else if wasDisconnected {
+                internalState.connectionEpoch &+= 1
             }
             internalState.pen = snapshot.withConnectionId(internalState.connectionId)
             internalState.treeId = snapshot.treeId
@@ -463,11 +496,15 @@ public final class PenSessionStore: @unchecked Sendable {
     /// Blocks demo mode, unverified serials, profile switches, and pen swaps/reconnects.
     public func requireWritableDestination(
         expectedProfileId: String?,
-        approved: PenVolumeSnapshot?
+        approved: PenVolumeSnapshot?,
+        expectedConnectionEpoch: UInt64? = nil
     ) throws -> PenVolumeSnapshot {
         let current = state.value
         guard !current.demoMode else {
             throw PenSessionError.demoReadOnly
+        }
+        if let expectedConnectionEpoch, current.connectionEpoch != expectedConnectionEpoch {
+            throw PenSessionError.destinationChanged
         }
         guard let expectedProfileId, current.selectedProfileId == expectedProfileId else {
             throw PenSessionError.destinationChanged
@@ -552,6 +589,7 @@ public final class PenSessionStore: @unchecked Sendable {
             displayConnection: isDemo ? demoSnapshot() : internalState.pen,
             familySelection: isDemo ? DemoLibrary.entries : profiles.family,
             connectionId: internalState.connectionId,
+            connectionEpoch: internalState.connectionEpoch,
             dismissedTapAudioIds: isDemo ? [] : internalState.dismissedTapAudioIds
         )
         state.publish(next)

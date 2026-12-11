@@ -355,24 +355,46 @@ struct PosixPenVolumeTests {
         #expect(try Data(contentsOf: dir.appendingPathComponent("Alpha.gme")) == payload1)
         #expect(try apfsVolume.delete(docId: stage2.id) == true)
 
-        // 2. Simulated FAT32 ENOTSUP and EINVAL use guarded fallback under mutationLock and record false.
+        // 2. APFS/local POSIX filesystems MUST FAIL CLOSED when ENOTSUP or EINVAL is returned without FAT32 fstype.
         for fallbackErrno in [ENOTSUP, EINVAL] {
-            let fat32Volume = PosixPenVolume(forceRenameExclErrno: fallbackErrno)
+            let apfsFailClosed = PosixPenVolume(forceRenameExclErrno: fallbackErrno)
+            apfsFailClosed.mount(treeId: "pen", at: dir)
+            let stage = try apfsFailClosed.createTemp(treeId: "pen", name: ".tiptoi-manager-apfs-fail-\(fallbackErrno).part")
+            try apfsFailClosed.writeSynced(docId: stage.id) { try $0(payload2) }
+            let targetName = "ShouldFailClosed-\(fallbackErrno).gme"
+            #expect(throws: PosixVolumeError.posixFailure(operation: "renameatx_np", code: fallbackErrno)) {
+                _ = try apfsFailClosed.rename(docId: stage.id, newName: targetName)
+            }
+            #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent(targetName).path))
+            #expect(try apfsFailClosed.delete(docId: stage.id) == true)
+        }
+
+        // 3. Simulated external FAT32/userfs volumes (msdos, userfs, lifs) on ENOTSUP/EINVAL use the
+        //    NSFileCoordinator-wrapped guarded fallback under mutationLock and record false + coordinator=true.
+        for (fsType, fallbackErrno) in [("msdos", ENOTSUP), ("userfs", EINVAL), ("lifs", ENOTSUP)] {
+            let fat32Volume = PosixPenVolume(
+                forceRenameExclErrno: fallbackErrno,
+                forceFilesystemTypeName: fsType
+            )
             fat32Volume.mount(treeId: "pen", at: dir)
-            let stage = try fat32Volume.createTemp(treeId: "pen", name: ".tiptoi-manager-\(fallbackErrno).part")
+            let stage = try fat32Volume.createTemp(treeId: "pen", name: ".tiptoi-manager-\(fsType)-\(fallbackErrno).part")
             try fat32Volume.writeSynced(docId: stage.id) { try $0(payload2) }
             #expect(try fat32Volume.rename(docId: stage.id, newName: "Alpha.gme") == nil)
             #expect(try fat32Volume.rename(docId: stage.id, newName: "aLpHa.GME") == nil)
-            let targetName = "Beta-\(fallbackErrno).gme"
+            let targetName = "Beta-\(fsType)-\(fallbackErrno).gme"
             let renamed = try #require(try fat32Volume.rename(docId: stage.id, newName: targetName))
             #expect(renamed.name == targetName)
             #expect(fat32Volume.readBackDiagnostics.renameUsedExclusivePrimitive == false)
+            #expect(fat32Volume.readBackDiagnostics.lastRenameFallbackUsedCoordinator == true)
             #expect(try Data(contentsOf: dir.appendingPathComponent(targetName)) == payload2)
         }
 
-        // 3. Disallowed/unexpected errnos (including EOPNOTSUPP and EIO) throw immediately and NEVER fall back.
+        // 4. Disallowed/unexpected errnos (including EOPNOTSUPP and EIO) throw immediately even on FAT32 and NEVER fall back.
         for disallowedErrno in [EOPNOTSUPP, EIO] {
-            let failingVolume = PosixPenVolume(forceRenameExclErrno: disallowedErrno)
+            let failingVolume = PosixPenVolume(
+                forceRenameExclErrno: disallowedErrno,
+                forceFilesystemTypeName: "msdos"
+            )
             failingVolume.mount(treeId: "pen", at: dir)
             let stage = try failingVolume.createTemp(treeId: "pen", name: ".tiptoi-manager-fail-\(disallowedErrno).part")
             try failingVolume.writeSynced(docId: stage.id) { try $0(payload2) }
@@ -566,5 +588,91 @@ struct PosixPenVolumeTests {
         reconnected[0].access.end() // Idempotent: never double-stops!
         let finalCounts = bridge.state.withLock { ($0.startCount, $0.stopCount) }
         #expect(finalCounts.0 == 2 && finalCounts.1 == 2)
+    }
+
+    @Test func activeMountRegistryReusesHealthyMountAndKeepsRetiredScopeAliveUntilTransferCompletes() throws {
+        let root = try makeTempDir("mount-registry")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let penADir = root.appendingPathComponent("penA", isDirectory: true)
+        let penBDir = root.appendingPathComponent("penB", isDirectory: true)
+        try FileManager.default.createDirectory(at: penADir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: penBDir, withIntermediateDirectories: true)
+
+        final class CountingBridge: BookmarkPlatformBridge, @unchecked Sendable {
+            struct Counts {
+                var startedByPath: [String: Int] = [:]
+                var stoppedByPath: [String: Int] = [:]
+            }
+            let counts = LockedBox(Counts())
+
+            func createBookmarkData(for url: URL) throws -> Data { Data(url.path.utf8) }
+            func resolveBookmarkData(_ data: Data) throws -> (url: URL, isStale: Bool) {
+                (URL(fileURLWithPath: String(decoding: data, as: UTF8.self)), false)
+            }
+            func startAccessing(_ url: URL) -> Bool {
+                counts.withLock { $0.startedByPath[url.path, default: 0] += 1 }
+                return true
+            }
+            func stopAccessing(_ url: URL) {
+                counts.withLock { $0.stoppedByPath[url.path, default: 0] += 1 }
+            }
+            func activeCount(for url: URL) -> Int {
+                counts.withLock {
+                    $0.startedByPath[url.path, default: 0] - $0.stoppedByPath[url.path, default: 0]
+                }
+            }
+        }
+
+        let bridge = CountingBridge()
+        let bookmarks = BookmarkStore(fileURL: root.appendingPathComponent("bookmarks.json"), bridge: bridge)
+        _ = try bookmarks.saveBookmark(for: penADir, id: "pen-a")
+        _ = try bookmarks.saveBookmark(for: penBDir, id: "pen-b")
+
+        let volume = PosixPenVolume()
+        let registry = ActivePenMountRegistry(volume: volume)
+
+        // 1. Mount Pen A freshly.
+        let resolvedA1 = try bookmarks.resolve(id: "pen-a", requireSecurityScopedAccess: true)
+        let firstOutcome = registry.activate(treeId: "pen-a", url: resolvedA1.url, access: resolvedA1.access)
+        #expect(firstOutcome == .mountedFresh)
+        let originalTokenA = try #require(volume.mountToken(for: "pen-a"))
+        let stageA = try volume.createTemp(treeId: "pen-a", name: ".tiptoi-manager-inflight.part")
+        #expect(bridge.activeCount(for: penADir) == 1)
+
+        // 2. Foreground reconnect for same Pen A MUST reuse the healthy mount WITHOUT rotating mountToken
+        //    and release the duplicate SecurityScopedAccess token immediately.
+        let resolvedA2 = try bookmarks.resolve(id: "pen-a", requireSecurityScopedAccess: true)
+        let reuseOutcome = registry.activate(treeId: "pen-a", url: resolvedA2.url, access: resolvedA2.access)
+        #expect(reuseOutcome == .reusedHealthyMount)
+        #expect(volume.mountToken(for: "pen-a") == originalTokenA)
+        #expect(bridge.activeCount(for: penADir) == 1)
+
+        // 3. Acquire an active transfer lease for Pen A, then switch to Pen B.
+        let leaseA = registry.acquireLease(for: "pen-a")
+        #expect(registry.hasActiveTransfers(for: "pen-a"))
+
+        let resolvedB = try bookmarks.resolve(id: "pen-b", requireSecurityScopedAccess: true)
+        let switchOutcome = registry.activate(treeId: "pen-b", url: resolvedB.url, access: resolvedB.access)
+        #expect(switchOutcome == .mountedFresh)
+        #expect(registry.currentTreeId == "pen-b")
+
+        // Pen A's mount AND SecurityScopedAccess MUST remain alive while its lease is active so
+        // the in-flight transfer can still access/clean up its staged file!
+        #expect(volume.mountToken(for: "pen-a") == originalTokenA)
+        #expect(bridge.activeCount(for: penADir) == 1)
+        #expect(bridge.activeCount(for: penBDir) == 1)
+        #expect(try volume.delete(docId: stageA.id) == true)
+
+        // 4. Releasing Pen A's lease immediately unmounts Pen A and ends its SecurityScopedAccess!
+        leaseA.release()
+        #expect(volume.mountToken(for: "pen-a") == nil)
+        #expect(bridge.activeCount(for: penADir) == 0)
+        #expect(!registry.trackedTreeIds.contains("pen-a"))
+
+        // 5. Retiring idle Pen B unmounts Pen B immediately (zero dirfd or scope leak).
+        registry.retire()
+        #expect(volume.mountedTreeIds.isEmpty)
+        #expect(bridge.activeCount(for: penBDir) == 0)
     }
 }

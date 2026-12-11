@@ -30,9 +30,10 @@ PLURAL_QUANTITY_INDEX = {
 
 QUANTITIES = ("zero", "one", "two", "few", "many", "other")
 
-# Matches %% or printf-style format specifiers: %[index$][flags][width][.precision][length]type
+# Matches %% or printf-style format specifiers supported by Apple Foundation String(format:):
+# %[index$][flags][width][.precision]type. Java-only flags like `,` and `(` are explicitly rejected.
 FORMAT_TOKEN_RE = re.compile(
-    r"%%|%(?:(?P<index>[1-9][0-9]*)\$)?(?P<flags>[-#+ 0,(]*)(?P<width>[0-9]*)(?P<prec>\.[0-9]+)?(?P<type>[sdf])"
+    r"%%|%(?:(?P<index>[1-9][0-9]*)\$)?(?P<flags>[-#+ 0]*)(?P<width>[0-9]*)(?P<prec>\.[0-9]+)?(?P<type>[sdf])"
 )
 
 

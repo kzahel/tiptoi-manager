@@ -23,6 +23,12 @@ class IosI18nTest(unittest.TestCase):
     def test_invalid_format_specifier_rejected(self) -> None:
         with self.assertRaises(Invalid):
             ios_i18n.android_to_apple_format("Broken %1$x format")
+        # Java-only flags `,` (grouping separator) and `(` (negative parentheses) are unsupported by Foundation
+        for bad in ("%,d", "%1$,d", "%(d", "%1$(d", "%,.2f", "%1$,.2f"):
+            with self.assertRaises(Invalid, msg=f"Expected rejection for {bad}"):
+                ios_i18n.android_to_apple_format(f"Value: {bad}")
+            with self.assertRaises(Invalid, msg=f"Expected signature rejection for {bad}"):
+                ios_i18n.extract_placeholder_signature(f"Value: {bad}")
 
     def test_escape_apple_strings(self) -> None:
         raw = 'Line 1 "quoted"\nLine 2 \\ slash\tTab'

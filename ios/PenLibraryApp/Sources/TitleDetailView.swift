@@ -9,12 +9,22 @@ public struct TitleDetailView: View {
 
     public let route: TitleRoute
 
+    private struct PendingTitleRemoval: Identifiable, Sendable {
+        let id = UUID()
+        let file: PenVolumeFile?
+        let title: String
+        let size: Int64
+        let penName: String
+        let target: PenConfirmationTarget?
+        let isDemo: Bool
+    }
+
     @State private var selectedEditionArticle: String?
     @State private var showEditionsSheet = false
     @State private var showCoverPhotoSheet = false
     @State private var showFileDetailsSheet = false
     @State private var showPhoneCopiesSheet = false
-    @State private var showRemoveConfirmSheet = false
+    @State private var pendingRemoval: PendingTitleRemoval?
 
     public init(route: TitleRoute) {
         self.route = route
@@ -23,11 +33,11 @@ public struct TitleDetailView: View {
     public var body: some View {
         let palette = PenPalette.forScheme(colorScheme)
         let state = model.sessionState
-        let profile = state.viewedProfile
         let livePen = state.viewedPen
-        let entry = model.library.catalogEntry(filename: route.filename, id: route.audioId)
-        let canonicalFilename = entry?.filename ?? route.filename
-        let resolvedAudioId = route.audioId ?? entry?.id
+        let resolved = model.resolveTitleDetail(for: route)
+        let entry = resolved.entry
+        let canonicalFilename = resolved.canonicalFilename
+        let resolvedAudioId = resolved.resolvedAudioId
         let editions = model.displayBooks(filename: canonicalFilename, audioId: resolvedAudioId)
         let selectedBook: BookInfo? = {
             if let article = selectedEditionArticle,
@@ -40,26 +50,14 @@ public struct TitleDetailView: View {
         let title = selectedBook?.title ?? model.displayTitle(filename: canonicalFilename, audioId: resolvedAudioId, entry: entry)
         let kind = classifyProductKind(book: selectedBook ?? coverBook, filename: canonicalFilename, audioId: resolvedAudioId, inCatalog: entry != nil)
 
-        let penFiles = livePen?.files.map { $0.toSavedPenFile() } ?? profile?.files ?? []
-        let matchedPenFile = penFiles.first { file in
-            if let entry {
-                return file.id == entry.id && entry.matchesFile(name: file.name, audioId: file.id)
-            }
-            return file.name.lowercased() == route.filename.lowercased() && (resolvedAudioId == nil || file.id == resolvedAudioId)
-        }
-        let livePenFile = livePen?.files.first { file in
-            guard let matchedPenFile else { return false }
-            return file.name == matchedPenFile.name && file.id == matchedPenFile.id
-        }
-        let backup = model.phone.backup(filename: canonicalFilename, entry: entry, profile: profile, demoMode: state.demoMode)
-        let isDownloaded = entry.map { model.phone.isCached($0, demoMode: state.demoMode) } ?? false
-        let isQueued: Bool = {
-            guard let profile, let entry, matchedPenFile == nil else { return false }
-            return model.session.targets(for: profile).contains { sameSelection($0, entry) }
-        }()
+        let matchedPenFile = resolved.matchedPenFile
+        let livePenFile = resolved.livePenFile
+        let backup = resolved.backup
+        let isDownloaded = resolved.isDownloaded
+        let isQueued = resolved.isQueued
         let activeXfer = model.activeTransfer(filename: canonicalFilename, audioId: resolvedAudioId)
         let fileSize = entry?.size ?? matchedPenFile?.size ?? backup?.size ?? 0
-        let removable = BookActions.removable(filename: canonicalFilename, id: resolvedAudioId)
+        let removable = resolved.removable
         let hasCoverOverride = !state.demoMode && model.library.coverOverrides.hasOverride(for: canonicalFilename)
         let showMultiPen = MultiPenDisclosure.showMultiPenControls(knownPenCount: state.knownProfiles.count)
 
@@ -143,6 +141,7 @@ public struct TitleDetailView: View {
                 // Primary Action Card (inline progress, install, queue, restore, or remove)
                 primaryActionSection(
                     action: primaryAction,
+                    title: title,
                     activeTransfer: activeXfer,
                     entry: entry,
                     livePen: livePen,
@@ -241,19 +240,33 @@ public struct TitleDetailView: View {
                 isDownloaded: isDownloaded
             )
         }
-        .sheet(isPresented: $showRemoveConfirmSheet) {
-            let penName = model.displayName(for: profile)
+        .sheet(item: $pendingRemoval) { pending in
             DestructiveConfirmSheet(
-                title: l10n.f("ios_remove_from_pen_title_1_s", penName),
-                message: l10n.f("pen_remove_body_1_s_2_s_3_s", title, l10n.formatBytes(fileSize), ""),
+                title: l10n.f("ios_remove_from_pen_title_1_s", pending.penName),
+                message: l10n.f("pen_remove_body_1_s_2_s_3_s", pending.title, l10n.formatBytes(pending.size), ""),
                 confirmLabel: l10n.s("ios_remove_button"),
                 confirmIdentifier: "titleDetail.confirmRemove"
             ) {
-                if let livePenFile {
-                    model.removeFromPen(file: livePenFile)
-                } else if state.demoMode {
+                if pending.isDemo {
                     model.showDemoReadOnlyNotice()
+                } else if let file = pending.file, let target = pending.target {
+                    model.removeFromPen(file: file, target: target)
                 }
+            }
+        }
+        .onChange(of: model.sessionState.connectionEpoch) { _, _ in
+            if let pending = pendingRemoval, let target = pending.target, !model.isConfirmationTargetValid(target) {
+                pendingRemoval = nil
+            }
+        }
+        .onChange(of: model.sessionState.selectedProfileId) { _, _ in
+            if let pending = pendingRemoval, let target = pending.target, !model.isConfirmationTargetValid(target) {
+                pendingRemoval = nil
+            }
+        }
+        .onChange(of: model.sessionState.demoMode) { _, _ in
+            if let pending = pendingRemoval, let target = pending.target, !model.isConfirmationTargetValid(target) {
+                pendingRemoval = nil
             }
         }
     }
@@ -263,6 +276,7 @@ public struct TitleDetailView: View {
     @ViewBuilder
     private func primaryActionSection(
         action: PrimaryTitleAction,
+        title: String,
         activeTransfer: (item: TransferItem, queuePosition: Int?)?,
         entry: CatalogEntry?,
         livePen: PenVolumeSnapshot?,
@@ -290,7 +304,7 @@ public struct TitleDetailView: View {
                                     .font(.caption)
                                     .foregroundStyle(palette.onPrimaryContainer.opacity(0.85))
                             } else {
-                                Text(item.stage)
+                                Text(l10n.transferStage(item))
                                     .font(.caption)
                                     .foregroundStyle(palette.onPrimaryContainer.opacity(0.85))
                             }
@@ -333,7 +347,25 @@ public struct TitleDetailView: View {
                         .foregroundStyle(palette.onSurfaceVariant)
                 } else {
                     Button(l10n.s("lib_remove_ellipsis"), role: .destructive) {
-                        showRemoveConfirmSheet = true
+                        if model.sessionState.demoMode {
+                            pendingRemoval = PendingTitleRemoval(
+                                file: nil,
+                                title: title,
+                                size: fileSize,
+                                penName: penName,
+                                target: nil,
+                                isDemo: true
+                            )
+                        } else if let livePenFile, let target = model.capturePenTarget() {
+                            pendingRemoval = PendingTitleRemoval(
+                                file: livePenFile,
+                                title: title,
+                                size: livePenFile.size,
+                                penName: target.profileDisplayName,
+                                target: target,
+                                isDemo: false
+                            )
+                        }
                     }
                     .buttonStyle(.bordered)
                     .disabled(livePenFile == nil && !model.sessionState.demoMode)
@@ -343,7 +375,11 @@ public struct TitleDetailView: View {
             case .restoreOffline:
                 if let backup {
                     Button {
-                        model.restoreBackup(backup)
+                        if let target = model.capturePenTarget() {
+                            model.restoreBackup(backup, target: target)
+                        } else {
+                            model.restoreBackup(backup)
+                        }
                     } label: {
                         Label(l10n.s("lib_restore_offline"), systemImage: "arrow.counterclockwise.circle.fill")
                             .fontWeight(.semibold)
@@ -572,6 +608,7 @@ private struct CoverPhotoSheet: View {
     @State private var pickerItem: PhotosPickerItem?
 
     var body: some View {
+        let choosePhotoLabel = l10n.s("lib_choose_photo")
         NavigationStack {
             VStack(alignment: .leading, spacing: 16) {
                 Text(l10n.s("lib_cover_photo_body"))
@@ -579,7 +616,7 @@ private struct CoverPhotoSheet: View {
                     .foregroundStyle(.secondary)
 
                 PhotosPicker(selection: $pickerItem, matching: .images) {
-                    Label(l10n.s("lib_choose_photo"), systemImage: "photo.on.rectangle")
+                    Label(choosePhotoLabel, systemImage: "photo.on.rectangle")
                         .fontWeight(.semibold)
                         .frame(maxWidth: .infinity)
                 }
@@ -613,9 +650,15 @@ private struct CoverPhotoSheet: View {
             .onChange(of: pickerItem) { _, newValue in
                 guard let newValue else { return }
                 Task {
-                    if let data = try? await newValue.loadTransferable(type: Data.self) {
-                        model.setCoverOverride(filename: filename, data: data)
-                        dismiss()
+                    do {
+                        if let data = try await newValue.loadTransferable(type: Data.self) {
+                            model.setCoverOverride(filename: filename, data: data)
+                            dismiss()
+                        } else {
+                            model.showBanner(l10n.s("app_cover_failed"), isError: true)
+                        }
+                    } catch {
+                        model.showBanner(l10n.f("app_cover_failed_1_s", error.localizedDescription), isError: true)
                     }
                 }
             }
@@ -747,7 +790,11 @@ private struct PhoneCopiesSheet: View {
                             .font(.subheadline)
                         if model.sessionState.writablePen != nil {
                             Button(l10n.s("lib_restore_offline")) {
-                                model.restoreBackup(backup)
+                                if let target = model.capturePenTarget() {
+                                    model.restoreBackup(backup, target: target)
+                                } else {
+                                    model.restoreBackup(backup)
+                                }
                                 dismiss()
                             }
                         }
@@ -801,7 +848,7 @@ private struct PhoneCopiesSheet: View {
             .sheet(isPresented: $confirmDeleteBackups) {
                 if let backup {
                     DestructiveConfirmSheet(
-                        title: l10n.s("ios_delete_backup_confirm_title"),
+                        title: l10n.s("ui_delete_phone_backups"),
                         message: l10n.f("lib_delete_backups_body_1_s", title),
                         confirmLabel: l10n.s("ios_delete_button")
                     ) {

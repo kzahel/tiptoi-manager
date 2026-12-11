@@ -164,17 +164,21 @@ public final class PhoneStorageStore: @unchecked Sendable {
 
     public func backup(
         filename: String,
+        audioId: Int? = nil,
         entry: CatalogEntry?,
         profile: PenProfile?,
         demoMode: Bool
     ) -> RemovalBackup? {
         guard !demoMode else { return nil }
+        let effectiveAudioId = audioId ?? entry?.id
         return backups.latest(
             filename: filename,
             fingerprint: profile?.fingerprint,
             identityKey: profile?.identity.key,
             fingerprints: profile?.fingerprints ?? [],
-            catalogEntry: entry
+            catalogEntry: entry,
+            audioId: effectiveAudioId,
+            requireExactAudioId: entry == nil
         )
     }
 
@@ -182,6 +186,22 @@ public final class PhoneStorageStore: @unchecked Sendable {
     public func deleteDownload(_ fileURL: URL) throws {
         try withCleanupLock {
             try phoneAudio.deleteDownload(fileURL)
+            updateUsageLocked()
+        }
+    }
+
+    /// Deletes ONLY the single specified backup record directory.
+    public func deleteBackup(_ backup: RemovalBackup) throws {
+        try withCleanupLock {
+            try phoneAudio.deleteBackup(backup)
+            updateUsageLocked()
+        }
+    }
+
+    /// Deletes ONLY the single backup directory identified by `id` (directory basename).
+    public func deleteBackupDirectory(id: String) throws {
+        try withCleanupLock {
+            try phoneAudio.deleteBackupDirectory(id: id)
             updateUsageLocked()
         }
     }

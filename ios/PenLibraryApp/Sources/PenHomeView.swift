@@ -215,7 +215,7 @@ public struct PenHomeView: View {
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.vertical, 24)
                 } else {
-                    ForEach(sortedFiles, id: \.name) { file in
+                    ForEach(sortedFiles, id: \.self) { file in
                         installedTitleRow(file: file, palette: palette)
                     }
                 }
@@ -490,7 +490,11 @@ public struct PenHomeView: View {
             HStack(spacing: 10) {
                 if canOneTap {
                     Button(l10n.plural("pen_install_waiting", count)) {
-                        model.syncPen(plan: plan)
+                        if let target = model.capturePenTarget() {
+                            _ = model.syncPen(plan: plan, target: target)
+                        } else {
+                            _ = model.syncPen(plan: plan)
+                        }
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(palette.primary)

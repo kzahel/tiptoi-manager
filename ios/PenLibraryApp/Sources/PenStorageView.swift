@@ -6,8 +6,15 @@ public struct PenStorageView: View {
     @Environment(\.l10n) private var l10n
     @Environment(\.colorScheme) private var colorScheme
 
+    private struct PendingPenRemoval: Identifiable, Sendable {
+        let id: String
+        let file: PenVolumeFile
+        let title: String
+        let target: PenConfirmationTarget
+    }
+
     @State private var sort: PenSort = .largest
-    @State private var pendingRemoval: IdentifiableBox<PenVolumeFile>?
+    @State private var pendingRemoval: PendingPenRemoval?
 
     public init() {}
 
@@ -102,7 +109,7 @@ public struct PenStorageView: View {
                     .pickerStyle(.menu)
                 }
 
-                ForEach(sorted, id: \.name) { file in
+                ForEach(sorted, id: \.self) { file in
                     storageFileRow(file: file, livePen: livePen, palette: palette)
                 }
             }
@@ -111,17 +118,29 @@ public struct PenStorageView: View {
         .background(palette.background)
         .navigationTitle(l10n.s("ios_pen_storage_title"))
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $pendingRemoval) { box in
-            let file = box.value
-            let penName = model.displayName(for: model.sessionState.viewedProfile)
-            let title = model.displayTitle(filename: file.name, audioId: file.id)
+        .sheet(item: $pendingRemoval) { pending in
             DestructiveConfirmSheet(
-                title: l10n.f("ios_remove_from_pen_title_1_s", penName),
-                message: l10n.f("pen_remove_body_1_s_2_s_3_s", title, l10n.formatBytes(file.size), ""),
+                title: l10n.f("ios_remove_from_pen_title_1_s", pending.target.profileDisplayName),
+                message: l10n.f("pen_remove_body_1_s_2_s_3_s", pending.title, l10n.formatBytes(pending.file.size), ""),
                 confirmLabel: l10n.s("ios_remove_button"),
                 confirmIdentifier: "penStorage.confirmRemove"
             ) {
-                model.removeFromPen(file: file)
+                model.removeFromPen(file: pending.file, target: pending.target)
+            }
+        }
+        .onChange(of: model.sessionState.connectionEpoch) { _, _ in
+            if let pending = pendingRemoval, !model.isConfirmationTargetValid(pending.target) {
+                pendingRemoval = nil
+            }
+        }
+        .onChange(of: model.sessionState.selectedProfileId) { _, _ in
+            if let pending = pendingRemoval, !model.isConfirmationTargetValid(pending.target) {
+                pendingRemoval = nil
+            }
+        }
+        .onChange(of: model.sessionState.demoMode) { _, _ in
+            if let pending = pendingRemoval, !model.isConfirmationTargetValid(pending.target) {
+                pendingRemoval = nil
             }
         }
     }
@@ -153,8 +172,15 @@ public struct PenStorageView: View {
                     .accessibilityIdentifier("penStorage.protected.\(file.name)")
             } else {
                 Button(l10n.s("ios_remove_button"), role: .destructive) {
-                    if let liveFile {
-                        pendingRemoval = IdentifiableBox(id: liveFile.docId, value: liveFile)
+                    if let liveFile, let target = model.capturePenTarget() {
+                        pendingRemoval = PendingPenRemoval(
+                            id: liveFile.docId,
+                            file: liveFile,
+                            title: title,
+                            target: target
+                        )
+                    } else if model.sessionState.demoMode {
+                        model.showDemoReadOnlyNotice()
                     }
                 }
                 .buttonStyle(.bordered)

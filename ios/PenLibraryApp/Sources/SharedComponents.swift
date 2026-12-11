@@ -164,13 +164,13 @@ public struct FloatingTransferPill: View {
                         .tint(palette.onPrimary)
                         .controlSize(.small)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(snap.active?.title ?? snap.queued.first?.title ?? l10n.s("label_transfers"))
+                        Text((snap.active ?? snap.queued.first).map { l10n.transferTitle($0) } ?? l10n.s("label_transfers"))
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(palette.onPrimary)
                             .lineLimit(1)
                         HStack(spacing: 6) {
                             if let active = snap.active {
-                                Text(active.stage)
+                                Text(l10n.transferStage(active))
                                     .font(.caption2)
                                     .foregroundStyle(palette.onPrimary.opacity(0.9))
                                     .lineLimit(1)
@@ -221,9 +221,9 @@ public struct TransferQueueSheet: View {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(active.title)
+                                    Text(l10n.transferTitle(active))
                                         .font(.headline)
-                                    Text(active.stage)
+                                    Text(l10n.transferStage(active))
                                         .font(.caption)
                                         .foregroundStyle(palette.onSurfaceVariant)
                                 }
@@ -252,9 +252,9 @@ public struct TransferQueueSheet: View {
                         ForEach(snap.queued, id: \.id) { item in
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.title)
+                                    Text(l10n.transferTitle(item))
                                         .font(.subheadline.weight(.medium))
-                                    Text(item.action)
+                                    Text(l10n.transferAction(item))
                                         .font(.caption)
                                         .foregroundStyle(palette.onSurfaceVariant)
                                 }
@@ -280,9 +280,9 @@ public struct TransferQueueSheet: View {
                                 Image(systemName: iconForState(item.state))
                                     .foregroundStyle(colorForState(item.state, palette: palette))
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.title)
+                                    Text(l10n.transferTitle(item))
                                         .font(.subheadline.weight(.medium))
-                                    Text(item.error ?? item.stage)
+                                    Text(l10n.transferRecentSubtitle(item))
                                         .font(.caption)
                                         .foregroundStyle(palette.onSurfaceVariant)
                                 }

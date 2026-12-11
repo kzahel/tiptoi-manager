@@ -26,7 +26,6 @@ settings:
     MARKETING_VERSION: "0.4.0"
     CURRENT_PROJECT_VERSION: "1"
     CODE_SIGN_STYLE: Automatic
-    DEVELOPMENT_TEAM: ""
     TARGETED_DEVICE_FAMILY: "1,2"
 
 targets:
@@ -47,6 +46,8 @@ targets:
       path: PenLibraryApp/Info.plist
       properties:
         CFBundleDisplayName: Pen Library
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleDevelopmentRegion: en
         CFBundleLocalizations:
           - en

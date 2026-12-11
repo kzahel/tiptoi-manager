@@ -72,7 +72,11 @@ public struct SyncReviewView: View {
                     // Primary Sync button
                     if !plan.additions.isEmpty {
                         Button {
-                            model.syncPen(plan: plan)
+                            if let target = model.capturePenTarget() {
+                                _ = model.syncPen(plan: plan, target: target)
+                            } else {
+                                _ = model.syncPen(plan: plan)
+                            }
                         } label: {
                             Text(l10n.plural("sync_button", plan.additions.count))
                                 .fontWeight(.semibold)

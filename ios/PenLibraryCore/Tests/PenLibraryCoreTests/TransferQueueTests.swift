@@ -1836,4 +1836,218 @@ struct TransferQueueTests {
         #expect(library.catalog.first?.filename == "Seasons.gme")
         #expect(transport.state.withLock { $0.conditionalRequests.isEmpty })
     }
+
+    @Test func staleConnectionEpochRefusedOnWriteConfirmations() throws {
+        let stack = try AppStack(retention: .keep)
+        defer { stack.cleanup() }
+
+        let initialEpoch = stack.session.state.value.connectionEpoch
+        let profileA = try #require(stack.session.state.value.viewedProfile)
+        let approvedA = try #require(stack.session.state.value.writablePen)
+
+        let bytes = InMemoryPenVolume.gme(productId: 101, size: 1024)
+        let entry = CatalogEntry(id: 101, version: "1", url: "https://cdn.ravensburger.de/db/applications/One.gme", filename: "One.gme", size: Int64(bytes.count))
+        let backup = RemovalBackup(
+            directory: stack.root,
+            filename: "One.gme",
+            size: Int64(bytes.count),
+            audioId: 101,
+            sourceDate: nil,
+            fingerprint: approvedA.fingerprint,
+            sha256: GmeFormat.sha256Hex(bytes),
+            savedAt: 100
+        )
+        let fileOnPen = PenVolumeFile(docId: "doc-1", name: "Existing.gme", size: 64, id: 50, problem: nil, modifiedAt: nil)
+        let plan = PenPlan.create(profile: profileA, targets: [entry])
+
+        // Disconnect and reconnect even the SAME pen -> connectionEpoch advances!
+        stack.session.clearConnection()
+        _ = try stack.session.record(snapshot: try stack.storage.scanPen(treeId: "tree"), select: true)
+        #expect(stack.session.state.value.connectionEpoch > initialEpoch)
+
+        // Every write entrypoint rejects the stale epoch BEFORE enqueueing!
+        #expect(throws: PenSessionError.destinationChanged) {
+            try stack.coordinator.enqueuePutOnPen(entry: entry, expectedProfileId: profileA.id, approved: approvedA, expectedConnectionEpoch: initialEpoch)
+        }
+        #expect(throws: PenSessionError.destinationChanged) {
+            try stack.coordinator.enqueueRemove(file: fileOnPen, expectedProfileId: profileA.id, approved: approvedA, expectedConnectionEpoch: initialEpoch)
+        }
+        #expect(throws: PenSessionError.destinationChanged) {
+            try stack.coordinator.enqueueRestore(backup: backup, expectedProfileId: profileA.id, approved: approvedA, expectedConnectionEpoch: initialEpoch)
+        }
+        #expect(throws: PenSessionError.destinationChanged) {
+            try stack.coordinator.enqueueApplySelection(plan: plan, approved: approvedA, expectedConnectionEpoch: initialEpoch)
+        }
+        #expect(throws: PenSessionError.destinationChanged) {
+            try stack.coordinator.enqueueInstallLocal(
+                sourceURL: stack.root.appendingPathComponent("x.gme"),
+                filename: "x.gme",
+                expectedSha256: GmeFormat.sha256Hex(bytes),
+                expectedProfileId: profileA.id,
+                approved: approvedA,
+                expectedConnectionEpoch: initialEpoch
+            )
+        }
+        #expect(!stack.queue.state.value.isBusy)
+        #expect(stack.queue.state.value.recent.isEmpty)
+    }
+
+    @Test func offlineCustomImportRefusesDuplicateAudioIdOnRestoreWhileOfficialCompanionsWork() throws {
+        let stack = try AppStack(retention: .keep)
+        defer { stack.cleanup() }
+
+        // Place an existing custom file (ID 555) and an official companion (ID 209) on the pen.
+        let existingCustom = InMemoryPenVolume.gme(productId: 555, size: 1024, payload: 1)
+        let existingCompanion = InMemoryPenVolume.gme(productId: 209, size: 1024, payload: 2)
+        stack.pen.put(name: "ExistingCustom.gme", bytes: existingCustom)
+        stack.pen.put(name: "CompanionA.gme", bytes: existingCompanion)
+        _ = try stack.session.record(snapshot: try stack.storage.scanPen(treeId: "tree"), select: true)
+
+        // 1. Offline custom import backup with the SAME custom product ID (555) under a different filename.
+        let customBytes = InMemoryPenVolume.gme(productId: 555, size: 1024, payload: 3)
+        let customDir = stack.phone.backups.directory.appendingPathComponent("custom-555", isDirectory: true)
+        try FileManager.default.createDirectory(at: customDir, withIntermediateDirectories: true)
+        try customBytes.write(to: customDir.appendingPathComponent("content.gme"))
+        let customBackup = RemovalBackup(
+            directory: customDir,
+            filename: "NewCustom.gme",
+            size: Int64(customBytes.count),
+            audioId: 555,
+            sourceDate: nil,
+            fingerprint: RemovalBackup.localImportLegacyFingerprint,
+            sha256: GmeFormat.sha256Hex(customBytes),
+            savedAt: 1000,
+            identityKey: nil,
+            sourceKind: .customImport
+        )
+        try customBackup.saveManifest()
+
+        // 2. Official pen-removal backup for CompanionB.gme sharing official audio ID 209 with CompanionA.gme.
+        let companionBBytes = InMemoryPenVolume.gme(productId: 209, size: 1024, payload: 4)
+        let companionDir = stack.phone.backups.directory.appendingPathComponent("official-209", isDirectory: true)
+        try FileManager.default.createDirectory(at: companionDir, withIntermediateDirectories: true)
+        try companionBBytes.write(to: companionDir.appendingPathComponent("content.gme"))
+        let officialBackup = RemovalBackup(
+            directory: companionDir,
+            filename: "CompanionB.gme",
+            size: Int64(companionBBytes.count),
+            audioId: 209,
+            sourceDate: nil,
+            fingerprint: stack.session.state.value.writablePen!.fingerprint,
+            sha256: GmeFormat.sha256Hex(companionBBytes),
+            savedAt: 2000,
+            identityKey: stack.session.state.value.writablePen!.identity.key,
+            sourceKind: .penRemoval
+        )
+        try officialBackup.saveManifest()
+
+        // Reload from disk to verify sourceKind persists across manifest load.
+        stack.phone.backups.load()
+        let loadedCustom = try #require(stack.phone.backups.all.first { $0.filename == "NewCustom.gme" })
+        let loadedOfficial = try #require(stack.phone.backups.all.first { $0.filename == "CompanionB.gme" })
+        #expect(loadedCustom.isCustomImport == true)
+        #expect(loadedOfficial.isCustomImport == false)
+
+        // Restoring the offline custom import MUST fail with customProductIdInUse!
+        var customRestoreId: Int64 = 0
+        try stack.waitUntilIdle {
+            customRestoreId = try stack.coordinator.enqueueRestore(backup: loadedCustom)
+        }
+        let customOutcome = try #require(stack.queue.state.value.recent.first { $0.id == customRestoreId })
+        #expect(customOutcome.state == .failed)
+        #expect(customOutcome.errorCode == .customProductIdInUse(id: 555, existingName: "ExistingCustom.gme"))
+        #expect(stack.pen.bytes(named: "NewCustom.gme") == nil)
+
+        // Restoring the official companion sharing audio ID 209 MUST succeed!
+        var officialRestoreId: Int64 = 0
+        try stack.waitUntilIdle {
+            officialRestoreId = try stack.coordinator.enqueueRestore(backup: loadedOfficial)
+        }
+        let officialOutcome = try #require(stack.queue.state.value.recent.first { $0.id == officialRestoreId })
+        #expect(officialOutcome.state == .completed)
+        #expect(stack.pen.bytes(named: "CompanionB.gme") == companionBBytes)
+    }
+
+    @Test func enqueueInstallLocalDeleteSourceOnFinishCleansUpOnSuccessFailureAndQueuedCancel() throws {
+        let stack = try AppStack(retention: .transferOnly)
+        defer { stack.cleanup() }
+
+        // 1. Success deletes owned source file.
+        let okBytes = InMemoryPenVolume.gme(productId: 501, size: 1024)
+        let okSource = stack.phone.temporary.appendingPathComponent("owned-ok.gme")
+        try okBytes.write(to: okSource)
+        try stack.waitUntilIdle {
+            _ = try stack.coordinator.enqueueInstallLocal(
+                sourceURL: okSource,
+                filename: "OwnedOk.gme",
+                expectedSha256: GmeFormat.sha256Hex(okBytes),
+                deleteSourceOnFinish: true
+            )
+        }
+        #expect(stack.pen.bytes(named: "OwnedOk.gme") == okBytes)
+        #expect(!FileManager.default.fileExists(atPath: okSource.path))
+
+        // 2. Failure (wrong SHA-256) deletes owned source file.
+        let badSource = stack.phone.temporary.appendingPathComponent("owned-bad.gme")
+        try InMemoryPenVolume.gme(productId: 502, size: 1024).write(to: badSource)
+        try stack.waitUntilIdle {
+            _ = try stack.coordinator.enqueueInstallLocal(
+                sourceURL: badSource,
+                filename: "OwnedBad.gme",
+                expectedSha256: String(repeating: "0", count: 64),
+                deleteSourceOnFinish: true
+            )
+        }
+        #expect(!FileManager.default.fileExists(atPath: badSource.path))
+
+        // 3. Cancellation while queued deletes owned source file immediately.
+        let blockerStarted = DispatchSemaphore(value: 0)
+        let blockerRelease = DispatchSemaphore(value: 0)
+        let canceledSource = stack.phone.temporary.appendingPathComponent("owned-cancel.gme")
+        let cancelBytes = InMemoryPenVolume.gme(productId: 503, size: 1024)
+        try cancelBytes.write(to: canceledSource)
+
+        _ = stack.queue.enqueue(action: "Hold", filename: "Hold.gme", title: "Hold") { _ in
+            blockerStarted.signal()
+            blockerRelease.wait()
+            return "Done"
+        }
+        wait(blockerStarted)
+        let queuedId = try stack.coordinator.enqueueInstallLocal(
+            sourceURL: canceledSource,
+            filename: "OwnedCancel.gme",
+            expectedSha256: GmeFormat.sha256Hex(cancelBytes),
+            deleteSourceOnFinish: true
+        )
+        stack.queue.cancel(id: queuedId)
+        #expect(!FileManager.default.fileExists(atPath: canceledSource.path))
+
+        stack.waitUntilIdle {
+            blockerRelease.signal()
+        }
+    }
+
+    @Test func commitGateBlocksPenWriteWhenDemoModeIsActive() throws {
+        let stack = try AppStack(retention: .keep)
+        defer { stack.cleanup() }
+
+        let bytes = InMemoryPenVolume.gme(productId: 301, size: 1024)
+        let entry = CatalogEntry(id: 301, version: "1", url: "https://cdn.ravensburger.de/db/applications/Gated.gme", filename: "Gated.gme", size: Int64(bytes.count))
+        let cached = stack.root.appendingPathComponent("Gated.gme")
+        try bytes.write(to: cached)
+        let snap = try stack.storage.scanPen(treeId: "tree")
+
+        // Flip Demo mode ON right before commit -> commitGate must throw demoReadOnly without renaming!
+        stack.session.setDemo(true)
+        #expect(throws: PenSessionError.demoReadOnly) {
+            _ = try stack.storage.installFile(
+                snapshot: snap,
+                entry: entry,
+                cachedFile: cached,
+                commitGate: stack.session
+            )
+        }
+        #expect(stack.pen.bytes(named: "Gated.gme") == nil)
+        #expect(stack.pen.names().allSatisfy { !$0.hasSuffix(".part") })
+    }
 }
