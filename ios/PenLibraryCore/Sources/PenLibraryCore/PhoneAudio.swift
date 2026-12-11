@@ -125,7 +125,7 @@ public final class PhoneAudioStore: @unchecked Sendable {
         }
         let target = backups.directory.appendingPathComponent(id, isDirectory: true)
         defer { backups.load() }
-        try erase(parent: backups.directory, child: target)
+        try erase(parent: backups.directory, child: target, requireDirectory: true)
     }
 
     public func deleteBackups(filename: String) throws {
@@ -165,12 +165,21 @@ public final class PhoneAudioStore: @unchecked Sendable {
     private func deleteMatchingBackups(_ predicate: (RemovalBackup) -> Bool) throws {
         defer { backups.load() }
         for backup in backups.all where predicate(backup) {
-            try erase(parent: backups.directory, child: backup.directory)
+            try erase(parent: backups.directory, child: backup.directory, requireDirectory: true)
         }
     }
 
     private func children(of directory: URL) throws -> [URL] {
-        guard FileManager.default.fileExists(atPath: directory.path) else {
+        var st = stat()
+        guard lstat(directory.path, &st) == 0 else {
+            if errno == ENOENT { return [] }
+            throw PhoneAudioError.unexpectedLinkInAudioStorage
+        }
+        let fileType = st.st_mode & S_IFMT
+        if fileType == S_IFLNK {
+            throw PhoneAudioError.unexpectedLinkInAudioStorage
+        }
+        guard fileType == S_IFDIR else {
             return []
         }
         return try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
@@ -180,15 +189,23 @@ public final class PhoneAudioStore: @unchecked Sendable {
         let canonicalParent = directory.resolvingSymlinksInPath().standardizedFileURL
         var total: Int64 = 0
         for child in try children(of: directory) {
-            let resolvedParent = child.resolvingSymlinksInPath().deletingLastPathComponent().standardizedFileURL
-            guard resolvedParent == canonicalParent else {
+            var st = stat()
+            guard lstat(child.path, &st) == 0 else {
+                if errno == ENOENT { continue }
                 throw PhoneAudioError.unexpectedLinkInAudioStorage
             }
-            if isDirectory(child) {
+            let fileType = st.st_mode & S_IFMT
+            if fileType == S_IFLNK {
+                throw PhoneAudioError.unexpectedLinkInAudioStorage
+            }
+            let expectedChild = canonicalParent.appendingPathComponent(child.lastPathComponent).standardizedFileURL
+            guard child.resolvingSymlinksInPath().standardizedFileURL == expectedChild else {
+                throw PhoneAudioError.unexpectedLinkInAudioStorage
+            }
+            if fileType == S_IFDIR {
                 total += try directoryBytes(child)
-            } else {
-                let attrs = try FileManager.default.attributesOfItem(atPath: child.path)
-                total += (attrs[.size] as? NSNumber)?.int64Value ?? 0
+            } else if fileType == S_IFREG {
+                total += Int64(st.st_size)
             }
         }
         return total
@@ -196,27 +213,50 @@ public final class PhoneAudioStore: @unchecked Sendable {
 
     private func clear(directory: URL) throws {
         for child in try children(of: directory) {
-            try erase(parent: directory, child: child)
+            try erase(parent: directory, child: child, requireDirectory: false)
         }
     }
 
-    private func erase(parent: URL, child: URL) throws {
+    private func erase(parent: URL, child: URL, requireDirectory: Bool = false) throws {
         let canonicalParent = parent.resolvingSymlinksInPath().standardizedFileURL
-        let resolvedParent = child.resolvingSymlinksInPath().deletingLastPathComponent().standardizedFileURL
-        guard resolvedParent == canonicalParent else {
+        let lexicalParent = child.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
+        guard lexicalParent == canonicalParent else {
+            throw PhoneAudioError.outsideManagedRoot
+        }
+        var st = stat()
+        guard lstat(child.path, &st) == 0 else {
+            if errno == ENOENT { return }
             throw PhoneAudioError.unexpectedLinkInAudioStorage
         }
-        if isDirectory(child) {
-            try clear(directory: child)
+        let fileType = st.st_mode & S_IFMT
+        if fileType == S_IFLNK {
+            throw PhoneAudioError.unexpectedLinkInAudioStorage
         }
-        if FileManager.default.fileExists(atPath: child.path) {
-            try FileManager.default.removeItem(at: child)
+        let expectedChild = canonicalParent.appendingPathComponent(child.lastPathComponent).standardizedFileURL
+        guard child.resolvingSymlinksInPath().standardizedFileURL == expectedChild else {
+            throw PhoneAudioError.unexpectedLinkInAudioStorage
+        }
+        if requireDirectory && fileType != S_IFDIR {
+            throw PhoneAudioError.unexpectedLinkInAudioStorage
+        }
+        if fileType == S_IFDIR {
+            try clear(directory: child)
+            if rmdir(child.path) != 0 && errno != ENOENT {
+                throw PhoneAudioError.unexpectedLinkInAudioStorage
+            }
+        } else if fileType == S_IFREG {
+            if unlink(child.path) != 0 && errno != ENOENT {
+                throw PhoneAudioError.notARegularFile
+            }
+        } else {
+            throw PhoneAudioError.unexpectedLinkInAudioStorage
         }
     }
 
     private func isDirectory(_ url: URL) -> Bool {
-        var isDir: ObjCBool = false
-        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) && isDir.boolValue
+        var st = stat()
+        guard lstat(url.path, &st) == 0 else { return false }
+        return (st.st_mode & S_IFMT) == S_IFDIR
     }
 }
 

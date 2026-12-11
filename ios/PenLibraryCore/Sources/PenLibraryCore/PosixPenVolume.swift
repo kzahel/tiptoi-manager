@@ -39,6 +39,7 @@ public struct PosixReadBackDiagnostics: Equatable, Hashable, Sendable {
     public let lastReadUsedNoCache: Bool?
     public let lastNoCacheErrno: Int32?
     public let renameUsedExclusivePrimitive: Bool?
+    public let lastRenameUsedLinkAt: Bool?
     public let lastRenameFallbackUsedCoordinator: Bool?
 
     public init(
@@ -47,6 +48,7 @@ public struct PosixReadBackDiagnostics: Equatable, Hashable, Sendable {
         lastReadUsedNoCache: Bool? = nil,
         lastNoCacheErrno: Int32? = nil,
         renameUsedExclusivePrimitive: Bool? = nil,
+        lastRenameUsedLinkAt: Bool? = nil,
         lastRenameFallbackUsedCoordinator: Bool? = nil
     ) {
         self.noCacheAttempts = noCacheAttempts
@@ -54,6 +56,7 @@ public struct PosixReadBackDiagnostics: Equatable, Hashable, Sendable {
         self.lastReadUsedNoCache = lastReadUsedNoCache
         self.lastNoCacheErrno = lastNoCacheErrno
         self.renameUsedExclusivePrimitive = renameUsedExclusivePrimitive
+        self.lastRenameUsedLinkAt = lastRenameUsedLinkAt
         self.lastRenameFallbackUsedCoordinator = lastRenameFallbackUsedCoordinator
     }
 }
@@ -163,21 +166,22 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         var lastReadUsedNoCache: Bool? = nil
         var lastNoCacheErrno: Int32? = nil
         var renameUsedExclusivePrimitive: Bool? = nil
+        var lastRenameUsedLinkAt: Bool? = nil
         var lastRenameFallbackUsedCoordinator: Bool? = nil
     }
 
     private static let fat32FallbackAllowedFilesystemTypes: Set<String> = [
         "msdos",
         "exfat",
-        "userfs",
-        "lifs",
     ]
 
     private let state = LockedBox(State())
     private let mutationLock = NSLock()
     private let forceNoCacheErrno: Int32?
     private let forceRenameExclErrno: Int32?
+    private let forceLinkAtErrno: Int32?
     private let forceFilesystemTypeName: String?
+    private let forceMountFlags: UInt32?
     private let onAfterConflictScanBeforeSourceStat: (@Sendable () -> Void)?
     private let onBeforePostRenameStat: (@Sendable () -> Void)?
 
@@ -191,7 +195,9 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         self.init(
             forceNoCacheErrno: forceNoCacheErrno,
             forceRenameExclErrno: forceRenameExclErrno,
+            forceLinkAtErrno: nil,
             forceFilesystemTypeName: nil,
+            forceMountFlags: nil,
             onAfterConflictScanBeforeSourceStat: nil,
             onBeforePostRenameStat: nil
         )
@@ -200,13 +206,17 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
     internal init(
         forceNoCacheErrno: Int32? = nil,
         forceRenameExclErrno: Int32? = nil,
+        forceLinkAtErrno: Int32? = nil,
         forceFilesystemTypeName: String? = nil,
+        forceMountFlags: UInt32? = nil,
         onAfterConflictScanBeforeSourceStat: (@Sendable () -> Void)? = nil,
         onBeforePostRenameStat: (@Sendable () -> Void)? = nil
     ) {
         self.forceNoCacheErrno = forceNoCacheErrno
         self.forceRenameExclErrno = forceRenameExclErrno
+        self.forceLinkAtErrno = forceLinkAtErrno
         self.forceFilesystemTypeName = forceFilesystemTypeName
+        self.forceMountFlags = forceMountFlags
         self.onAfterConflictScanBeforeSourceStat = onAfterConflictScanBeforeSourceStat
         self.onBeforePostRenameStat = onBeforePostRenameStat
     }
@@ -226,6 +236,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
                 lastReadUsedNoCache: s.lastReadUsedNoCache,
                 lastNoCacheErrno: s.lastNoCacheErrno,
                 renameUsedExclusivePrimitive: s.renameUsedExclusivePrimitive,
+                lastRenameUsedLinkAt: s.lastRenameUsedLinkAt,
                 lastRenameFallbackUsedCoordinator: s.lastRenameFallbackUsedCoordinator
             )
         }
@@ -258,15 +269,13 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         else {
             return false
         }
-        if let expectedURL {
-            let normalized = expectedURL.standardizedFileURL
-            var pathStat = stat()
-            guard stat(normalized.path, &pathStat) == 0,
-                  (pathStat.st_mode & S_IFMT) == S_IFDIR,
-                  FileIdentity(pathStat) == FileIdentity(pinnedStat)
-            else {
-                return false
-            }
+        let targetURL = (expectedURL ?? mount.rootURL).standardizedFileURL
+        var pathStat = stat()
+        guard stat(targetURL.path, &pathStat) == 0,
+              (pathStat.st_mode & S_IFMT) == S_IFDIR,
+              FileIdentity(pathStat) == FileIdentity(pinnedStat)
+        else {
+            return false
         }
         // Confirm the pinned directory is still traversable (catches unmounted/stale USB volumes).
         return (try? readDirectoryNames(dirfd: dir.fd)) != nil
@@ -283,7 +292,17 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
     }
 
     public func unmount(treeId: String) {
+        unmount(treeId: treeId, ifTokenMatches: nil)
+    }
+
+    /// Unmounts `treeId` only when its currently mounted token matches `expectedToken`
+    /// (or unconditionally when `expectedToken == nil`), preventing a retired lease from
+    /// unmounting a newer mount registered under the same `treeId`.
+    public func unmount(treeId: String, ifTokenMatches expectedToken: String?) {
         state.withLock { s in
+            if let expectedToken, let current = s.mounts[treeId], current.token != expectedToken {
+                return
+            }
             s.mounts.removeValue(forKey: treeId)
             s.docs = s.docs.filter { $0.value.treeId != treeId }
         }
@@ -579,98 +598,141 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
             if rc == 0 {
                 state.withLock {
                     $0.renameUsedExclusivePrimitive = true
+                    $0.lastRenameUsedLinkAt = false
                     $0.lastRenameFallbackUsedCoordinator = nil
                 }
             } else if err == EEXIST {
                 // Atomic kernel refusal: never fall back on EEXIST!
                 state.withLock {
                     $0.renameUsedExclusivePrimitive = true
+                    $0.lastRenameUsedLinkAt = false
                     $0.lastRenameFallbackUsedCoordinator = nil
                 }
                 return nil
             } else if err == ENOTSUP || err == EINVAL {
-                // Inspect the mounted volume filesystem type via fstatfs(dir.fd).
-                // APFS/HFS+/local POSIX filesystems MUST support atomic RENAME_EXCL and fail closed here.
-                // Only external FAT32/userfs volumes (msdos, exfat, userfs, lifs) lacking an atomic
-                // no-replace rename syscall (and lacking hard links) may use the coordinated fallback.
-                let fsType = try filesystemTypeName(dirfd: dir.fd)
-                guard Self.fat32FallbackAllowedFilesystemTypes.contains(fsType) else {
-                    throw PosixVolumeError.posixFailure(operation: "renameatx_np", code: err)
+                // Step 1: Try atomic hard-link (`linkat`) + `unlinkat`.
+                // `linkat` atomically fails with EEXIST if `newName` already exists without ever overwriting.
+                let linkRc: Int32
+                let linkErr: Int32
+                #if DEBUG
+                if let forcedLink = forceLinkAtErrno {
+                    linkRc = -1
+                    linkErr = forcedLink
+                } else {
+                    linkRc = linkat(dir.fd, record.name, dir.fd, newName, 0)
+                    linkErr = linkRc == 0 ? 0 : errno
                 }
+                #else
+                linkRc = linkat(dir.fd, record.name, dir.fd, newName, 0)
+                linkErr = linkRc == 0 ? 0 : errno
+                #endif
 
-                let mountRootURL = state.withLock { $0.mounts[record.treeId]?.rootURL }
-                guard let rootURL = mountRootURL else {
-                    throw PosixVolumeError.unknownTree(record.treeId)
-                }
+                if linkRc == 0 {
+                    while unlinkat(dir.fd, record.name, 0) != 0 {
+                        let unlinkErr = errno
+                        if unlinkErr == EINTR { continue }
+                        if unlinkErr == ENOENT { break }
+                        throw RenamedEntryUnavailable(underlying: PosixVolumeError.posixFailure(operation: "unlinkat(linkatFallback)", code: unlinkErr))
+                    }
+                    state.withLock {
+                        $0.renameUsedExclusivePrimitive = true
+                        $0.lastRenameUsedLinkAt = true
+                        $0.lastRenameFallbackUsedCoordinator = false
+                    }
+                } else if linkErr == EEXIST {
+                    state.withLock {
+                        $0.renameUsedExclusivePrimitive = true
+                        $0.lastRenameUsedLinkAt = true
+                        $0.lastRenameFallbackUsedCoordinator = false
+                    }
+                    return nil
+                } else if linkErr == ENOTSUP || linkErr == EPERM || linkErr == EINVAL {
+                    // Step 2: Hard links are unsupported by this filesystem (e.g. FAT32/exFAT/userfs).
+                    // Allow the coordinated fallback ONLY when fstatfs confirms a non-local/removable
+                    // mount ((f_flags & MNT_LOCAL) == 0) or an explicit msdos/exfat filesystem.
+                    // Local non-FAT32 filesystems MUST fail closed.
+                    guard try isEligibleForCoordinatedFat32Fallback(dirfd: dir.fd) else {
+                        throw PosixVolumeError.posixFailure(operation: "renameatx_np", code: err)
+                    }
 
-                // Coordinate writing both stage and destination URLs with Files/userfsd alongside
-                // mutationLock, fstatat(ENOENT), case-insensitive directory scan, stage (st_dev, st_ino)
-                // recheck, and renameat.
-                let stageURL = rootURL.appendingPathComponent(record.name, isDirectory: false)
-                let destURL = rootURL.appendingPathComponent(newName, isDirectory: false)
-                let coordinator = NSFileCoordinator(filePresenter: nil)
-                var coordError: NSError?
-                var fallbackOutcome: Result<Bool, Error> = .success(false)
-                var coordinatorRan = false
+                    let mountRootURL = state.withLock { $0.mounts[record.treeId]?.rootURL }
+                    guard let rootURL = mountRootURL else {
+                        throw PosixVolumeError.unknownTree(record.treeId)
+                    }
 
-                coordinator.coordinate(
-                    writingItemAt: stageURL,
-                    options: .forMoving,
-                    writingItemAt: destURL,
-                    options: .forReplacing,
-                    error: &coordError
-                ) { _, _ in
-                    coordinatorRan = true
-                    do {
-                        var dstStat = stat()
-                        if fstatat(dir.fd, newName, &dstStat, AT_SYMLINK_NOFOLLOW) == 0 {
-                            fallbackOutcome = .success(false)
-                            return
-                        }
-                        let statErr = errno
-                        guard statErr == ENOENT else {
-                            fallbackOutcome = .failure(PosixVolumeError.posixFailure(operation: "fstatat(renameFallback)", code: statErr))
-                            return
-                        }
-                        if try self.hasCaseInsensitiveChild(in: dir.fd, named: newName, excludingExact: record.name) {
-                            fallbackOutcome = .success(false)
-                            return
-                        }
-                        var recheckSrc = stat()
-                        guard fstatat(dir.fd, record.name, &recheckSrc, AT_SYMLINK_NOFOLLOW) == 0,
-                              (recheckSrc.st_mode & S_IFMT) == S_IFREG,
-                              FileIdentity(recheckSrc) == record.identity
-                        else {
-                            fallbackOutcome = .success(false)
-                            return
-                        }
-                        guard renameat(dir.fd, record.name, dir.fd, newName) == 0 else {
-                            let renameErr = errno
-                            if renameErr == EEXIST {
+                    // Coordinate writing both stage and destination URLs with Files/userfsd alongside
+                    // mutationLock, fstatat(ENOENT), case-insensitive directory scan, stage (st_dev, st_ino)
+                    // recheck, and renameat.
+                    let stageURL = rootURL.appendingPathComponent(record.name, isDirectory: false)
+                    let destURL = rootURL.appendingPathComponent(newName, isDirectory: false)
+                    let coordinator = NSFileCoordinator(filePresenter: nil)
+                    var coordError: NSError?
+                    var fallbackOutcome: Result<Bool, Error> = .success(false)
+                    var coordinatorRan = false
+
+                    coordinator.coordinate(
+                        writingItemAt: stageURL,
+                        options: .forMoving,
+                        writingItemAt: destURL,
+                        options: .forReplacing,
+                        error: &coordError
+                    ) { _, _ in
+                        coordinatorRan = true
+                        do {
+                            var dstStat = stat()
+                            if fstatat(dir.fd, newName, &dstStat, AT_SYMLINK_NOFOLLOW) == 0 {
                                 fallbackOutcome = .success(false)
                                 return
                             }
-                            fallbackOutcome = .failure(PosixVolumeError.posixFailure(operation: "renameat", code: renameErr))
-                            return
+                            let statErr = errno
+                            guard statErr == ENOENT else {
+                                fallbackOutcome = .failure(PosixVolumeError.posixFailure(operation: "fstatat(renameFallback)", code: statErr))
+                                return
+                            }
+                            if try self.hasCaseInsensitiveChild(in: dir.fd, named: newName, excludingExact: record.name) {
+                                fallbackOutcome = .success(false)
+                                return
+                            }
+                            var recheckSrc = stat()
+                            guard fstatat(dir.fd, record.name, &recheckSrc, AT_SYMLINK_NOFOLLOW) == 0,
+                                  (recheckSrc.st_mode & S_IFMT) == S_IFREG,
+                                  FileIdentity(recheckSrc) == record.identity
+                            else {
+                                fallbackOutcome = .success(false)
+                                return
+                            }
+                            guard renameat(dir.fd, record.name, dir.fd, newName) == 0 else {
+                                let renameErr = errno
+                                if renameErr == EEXIST {
+                                    fallbackOutcome = .success(false)
+                                    return
+                                }
+                                fallbackOutcome = .failure(PosixVolumeError.posixFailure(operation: "renameat", code: renameErr))
+                                return
+                            }
+                            fallbackOutcome = .success(true)
+                        } catch {
+                            fallbackOutcome = .failure(error)
                         }
-                        fallbackOutcome = .success(true)
-                    } catch {
-                        fallbackOutcome = .failure(error)
                     }
-                }
 
-                if let coordError {
-                    throw PosixVolumeError.posixFailure(operation: "NSFileCoordinator(renameFallback)", code: Int32(coordError.code))
+                    if let coordError {
+                        throw PosixVolumeError.posixFailure(operation: "NSFileCoordinator(renameFallback)", code: Int32(coordError.code))
+                    }
+                    guard coordinatorRan else {
+                        throw PosixVolumeError.posixFailure(operation: "NSFileCoordinator(renameFallback)", code: ECANCELED)
+                    }
+                    state.withLock {
+                        $0.renameUsedExclusivePrimitive = false
+                        $0.lastRenameUsedLinkAt = false
+                        $0.lastRenameFallbackUsedCoordinator = true
+                    }
+                    let moved = try fallbackOutcome.get()
+                    guard moved else { return nil }
+                } else {
+                    // Unexpected linkat failure (e.g. EIO, ENOSPC, EACCES) -> fail closed!
+                    throw PosixVolumeError.posixFailure(operation: "linkat", code: linkErr)
                 }
-                guard coordinatorRan else {
-                    throw PosixVolumeError.posixFailure(operation: "NSFileCoordinator(renameFallback)", code: ECANCELED)
-                }
-                state.withLock {
-                    $0.renameUsedExclusivePrimitive = false
-                    $0.lastRenameFallbackUsedCoordinator = true
-                }
-                let moved = try fallbackOutcome.get()
-                guard moved else { return nil }
             } else {
                 // Never fall back for unexpected errors (e.g. EIO, EACCES, EXDEV).
                 throw PosixVolumeError.posixFailure(operation: "renameatx_np", code: err)
@@ -820,21 +882,31 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         code == ENOTSUP
     }
 
-    private func filesystemTypeName(dirfd: Int32) throws -> String {
-        #if DEBUG
-        if let forced = forceFilesystemTypeName {
-            return forced.lowercased()
-        }
-        #endif
+    private func filesystemInfo(dirfd: Int32) throws -> (typeName: String, flags: UInt32) {
         var sfs = statfs()
         guard fstatfs(dirfd, &sfs) == 0 else {
             throw PosixVolumeError.posixFailure(operation: "fstatfs(renameFallback)", code: errno)
         }
-        return withUnsafePointer(to: &sfs.f_fstypename) { ptr in
+        let realType = withUnsafePointer(to: &sfs.f_fstypename) { ptr in
             ptr.withMemoryRebound(to: CChar.self, capacity: Int(MFSTYPENAMELEN)) {
                 String(cString: $0).lowercased()
             }
         }
+        let realFlags = sfs.f_flags
+        #if DEBUG
+        let typeName = forceFilesystemTypeName?.lowercased() ?? realType
+        let flags = forceMountFlags ?? realFlags
+        return (typeName, flags)
+        #else
+        return (realType, realFlags)
+        #endif
+    }
+
+    private func isEligibleForCoordinatedFat32Fallback(dirfd: Int32) throws -> Bool {
+        let info = try filesystemInfo(dirfd: dirfd)
+        let isNonLocal = (info.flags & UInt32(MNT_LOCAL)) == 0
+        let isFatFilesystem = Self.fat32FallbackAllowedFilesystemTypes.contains(info.typeName)
+        return isNonLocal || isFatFilesystem
     }
 
     private static func openPinnedDirectory(at url: URL) -> (PinnedDirectory?, Int32?) {

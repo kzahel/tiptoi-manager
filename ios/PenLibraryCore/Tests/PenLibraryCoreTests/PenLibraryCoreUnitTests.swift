@@ -1171,9 +1171,10 @@ struct PenLibraryCoreUnitTests {
         let library = LibraryStore(directory: dir, metadata: meta, transport: SecureHttpTransport())
         library.load()
 
-        // 1. Same filename + conflicting audio ID MUST NOT match the catalog entry.
+        // 1. Same filename + conflicting audio ID (or nil audio ID from corrupt header) MUST NOT match catalog entry.
         #expect(library.catalogEntry(filename: "Story.gme", id: 100)?.id == 100)
         #expect(library.catalogEntry(filename: "Story.gme", id: 555) == nil)
+        #expect(library.catalogEntry(filename: "Story.gme", id: nil) == nil)
         #expect(library.books(filename: "Story.gme", id: 555).isEmpty)
 
         // 2. Official companions sharing one audio ID stay distinct by filename + audio ID.
@@ -1279,5 +1280,75 @@ struct PenLibraryCoreUnitTests {
         #expect(phone.backups.all.count == 1)
         #expect(phone.backups.all.first?.directory.lastPathComponent == "pen2-backup")
         #expect(phone.state.value.backups.count == 1)
+    }
+
+    @Test func symlinkedBackupDirectoryIgnoredByLoaderAndRefusedByErase() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let phone = PhoneStorageStore(directory: dir, retention: .keep)
+        let bytes = makeGme(id: 305, length: 64)
+        let sha = GmeFormat.sha256Hex(bytes)
+
+        // Create a real sibling backup inside pen-backups/.
+        let siblingDir = phone.backups.directory.appendingPathComponent("real-sibling", isDirectory: true)
+        try FileManager.default.createDirectory(at: siblingDir, withIntermediateDirectories: true)
+        try bytes.write(to: siblingDir.appendingPathComponent("content.gme"))
+        let siblingBackup = RemovalBackup(
+            directory: siblingDir,
+            filename: "RealBook.gme",
+            size: Int64(bytes.count),
+            audioId: 305,
+            sourceDate: nil,
+            fingerprint: String(repeating: "a", count: 64),
+            sha256: sha,
+            savedAt: 1000,
+            identityKey: "pen-1"
+        )
+        try siblingBackup.saveManifest()
+
+        // Create an outside backup directory too.
+        let outsideDir = dir.appendingPathComponent("outside-precious", isDirectory: true)
+        try FileManager.default.createDirectory(at: outsideDir, withIntermediateDirectories: true)
+        try bytes.write(to: outsideDir.appendingPathComponent("content.gme"))
+        try RemovalBackup(
+            directory: outsideDir,
+            filename: "Outside.gme",
+            size: Int64(bytes.count),
+            audioId: 306,
+            sourceDate: nil,
+            fingerprint: String(repeating: "b", count: 64),
+            sha256: sha,
+            savedAt: 2000
+        ).saveManifest()
+
+        // Plant symlinks inside pen-backups/: one pointing to the sibling backup and one pointing outside.
+        let siblingSymlink = phone.backups.directory.appendingPathComponent("evil-sibling-link")
+        let outsideSymlink = phone.backups.directory.appendingPathComponent("evil-outside-link")
+        try FileManager.default.createSymbolicLink(at: siblingSymlink, withDestinationURL: siblingDir)
+        try FileManager.default.createSymbolicLink(at: outsideSymlink, withDestinationURL: outsideDir)
+
+        // 1. Loader MUST ignore both symlinked backup directories and load ONLY real-sibling.
+        phone.backups.load()
+        #expect(phone.backups.all.count == 1)
+        #expect(phone.backups.all.first?.directory.lastPathComponent == "real-sibling")
+
+        // 2. deleteBackupDirectory MUST refuse to follow or delete either symlink (and leave targets intact).
+        #expect(throws: PhoneAudioError.unexpectedLinkInAudioStorage) {
+            try phone.deleteBackupDirectory(id: "evil-sibling-link")
+        }
+        #expect(throws: PhoneAudioError.unexpectedLinkInAudioStorage) {
+            try phone.deleteBackupDirectory(id: "evil-outside-link")
+        }
+        #expect(FileManager.default.fileExists(atPath: siblingDir.appendingPathComponent("content.gme").path))
+        #expect(FileManager.default.fileExists(atPath: siblingDir.appendingPathComponent("backup.json").path))
+        #expect(FileManager.default.fileExists(atPath: outsideDir.appendingPathComponent("content.gme").path))
+
+        // 3. clearAll MUST also refuse symlinks rather than recursing into the sibling or outside targets.
+        #expect(throws: PhoneAudioError.unexpectedLinkInAudioStorage) {
+            try phone.clearAll()
+        }
+        #expect(FileManager.default.fileExists(atPath: siblingDir.appendingPathComponent("content.gme").path))
+        #expect(FileManager.default.fileExists(atPath: outsideDir.appendingPathComponent("content.gme").path))
     }
 }

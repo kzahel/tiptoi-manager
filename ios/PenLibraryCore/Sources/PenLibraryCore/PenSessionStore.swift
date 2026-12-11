@@ -232,6 +232,7 @@ public final class PenSessionStore: PenCommitGate, @unchecked Sendable {
     private struct InternalState {
         var treeId: String?
         var pen: PenVolumeSnapshot?
+        var mountToken: String?
         var realSelection: String?
         var demoSelection: String?
         var connectionId: String
@@ -350,6 +351,7 @@ public final class PenSessionStore: PenCommitGate, @unchecked Sendable {
             internalState.connectionId = UUID().uuidString.lowercased()
             internalState.connectionEpoch &+= 1
             internalState.pen = nil
+            internalState.mountToken = nil
             internalState.dismissedTapAudioIds.removeAll()
             publishLocked()
         }
@@ -359,7 +361,8 @@ public final class PenSessionStore: PenCommitGate, @unchecked Sendable {
     public func record(
         snapshot: PenVolumeSnapshot,
         select: Bool? = nil,
-        expectedConnectionId: String? = nil
+        expectedConnectionId: String? = nil,
+        mountToken: String? = nil
     ) throws -> PenProfile? {
         try withLock {
             if let expectedConnectionId, internalState.connectionId != expectedConnectionId {
@@ -375,6 +378,16 @@ public final class PenSessionStore: PenCommitGate, @unchecked Sendable {
             } else {
                 changedIdentity = false
             }
+            let changedMount: Bool
+            if let mountToken {
+                if let currentMountToken = internalState.mountToken {
+                    changedMount = currentMountToken != mountToken
+                } else {
+                    changedMount = internalState.pen != nil
+                }
+            } else {
+                changedMount = false
+            }
 
             let profile = try profiles.observe(
                 identity: snapshot.identity,
@@ -385,12 +398,17 @@ public final class PenSessionStore: PenCommitGate, @unchecked Sendable {
                 now: clock(),
                 totalBytes: snapshot.total
             )
-            if changedIdentity {
+            if changedIdentity || changedMount {
                 internalState.connectionId = UUID().uuidString.lowercased()
                 internalState.connectionEpoch &+= 1
                 internalState.dismissedTapAudioIds.removeAll()
             } else if wasDisconnected {
                 internalState.connectionEpoch &+= 1
+            }
+            if let mountToken {
+                internalState.mountToken = mountToken
+            } else if changedIdentity {
+                internalState.mountToken = nil
             }
             internalState.pen = snapshot.withConnectionId(internalState.connectionId)
             internalState.treeId = snapshot.treeId

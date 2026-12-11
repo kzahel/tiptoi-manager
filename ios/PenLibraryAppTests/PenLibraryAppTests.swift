@@ -397,6 +397,7 @@ final class PenLibraryAppTests: XCTestCase {
         try await waitUntil { !model.isSavingLocalGmeOffline && model.phoneState.backups.contains(where: { $0.filename == "OfflineStory.gme" }) }
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: offlineStaged.path), "Offline save must clean up staged file in defer")
+        XCTAssertEqual(model.phoneState.audioUsage.temporary, 0, "Staged temporary file must be removed before publishing storage usage")
         let savedBackup = try XCTUnwrap(model.phoneState.backups.first { $0.filename == "OfflineStory.gme" })
         XCTAssertTrue(savedBackup.isCustomImport)
 
@@ -500,6 +501,249 @@ final class PenLibraryAppTests: XCTestCase {
         XCTAssertNotEqual(en.transferRecentSubtitle(failedItem), de.transferRecentSubtitle(failedItem))
     }
 
+    // MARK: - M4 Slice 3.3 Follow-Up Review Regression Tests
+
+    func testDeferredReconnectRetriesWhenPhoneOnlyTransferQueueDrains() async throws {
+        struct PathBookmarkBridge: BookmarkPlatformBridge, Sendable {
+            func createBookmarkData(for url: URL) throws -> Data { Data(url.path.utf8) }
+            func resolveBookmarkData(_ data: Data) throws -> (url: URL, isStale: Bool) {
+                (URL(fileURLWithPath: String(decoding: data, as: UTF8.self)), false)
+            }
+            func startAccessing(_: URL) -> Bool { true }
+            func stopAccessing(_: URL) {}
+        }
+
+        let model = AppModel(
+            storageRoot: tempDir,
+            preferences: InMemoryPreferences(),
+            transport: SecureHttpTransport(),
+            executionHooks: NoopTransferExecutionHooks(),
+            bookmarkBridge: PathBookmarkBridge(),
+            processArguments: ["--language", "en"]
+        )
+        model.start()
+
+        let penDir = tempDir.appendingPathComponent("usb-pen-reconnect", isDirectory: true)
+        let movedOldDir = tempDir.appendingPathComponent("usb-pen-old", isDirectory: true)
+        try FileManager.default.createDirectory(at: penDir, withIntermediateDirectories: true)
+        try Self.makeTestTiptoiLog(serial: "DEFER-PEN-1").write(to: penDir.appendingPathComponent(".tiptoi.log"))
+        try Self.makeTestGme(productId: 123).write(to: penDir.appendingPathComponent("Book.gme"))
+
+        let saved = try model.bookmarks.saveBookmark(for: penDir, id: "bookmark-defer-1", displayName: "tiptoi")
+        model.reconnectSavedBookmarks()
+        try await waitUntil { model.sessionState.writablePen != nil && !model.isScanningPen }
+
+        let initialToken = try XCTUnwrap(model.posixVolume.mountToken(for: saved.id))
+        let initialEpoch = model.sessionState.connectionEpoch
+
+        // Make the active mount unhealthy by moving the pinned directory aside and recreating a fresh
+        // valid pen directory at the exact same bookmark path (simulating USB unplug/replug).
+        try FileManager.default.moveItem(at: penDir, to: movedOldDir)
+        try FileManager.default.createDirectory(at: penDir, withIntermediateDirectories: true)
+        try Self.makeTestTiptoiLog(serial: "DEFER-PEN-1").write(to: penDir.appendingPathComponent(".tiptoi.log"))
+        try Self.makeTestGme(productId: 123).write(to: penDir.appendingPathComponent("Book.gme"))
+        XCTAssertFalse(model.posixVolume.isMountHealthy(treeId: saved.id))
+
+        // Start a phone-only (non-mount-leased!) transfer on TransferQueue.
+        let started = expectation(description: "phone-only transfer running")
+        let release = DispatchSemaphore(value: 0)
+        _ = model.transferQueue.enqueue(action: "Download", actionKind: .download, filename: "PhoneOnly.gme", title: "Phone Only") { _ in
+            started.fulfill()
+            release.wait()
+            return "Saved offline"
+        }
+        await fulfillment(of: [started], timeout: 5.0)
+        XCTAssertFalse(model.mountRegistry.hasActiveTransfers(), "Phone-only transfer must not hold a mount lease")
+
+        // Trigger reconnect while unhealthy mount + phone-only transfer active -> must defer!
+        model.reconnectSavedBookmarks()
+        XCTAssertEqual(model.posixVolume.mountToken(for: saved.id), initialToken)
+        XCTAssertFalse(model.isScanningPen)
+
+        // Release the phone-only transfer -> TransferQueue idle notification MUST trigger deferred reconnect!
+        release.signal()
+        try await waitUntil {
+            !model.transferSnapshot.isBusy &&
+                !model.isScanningPen &&
+                model.posixVolume.mountToken(for: saved.id) != initialToken &&
+                model.posixVolume.isMountHealthy(treeId: saved.id, expectedURL: penDir)
+        }
+        XCTAssertGreaterThan(model.sessionState.connectionEpoch, initialEpoch, "Fresh remount of same pen must bump connectionEpoch")
+        model.mountRegistry.retire()
+    }
+
+    func testLocalGmePickerDismissalPreservesCapturedPenTargetAndSamePenRemountInvalidatesIt() async throws {
+        let model = makeModel(args: ["--language", "en"])
+        model.mountSyntheticDebugPen(serial: "PICKER-PEN-1")
+        let initialEpoch = model.sessionState.connectionEpoch
+
+        let customURL = tempDir.appendingPathComponent("MyCustom.gme")
+        try Self.makeTestGme(productId: 505).write(to: customURL)
+
+        // 1. Open picker -> captures pen target.
+        model.beginLocalGmeImport()
+        XCTAssertTrue(model.showLocalGmeImporter)
+
+        // 2. Simulate SwiftUI .fileImporter sequence: isPresented flips to false BEFORE onCompletion runs!
+        model.showLocalGmeImporter = false
+        model.handleLocalGmePickerResult(.success([customURL]))
+
+        try await waitUntil { model.inspectedLocalGme != nil }
+        let inspected = try XCTUnwrap(model.inspectedLocalGme)
+        let capturedTarget = try XCTUnwrap(inspected.confirmationTarget, "Captured pen target must survive picker dismissal into onCompletion")
+        XCTAssertEqual(capturedTarget.connectionEpoch, initialEpoch)
+        XCTAssertEqual(model.verdictForLocalGme(inspected), .readyToInstall)
+
+        // 3. Freshly remount the EXACT SAME pen (same serial, same treeId, same fingerprint) ->
+        //    connectionEpoch MUST bump and invalidate the previously captured confirmation target!
+        model.mountSyntheticDebugPen(serial: "PICKER-PEN-1")
+        XCTAssertGreaterThan(model.sessionState.connectionEpoch, initialEpoch)
+        XCTAssertFalse(model.isConfirmationTargetValid(capturedTarget))
+        XCTAssertEqual(model.verdictForLocalGme(inspected), .penChanged)
+        XCTAssertFalse(model.installInspectedLocalGme(inspected))
+        XCTAssertFalse(model.transferSnapshot.isBusy)
+
+        model.dismissInspectedLocalGme()
+        model.unmountSyntheticDebugPen()
+    }
+
+    func testCorruptNilAudioIdPenFileDoesNotBindToOfficialCatalogActions() throws {
+        let officialBytes = Self.makeTestGme(productId: 100)
+        let csv = "100,1,https://cdn.ravensburger.de/db/applications/Story.gme,Story,\(officialBytes.count)\n"
+        try Data(csv.utf8).write(to: tempDir.appendingPathComponent("catalog.csv"))
+
+        let model = makeModel(args: ["--language", "en"])
+        let officialEntry = try XCTUnwrap(model.library.catalogEntry(filename: "Story.gme", id: 100))
+
+        // Seed BOTH a cached official download AND an official backup for Story.gme (id 100).
+        try officialBytes.write(to: model.phone.cacheURL(for: officialEntry))
+        let officialBackupDir = model.phone.backups.directory.appendingPathComponent("official-story-100", isDirectory: true)
+        try FileManager.default.createDirectory(at: officialBackupDir, withIntermediateDirectories: true)
+        try officialBytes.write(to: officialBackupDir.appendingPathComponent("content.gme"))
+        try RemovalBackup(
+            directory: officialBackupDir,
+            filename: "Story.gme",
+            size: Int64(officialBytes.count),
+            audioId: 100,
+            sourceDate: nil,
+            fingerprint: String(repeating: "a", count: 64),
+            sha256: GmeFormat.sha256Hex(officialBytes),
+            savedAt: 1000
+        ).saveManifest()
+        model.phone.backups.load()
+
+        // Create a real pen directory containing a CORRUPT Story.gme (unreadable GME header -> id == nil).
+        let penDir = tempDir.appendingPathComponent("corrupt-pen", isDirectory: true)
+        try FileManager.default.createDirectory(at: penDir, withIntermediateDirectories: true)
+        try Self.makeTestTiptoiLog(serial: "CORRUPT-PEN-1").write(to: penDir.appendingPathComponent(".tiptoi.log"))
+        try Data("not-a-valid-gme-header".utf8).write(to: penDir.appendingPathComponent("Story.gme"))
+
+        _ = model.mountRegistry.activate(treeId: "corrupt-pen", url: penDir, access: nil)
+        let snapshot = try model.storage.scanPen(treeId: "corrupt-pen", details: true)
+        _ = try model.session.record(snapshot: snapshot, select: true, mountToken: model.posixVolume.mountToken(for: "corrupt-pen"))
+
+        let corruptPenFile = try XCTUnwrap(model.sessionState.writablePen?.files.first { $0.name == "Story.gme" })
+        XCTAssertNil(corruptPenFile.id)
+        XCTAssertEqual(corruptPenFile.problem, "unreadable_header")
+
+        // Resolving the corrupt pen file (audioId == nil) MUST NOT bind to the official Story.gme (id 100)
+        // catalog entry, official download, or official backup!
+        let corruptDetail = model.resolveTitleDetail(for: TitleRoute(filename: "Story.gme", audioId: nil))
+        XCTAssertNil(corruptDetail.entry, "Unreadable audioId == nil file must never bind to filename-only catalog entry")
+        XCTAssertNil(corruptDetail.resolvedAudioId)
+        XCTAssertFalse(corruptDetail.isDownloaded)
+        XCTAssertNil(corruptDetail.backup)
+        XCTAssertFalse(corruptDetail.isQueued)
+        XCTAssertEqual(corruptDetail.livePenFile?.docId, corruptPenFile.docId)
+
+        // Conversely, the official title (audioId == 100) MUST NOT bind to the corrupt pen file's remove action!
+        let officialDetail = model.resolveTitleDetail(for: TitleRoute(filename: "Story.gme", audioId: 100))
+        XCTAssertEqual(officialDetail.entry?.id, 100)
+        XCTAssertNil(officialDetail.matchedPenFile)
+        XCTAssertNil(officialDetail.livePenFile)
+        XCTAssertTrue(officialDetail.isDownloaded)
+        XCTAssertEqual(officialDetail.backup?.audioId, 100)
+
+        model.mountRegistry.retire()
+    }
+
+    func testDemoModeBlockedDuringPhoneCleanupAndQueuedCleanupAbortsInDemoMode() async throws {
+        let model = makeModel(args: ["--language", "en"])
+        let gmeBytes = Self.makeTestGme(productId: 250)
+        let entry = CatalogEntry(
+            id: 250,
+            version: "1",
+            url: "https://cdn.ravensburger.de/db/applications/Cleanup.gme",
+            filename: "Cleanup.gme",
+            size: Int64(gmeBytes.count)
+        )
+
+        func seedPhoneFiles() throws -> (download: URL, backupFile: URL) {
+            let dl = model.phone.cacheURL(for: entry)
+            try gmeBytes.write(to: dl)
+            let bDir = model.phone.backups.directory.appendingPathComponent("cleanup-b1", isDirectory: true)
+            try FileManager.default.createDirectory(at: bDir, withIntermediateDirectories: true)
+            let bFile = bDir.appendingPathComponent("content.gme")
+            try gmeBytes.write(to: bFile)
+            try RemovalBackup(
+                directory: bDir,
+                filename: "Cleanup.gme",
+                size: Int64(gmeBytes.count),
+                audioId: 250,
+                sourceDate: nil,
+                fingerprint: String(repeating: "a", count: 64),
+                sha256: GmeFormat.sha256Hex(gmeBytes),
+                savedAt: 1000
+            ).saveManifest()
+            model.phone.load()
+            return (dl, bFile)
+        }
+
+        // 1. Entering Demo mode MUST be rejected while a phone cleanup operation is pending/in flight.
+        _ = try seedPhoneFiles()
+        let hold1 = DispatchSemaphore(value: 0)
+        let entered1 = expectation(description: "bgQueue held 1")
+        model.bgQueue.async {
+            entered1.fulfill()
+            hold1.wait()
+        }
+        await fulfillment(of: [entered1], timeout: 5.0)
+
+        model.clearAllPhoneAudio()
+        XCTAssertEqual(model.activePhoneStorageOperations, 1)
+        XCTAssertTrue(model.hasActiveRealOperations)
+        XCTAssertFalse(model.setDemoMode(true), "Demo entry must be blocked while real phone cleanup is in flight")
+        XCTAssertFalse(model.sessionState.demoMode)
+
+        hold1.signal()
+        try await waitUntil { model.activePhoneStorageOperations == 0 }
+        XCTAssertFalse(model.hasActiveRealOperations)
+        XCTAssertTrue(model.setDemoMode(true))
+        XCTAssertTrue(model.setDemoMode(false))
+
+        // 2. If Demo mode becomes active before a queued phone cleanup executes on bgQueue,
+        //    the queued cleanup MUST abort under session.withNonDemoGuard and leave all real files untouched!
+        let (dl2, bFile2) = try seedPhoneFiles()
+        let hold2 = DispatchSemaphore(value: 0)
+        let entered2 = expectation(description: "bgQueue held 2")
+        model.bgQueue.async {
+            entered2.fulfill()
+            hold2.wait()
+        }
+        await fulfillment(of: [entered2], timeout: 5.0)
+
+        model.clearAllPhoneAudio()
+        XCTAssertEqual(model.activePhoneStorageOperations, 1)
+
+        // Force authoritative Demo state active while clearAllPhoneAudio is queued behind hold2.
+        model.session.setDemo(true)
+        hold2.signal()
+
+        try await waitUntil { model.activePhoneStorageOperations == 0 }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dl2.path), "Queued phone cleanup must not delete downloads once Demo mode is active")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: bFile2.path), "Queued phone cleanup must not delete backups once Demo mode is active")
+    }
+
     // MARK: - Helpers
 
     private func waitUntil(timeout: TimeInterval = 5.0, condition: @escaping @MainActor () -> Bool) async throws {
@@ -511,6 +755,17 @@ final class PenLibraryAppTests: XCTestCase {
             }
             try await Task.sleep(for: .milliseconds(15))
         }
+    }
+
+    private static func makeTestTiptoiLog(serial: String) -> Data {
+        var bytes = Data(repeating: 0, count: 64)
+        let sData = Data(serial.utf8.prefix(16))
+        bytes.replaceSubrange(0..<sData.count, with: sData)
+        let fw = Data("V4.00".utf8)
+        bytes.replaceSubrange(16..<(16 + fw.count), with: fw)
+        let lang = Data("GERMAN".utf8)
+        bytes.replaceSubrange(32..<(32 + lang.count), with: lang)
+        return bytes
     }
 
     private static func makeTestGme(productId: Int) -> Data {

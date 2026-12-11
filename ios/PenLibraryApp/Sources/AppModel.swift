@@ -254,13 +254,14 @@ public final class AppModel {
     public var penSearchQuery: String = ""
     public var penSort: PenSort = .title
 
+    public private(set) var activePhoneStorageOperations: Int = 0
     private var pendingLocalGmeTarget: PenConfirmationTarget? = nil
     private var handedOffLocalGmeIds: Set<UUID> = []
     private var deferredReconnectPending: Bool = false
     private nonisolated let observerBag = ObserverBag()
     private var started = false
     private var bannerDismissTask: Task<Void, Never>?
-    private let bgQueue = DispatchQueue(label: "io.github.kzahel.tiptoimanager.app-bg", qos: .userInitiated)
+    internal let bgQueue = DispatchQueue(label: "io.github.kzahel.tiptoimanager.app-bg", qos: .userInitiated)
 
     #if DEBUG
     private var syntheticPenDir: URL?
@@ -411,9 +412,7 @@ public final class AppModel {
         bindObservers()
         registry.setOnAllLeasesDrained { [weak self] in
             Task { @MainActor [weak self] in
-                guard let self, self.deferredReconnectPending else { return }
-                self.deferredReconnectPending = false
-                self.reconnectSavedBookmarks()
+                self?.retryDeferredReconnectIfReady()
             }
         }
         #if DEBUG
@@ -505,12 +504,13 @@ public final class AppModel {
                 let treeId = saved.id
                 // Mount under the fresh bookmark ID without touching any previous pen's active mount.
                 volumeRef.mount(treeId: treeId, at: resolved.url)
+                let mountToken = volumeRef.mountToken(for: treeId) ?? UUID().uuidString.lowercased()
                 do {
                     let snapshot = try storageRef.scanPen(treeId: treeId, details: true)
                     // Adopt into active-mount registry: retires previous pen mount only after its
                     // in-flight transfers complete (or unmounts immediately if idle).
                     registryRef.adoptMounted(treeId: treeId, url: resolved.url, access: resolved.access)
-                    _ = try sessionRef.record(snapshot: snapshot, select: true)
+                    _ = try sessionRef.record(snapshot: snapshot, select: true, mountToken: mountToken)
                     statsRef.recordPenConnected(knownPenCount: sessionRef.knownProfiles.count)
                     let autoPicks = sessionRef.claimAutoInstallsIfReady(catalog: libraryRef.catalog)
                     Task { @MainActor [weak self] in
@@ -584,73 +584,73 @@ public final class AppModel {
         let sessionRef = session
         let libraryRef = library
         let statsRef = usageStats
+        let queueRef = transferQueue
         let hadConnection = sessionState.pen != nil
         let existingConnId = sessionState.connectionId
 
         isScanningPen = true
         bgQueue.async { [weak self] in
             // Re-check transfer activity on background queue before touching mounts.
-            if let activeTree = registryRef.currentTreeId, registryRef.hasActiveTransfers(for: activeTree) {
+            if let activeTree = registryRef.currentTreeId,
+               (registryRef.hasActiveTransfers(for: activeTree) || queueRef.state.value.isBusy) {
                 let healthy = volumeRef.isMountHealthy(treeId: activeTree)
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     self.isScanningPen = false
                     if !healthy {
                         self.deferredReconnectPending = true
+                        self.retryDeferredReconnectIfReady()
                     }
                 }
                 return
             }
 
             let available = bookmarksRef.resolveAvailableForReconnect(requireSecurityScopedAccess: false)
-            var matched: (resolved: ResolvedBookmark, snapshot: PenVolumeSnapshot, reusedExisting: Bool)?
+            var matched: (resolved: ResolvedBookmark, snapshot: PenVolumeSnapshot, reusedExisting: Bool, mountToken: String?)?
             var deferredDueToBusy = false
 
-            for item in available {
-                if registryRef.isTrackedAndHealthy(treeId: item.id, expectedURL: item.url) {
-                    // Healthy existing mount for the same pen: reuse WITHOUT rotating mountToken!
+            for (index, item) in available.enumerated() {
+                // Atomically check active leases & mount/reuse under ActivePenMountRegistry's lock
+                // so a transfer cannot acquire a lease between checking hasActiveTransfers and mounting.
+                let outcome = registryRef.prepareReconnectMount(treeId: item.id, url: item.url, access: item.access)
+                switch outcome {
+                case .deferredBusy:
+                    deferredDueToBusy = true
+                case .reusedHealthy:
                     if let snapshot = try? storageRef.scanPen(treeId: item.id, details: true) {
-                        matched = (item, snapshot, true)
-                        break
+                        matched = (item, snapshot, true, volumeRef.mountToken(for: item.id))
+                        for remaining in available[(index + 1)...] {
+                            remaining.access.end()
+                        }
+                    }
+                case .mountedFresh(let token):
+                    if let snapshot = try? storageRef.scanPen(treeId: item.id, details: true) {
+                        matched = (item, snapshot, false, token ?? UUID().uuidString.lowercased())
+                        for remaining in available[(index + 1)...] {
+                            remaining.access.end()
+                        }
+                    } else {
+                        registryRef.retire(treeId: item.id)
                     }
                 }
-                if registryRef.hasActiveTransfers(for: item.id) {
-                    deferredDueToBusy = true
-                    item.access.end()
-                    continue
-                }
-                volumeRef.mount(treeId: item.id, at: item.url)
-                if let snapshot = try? storageRef.scanPen(treeId: item.id, details: true) {
-                    matched = (item, snapshot, false)
+                if matched != nil {
                     break
-                } else {
-                    volumeRef.unmount(treeId: item.id)
-                    item.access.end()
                 }
-            }
-            for item in available where item.id != matched?.resolved.id {
-                item.access.end()
             }
 
             if let match = matched {
                 do {
                     guard !sessionRef.state.value.demoMode else {
                         if !match.reusedExisting {
-                            volumeRef.unmount(treeId: match.resolved.id)
+                            registryRef.retire(treeId: match.resolved.id)
                         }
-                        match.resolved.access.end()
                         Task { @MainActor [weak self] in
                             self?.isScanningPen = false
                         }
                         return
                     }
-                    if match.reusedExisting {
-                        // Reuse existing healthy mount & scope, ending the duplicate resolved access token.
-                        _ = registryRef.activate(treeId: match.resolved.id, url: match.resolved.url, access: match.resolved.access)
-                    } else {
-                        registryRef.adoptMounted(treeId: match.resolved.id, url: match.resolved.url, access: match.resolved.access)
-                    }
-                    _ = try sessionRef.record(snapshot: match.snapshot, select: nil)
+                    registryRef.promoteCurrent(treeId: match.resolved.id)
+                    _ = try sessionRef.record(snapshot: match.snapshot, select: nil, mountToken: match.mountToken)
                     if !hadConnection {
                         statsRef.recordPenConnected(knownPenCount: sessionRef.knownProfiles.count)
                     }
@@ -665,8 +665,6 @@ public final class AppModel {
                 } catch {
                     if !match.reusedExisting {
                         registryRef.retire(treeId: match.resolved.id)
-                    } else {
-                        match.resolved.access.end()
                     }
                     Task { @MainActor [weak self] in
                         self?.isScanningPen = false
@@ -678,6 +676,7 @@ public final class AppModel {
                     self.isScanningPen = false
                     if deferredDueToBusy {
                         self.deferredReconnectPending = true
+                        self.retryDeferredReconnectIfReady()
                         return
                     }
                     #if DEBUG
@@ -692,6 +691,16 @@ public final class AppModel {
                 }
             }
         }
+    }
+
+    private func retryDeferredReconnectIfReady() {
+        guard deferredReconnectPending else { return }
+        guard !sessionState.demoMode else { return }
+        guard !isScanningPen else { return }
+        guard !transferQueue.state.value.isBusy else { return }
+        guard !mountRegistry.hasActiveTransfers() else { return }
+        deferredReconnectPending = false
+        reconnectSavedBookmarks()
     }
 
     private func enqueueAutoInstalls(_ picks: [AutoInstallPick]) {
@@ -716,7 +725,8 @@ public final class AppModel {
     public var hasActiveRealOperations: Bool {
         transferQueue.state.value.isBusy ||
             isSavingLocalGmeOffline ||
-            isInspectingLocalGme
+            isInspectingLocalGme ||
+            activePhoneStorageOperations > 0
     }
 
     @discardableResult
@@ -878,66 +888,34 @@ public final class AppModel {
     // MARK: - Cover Overrides
 
     public func setCoverOverride(filename: String, data: Data) {
-        if sessionState.demoMode {
-            showDemoReadOnlyNotice()
-            return
-        }
         let libraryRef = library
         let statsRef = usageStats
-        bgQueue.async { [weak self] in
-            do {
-                _ = try libraryRef.coverOverrides.setOverride(filename: filename, data: data)
-                statsRef.recordCoverOverride()
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    self.showBanner(self.l10n.s("app_cover_saved"))
-                }
-            } catch {
-                let msg = error.localizedDescription
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    self.showBanner(self.l10n.f("app_cover_failed_1_s", msg), isError: true)
-                }
-            }
+        let failTemplate = l10n.s("app_cover_failed_1_s")
+        runPhoneStorageMutation(
+            successBanner: l10n.s("app_cover_saved"),
+            errorMessage: { error in String(format: failTemplate, error.localizedDescription) }
+        ) {
+            _ = try libraryRef.coverOverrides.setOverride(filename: filename, data: data)
+            statsRef.recordCoverOverride()
         }
     }
 
     public func removeCoverOverride(filename: String) {
-        if sessionState.demoMode {
-            showDemoReadOnlyNotice()
-            return
-        }
         let libraryRef = library
-        bgQueue.async { [weak self] in
-            do {
-                _ = try libraryRef.coverOverrides.removeOverride(filename: filename)
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    self.showBanner(self.l10n.s("app_cover_removed"))
-                }
-            } catch {
-                let msg = error.localizedDescription
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    self.showBanner(msg, isError: true)
-                }
-            }
+        runPhoneStorageMutation(successBanner: l10n.s("app_cover_removed")) {
+            _ = try libraryRef.coverOverrides.removeOverride(filename: filename)
         }
     }
 
     public func clearCoverCache() {
         let covers = library.covers
-        bgQueue.async { [weak self] in
+        runPhoneStorageMutation(successBanner: l10n.s("ios_storage_cache_cleared")) {
             covers.clearMemory()
             covers.clearFailures()
             if let urls = try? FileManager.default.contentsOfDirectory(at: covers.directory, includingPropertiesForKeys: nil) {
                 for url in urls where url.pathExtension == "img" {
                     try? FileManager.default.removeItem(at: url)
                 }
-            }
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.showBanner(self.l10n.s("ios_storage_cache_cleared"))
             }
         }
     }
@@ -1174,111 +1152,79 @@ public final class AppModel {
     }
 
     public func deletePhoneDownload(entry: CatalogEntry) {
-        if sessionState.demoMode {
-            showDemoReadOnlyNotice()
-            return
-        }
         let url = phone.cacheURL(for: entry)
         let phoneRef = phone
-        bgQueue.async { [weak self] in
-            do {
-                try phoneRef.deleteDownload(url)
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    self.showBanner(self.l10n.s("msg_phone_download_deleted"))
-                }
-            } catch {
-                let msg = error.localizedDescription
-                Task { @MainActor [weak self] in
-                    self?.showBanner(msg, isError: true)
-                }
-            }
+        runPhoneStorageMutation(successBanner: l10n.s("msg_phone_download_deleted")) {
+            try phoneRef.deleteDownload(url)
         }
     }
 
     public func deleteBackup(_ backup: RemovalBackup) {
-        if sessionState.demoMode {
-            showDemoReadOnlyNotice()
-            return
-        }
         let phoneRef = phone
-        bgQueue.async { [weak self] in
-            do {
-                try phoneRef.deleteBackup(backup)
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    self.showBanner(self.l10n.s("msg_phone_backups_deleted"))
-                }
-            } catch {
-                let msg = error.localizedDescription
-                Task { @MainActor [weak self] in
-                    self?.showBanner(msg, isError: true)
-                }
-            }
+        runPhoneStorageMutation(successBanner: l10n.s("msg_phone_backups_deleted")) {
+            try phoneRef.deleteBackup(backup)
         }
     }
 
     public func deleteTitleBackups(confirmed: RemovalBackup, entry: CatalogEntry?) {
-        if sessionState.demoMode {
-            showDemoReadOnlyNotice()
-            return
-        }
         let phoneRef = phone
-        bgQueue.async { [weak self] in
-            do {
-                try phoneRef.deleteTitleBackups(confirmed: confirmed, entry: entry)
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    self.showBanner(self.l10n.s("msg_phone_backups_deleted"))
-                }
-            } catch {
-                let msg = error.localizedDescription
-                Task { @MainActor [weak self] in
-                    self?.showBanner(msg, isError: true)
-                }
-            }
+        runPhoneStorageMutation(successBanner: l10n.s("msg_phone_backups_deleted")) {
+            try phoneRef.deleteTitleBackups(confirmed: confirmed, entry: entry)
         }
     }
 
     public func clearPhoneDownloads() {
-        if sessionState.demoMode {
-            showDemoReadOnlyNotice()
-            return
-        }
         let phoneRef = phone
-        bgQueue.async { [weak self] in
-            do {
-                try phoneRef.clearDownloads()
-                Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    self.showBanner(self.l10n.s("msg_phone_downloads_deleted_pen_backups_kept"))
-                }
-            } catch {
-                let msg = error.localizedDescription
-                Task { @MainActor [weak self] in
-                    self?.showBanner(msg, isError: true)
-                }
-            }
+        runPhoneStorageMutation(successBanner: l10n.s("msg_phone_downloads_deleted_pen_backups_kept")) {
+            try phoneRef.clearDownloads()
         }
     }
 
     public func clearAllPhoneAudio() {
+        let phoneRef = phone
+        runPhoneStorageMutation(successBanner: l10n.s("msg_all_phone_audio_deleted")) {
+            try phoneRef.clearAll()
+        }
+    }
+
+    /// Runs a local phone-storage mutation serialized with `phone.operationGate` and `session.withNonDemoGuard`
+    /// while incrementing `activePhoneStorageOperations` so entering Demo mode is blocked until cleanup finishes,
+    /// and any already-queued mutation aborts safely if Demo mode became active.
+    private func runPhoneStorageMutation(
+        successBanner: String,
+        errorMessage: (@Sendable (Error) -> String)? = nil,
+        _ work: @escaping @Sendable () throws -> Void
+    ) {
         if sessionState.demoMode {
             showDemoReadOnlyNotice()
             return
         }
+        activePhoneStorageOperations += 1
         let phoneRef = phone
+        let sessionRef = session
         bgQueue.async { [weak self] in
             do {
-                try phoneRef.clearAll()
+                try phoneRef.operationGate.withGate {
+                    try sessionRef.withNonDemoGuard {
+                        try work()
+                    }
+                }
                 Task { @MainActor [weak self] in
                     guard let self else { return }
-                    self.showBanner(self.l10n.s("msg_all_phone_audio_deleted"))
+                    self.activePhoneStorageOperations = max(0, self.activePhoneStorageOperations - 1)
+                    self.showBanner(successBanner)
                 }
             } catch {
-                let msg = error.localizedDescription
+                let isDemo = (error as? PenSessionError) == .demoReadOnly
+                let msg = errorMessage?(error) ?? error.localizedDescription
                 Task { @MainActor [weak self] in
-                    self?.showBanner(msg, isError: true)
+                    guard let self else { return }
+                    self.activePhoneStorageOperations = max(0, self.activePhoneStorageOperations - 1)
+                    if isDemo {
+                        self.showDemoReadOnlyNotice()
+                    } else {
+                        self.showBanner(msg, isError: true)
+                    }
                 }
             }
         }
@@ -1304,6 +1250,23 @@ public final class AppModel {
     public func cancelLocalGmePicker() {
         pendingLocalGmeTarget = nil
         showLocalGmeImporter = false
+    }
+
+    /// Consumes the `.fileImporter` completion result while preserving the pen target captured
+    /// when the picker opened (SwiftUI flips `isPresented` to `false` BEFORE calling `onCompletion`).
+    public func handleLocalGmePickerResult(_ result: Result<[URL], any Error>) {
+        showLocalGmeImporter = false
+        switch result {
+        case .success(let urls):
+            if let url = urls.first {
+                inspectLocalGme(url: url)
+            } else {
+                cancelLocalGmePicker()
+            }
+        case .failure(let error):
+            cancelLocalGmePicker()
+            showBanner(error.localizedDescription, isError: true)
+        }
     }
 
     public func inspectLocalGme(url: URL, capturedTarget: PenConfirmationTarget? = nil) {
@@ -1534,11 +1497,14 @@ public final class AppModel {
                         sourceKind: .customImport
                     )
                     // Recheck authoritative Demo state under the session lock before committing.
+                    // Remove the staged temporary file BEFORE refreshing usage so temporary bytes
+                    // never inflate the published phone storage total.
                     try sessionRef.withNonDemoGuard {
                         try backup.saveManifest()
+                        committed = true
+                        try? FileManager.default.removeItem(at: staged)
                         phoneRef.backups.load()
                         phoneRef.updateUsage()
-                        committed = true
                     }
                 }
                 Task { @MainActor [weak self] in
@@ -1643,9 +1609,9 @@ public final class AppModel {
         let state = sessionState
         let profile = state.viewedProfile
         let livePen = state.viewedPen
-        let entry = library.catalogEntry(filename: route.filename, id: route.audioId)
+        let entry = route.audioId.flatMap { library.catalogEntry(filename: route.filename, id: $0) }
         let canonicalFilename = entry?.filename ?? route.filename
-        let resolvedAudioId = route.audioId ?? entry?.id
+        let resolvedAudioId = route.audioId
 
         let penFiles = livePen?.files.map { $0.toSavedPenFile() } ?? profile?.files ?? []
         let matchedPenFile = penFiles.first { file in
@@ -1942,6 +1908,9 @@ public final class AppModel {
                 guard let self, rev > self.appliedTransferRevision else { return }
                 self.appliedTransferRevision = rev
                 self.transferSnapshot = next
+                if !next.isBusy {
+                    self.retryDeferredReconnectIfReady()
+                }
             }
         }
         let oId = library.coverOverrides.revision.addRevisionedListener { [weak self] next, rev in
@@ -2042,8 +2011,9 @@ public final class AppModel {
 
             let treeId = "debug-synthetic-pen"
             _ = mountRegistry.activate(treeId: treeId, url: dir, access: nil)
+            let mountToken = posixVolume.mountToken(for: treeId) ?? UUID().uuidString.lowercased()
             let snapshot = try storage.scanPen(treeId: treeId, details: true)
-            _ = try session.record(snapshot: snapshot, select: true)
+            _ = try session.record(snapshot: snapshot, select: true, mountToken: mountToken)
             if let old = syntheticPenDir {
                 try? FileManager.default.removeItem(at: old)
             }

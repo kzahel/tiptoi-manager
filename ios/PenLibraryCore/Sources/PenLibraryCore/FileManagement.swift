@@ -1,5 +1,10 @@
 import CryptoKit
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 public enum FileManagementError: Error, Equatable, Sendable {
     case negativeExpectedSize
@@ -248,17 +253,28 @@ public final class RemovalBackups: @unchecked Sendable {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let folders = (try? FileManager.default.contentsOfDirectory(
             at: directory,
-            includingPropertiesForKeys: [.isDirectoryKey]
+            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey]
         )) ?? []
 
         var loaded: [RemovalBackup] = []
         for folder in folders {
-            var isDir: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDir), isDir.boolValue else {
+            if (try? folder.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true {
+                continue
+            }
+            var folderStat = stat()
+            guard lstat(folder.path, &folderStat) == 0,
+                  (folderStat.st_mode & S_IFMT) == S_IFDIR
+            else {
                 continue
             }
             let manifestURL = folder.appendingPathComponent("backup.json")
             let contentURL = folder.appendingPathComponent("content.gme")
+            var manifestStat = stat()
+            guard lstat(manifestURL.path, &manifestStat) == 0,
+                  (manifestStat.st_mode & S_IFMT) == S_IFREG
+            else {
+                continue
+            }
             guard let data = try? Data(contentsOf: manifestURL),
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let name = json["filename"] as? String,
@@ -310,12 +326,10 @@ public final class RemovalBackups: @unchecked Sendable {
                 sourceKind = .penRemoval
             }
 
-            var contentIsDir: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: contentURL.path, isDirectory: &contentIsDir),
-                  !contentIsDir.boolValue,
-                  let attrs = try? FileManager.default.attributesOfItem(atPath: contentURL.path),
-                  let fileSize = (attrs[.size] as? NSNumber)?.int64Value,
-                  fileSize == size
+            var contentStat = stat()
+            guard lstat(contentURL.path, &contentStat) == 0,
+                  (contentStat.st_mode & S_IFMT) == S_IFREG,
+                  Int64(contentStat.st_size) == size
             else { continue }
 
             loaded.append(RemovalBackup(

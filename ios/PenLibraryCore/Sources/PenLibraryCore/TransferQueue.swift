@@ -1213,10 +1213,31 @@ public final class BookTransferCoordinator: @unchecked Sendable {
                     self.phone.backups.load()
                     self.rescanAfterWrite(selected: selected)
                 }
+                let isOfficialCatalogFile = self.library.catalogEntry(filename: file.name, id: file.id) != nil
+                let hasPriorCustomBackup = self.phone.backups.all.contains { existing in
+                    existing.isCustomImport &&
+                        existing.audioId == file.id &&
+                        existing.filename.caseInsensitiveEqual(file.name)
+                }
+                let removalSourceKind: BackupSourceKind?
+                if hasPriorCustomBackup {
+                    removalSourceKind = .customImport
+                } else if isOfficialCatalogFile {
+                    removalSourceKind = .penRemoval
+                } else if !self.library.catalog.isEmpty,
+                          let audioId = file.id,
+                          (0...999).contains(audioId),
+                          file.problem == nil {
+                    removalSourceKind = .customImport
+                } else {
+                    // Defer to PenStorageCore's backupRoot check for prior customImport sha256/identity match.
+                    removalSourceKind = nil
+                }
                 _ = try self.storage.removeFileWithVerifiedBackup(
                     snapshot: selected,
                     selected: file,
                     backupRoot: self.phone.backups.directory,
+                    sourceKind: removalSourceKind,
                     cancel: task.cancellation,
                     commitGate: self.session
                 ) { stage, bytes in

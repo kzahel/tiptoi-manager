@@ -465,6 +465,7 @@ public final class PenStorageCore: @unchecked Sendable {
         snapshot: PenVolumeSnapshot,
         selected: PenVolumeFile,
         backupRoot: URL,
+        sourceKind: BackupSourceKind? = nil,
         cancel: any CancellationCheck = NoopCancellationCheck.none,
         commitGate: any PenCommitGate = NoopPenCommitGate(),
         progress: (String, Int64) -> Void = { _, _ in }
@@ -474,6 +475,7 @@ public final class PenStorageCore: @unchecked Sendable {
                 snapshot: snapshot,
                 selected: selected,
                 backupRoot: backupRoot,
+                sourceKind: sourceKind,
                 cancel: cancel,
                 commitGate: commitGate,
                 progress: progress
@@ -485,6 +487,7 @@ public final class PenStorageCore: @unchecked Sendable {
         snapshot: PenVolumeSnapshot,
         selected: PenVolumeFile,
         backupRoot: URL,
+        sourceKind: BackupSourceKind?,
         cancel: any CancellationCheck,
         commitGate: any PenCommitGate,
         progress: (String, Int64) -> Void
@@ -587,6 +590,21 @@ public final class PenStorageCore: @unchecked Sendable {
             throw PenStorageError.backupFinalizationFailed
         }
 
+        let resolvedSourceKind: BackupSourceKind
+        if let sourceKind {
+            resolvedSourceKind = sourceKind
+        } else {
+            let existingBackups = RemovalBackups(directory: backupRoot)
+            existingBackups.load()
+            let matchesPriorCustom = existingBackups.all.contains { existing in
+                existing.isCustomImport && (
+                    existing.sha256 == checked.sha256 ||
+                    (existing.audioId == target.id && existing.filename.caseInsensitiveEqual(target.name))
+                )
+            }
+            resolvedSourceKind = matchesPriorCustom ? .customImport : .penRemoval
+        }
+
         let backup = RemovalBackup(
             directory: folder,
             filename: target.name,
@@ -596,7 +614,8 @@ public final class PenStorageCore: @unchecked Sendable {
             fingerprint: snapshot.fingerprint,
             sha256: checked.sha256,
             savedAt: clock(),
-            identityKey: snapshot.identity.key
+            identityKey: snapshot.identity.key,
+            sourceKind: resolvedSourceKind
         )
         try backup.saveManifest()
         try localOps.syncDirectory(folder)

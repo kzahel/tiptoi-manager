@@ -216,17 +216,14 @@ public final class LibraryStore: @unchecked Sendable {
         return (try? metadata.fetchPage(book: book, now: now)) ?? metadata.page(article: book.article)
     }
 
-    /// Action/identity catalog lookup keyed by BOTH filename and audio ID.
-    /// Never returns a catalog entry whose audio ID conflicts with an observed header `id`.
-    /// When `id` is `nil`, only matches if there is an unambiguous single exact filename entry.
+    /// Action/identity catalog lookup keyed strictly by BOTH filename and audio ID.
+    /// Never returns a catalog entry when `id == nil` (e.g. unreadable/corrupt GME header)
+    /// or when the observed header audio ID conflicts with the catalog entry.
     public func catalogEntry(filename: String, id: Int?) -> CatalogEntry? {
+        guard let id else { return nil }
         let entries = catalog
-        if let id {
-            return entries.first(where: { $0.id == id && $0.filename.caseInsensitiveEqual(filename) })
-                ?? entries.first(where: { $0.matchesLegacyFile(name: filename, audioId: id) })
-        }
-        let exactMatches = entries.filter { $0.filename.caseInsensitiveEqual(filename) }
-        return exactMatches.count == 1 ? exactMatches.first : nil
+        return entries.first(where: { $0.id == id && $0.filename.caseInsensitiveEqual(filename) })
+            ?? entries.first(where: { $0.matchesLegacyFile(name: filename, audioId: id) })
     }
 
     /// Filename-only catalog entries used strictly to detect contradicting header audio IDs

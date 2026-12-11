@@ -220,29 +220,17 @@ public struct MoreView: View {
         .fileImporter(
             isPresented: Binding(
                 get: { model.showLocalGmeImporter },
-                set: { presented in
-                    if !presented {
-                        model.cancelLocalGmePicker()
-                    } else {
-                        model.showLocalGmeImporter = true
-                    }
-                }
+                set: { model.showLocalGmeImporter = $0 }
             ),
             allowedContentTypes: [.data],
-            allowsMultipleSelection: false
-        ) { result in
-            switch result {
-            case .success(let urls):
-                if let url = urls.first {
-                    model.inspectLocalGme(url: url)
-                } else {
-                    model.cancelLocalGmePicker()
-                }
-            case .failure(let error):
+            allowsMultipleSelection: false,
+            onCompletion: { result in
+                model.handleLocalGmePickerResult(result)
+            },
+            onCancellation: {
                 model.cancelLocalGmePicker()
-                model.showBanner(error.localizedDescription, isError: true)
             }
-        }
+        )
         .sheet(item: Binding(
             get: { model.inspectedLocalGme },
             set: { if $0 == nil { model.dismissInspectedLocalGme() } }

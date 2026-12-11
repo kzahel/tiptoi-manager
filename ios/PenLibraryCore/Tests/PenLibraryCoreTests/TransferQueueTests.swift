@@ -2050,4 +2050,140 @@ struct TransferQueueTests {
         #expect(stack.pen.bytes(named: "Gated.gme") == nil)
         #expect(stack.pen.names().allSatisfy { !$0.hasSuffix(".part") })
     }
+
+    @Test func samePenFreshRemountWithNewMountTokenBumpsEpochAndInvalidatesApprovals() throws {
+        let stack = try AppStack(retention: .keep)
+        defer { stack.cleanup() }
+
+        let initialSnap = try stack.storage.scanPen(treeId: "tree")
+        _ = try stack.session.record(snapshot: initialSnap, select: true, mountToken: "mount-token-1")
+        let epoch1 = stack.session.state.value.connectionEpoch
+        let connId1 = stack.session.state.value.connectionId
+        let profile1 = try #require(stack.session.state.value.viewedProfile)
+        let approved1 = try #require(stack.session.state.value.writablePen)
+
+        // Same-mount rescan (same mountToken or nil) keeps epoch and approval valid.
+        _ = try stack.session.record(snapshot: initialSnap, select: false, expectedConnectionId: connId1, mountToken: "mount-token-1")
+        #expect(stack.session.state.value.connectionEpoch == epoch1)
+        _ = try stack.session.requireWritableDestination(expectedProfileId: profile1.id, approved: approved1, expectedConnectionEpoch: epoch1)
+
+        _ = try stack.session.record(snapshot: initialSnap, select: false, expectedConnectionId: connId1)
+        #expect(stack.session.state.value.connectionEpoch == epoch1)
+        _ = try stack.session.requireWritableDestination(expectedProfileId: profile1.id, approved: approved1, expectedConnectionEpoch: epoch1)
+
+        // Fresh remount of the EXACT SAME pen (same treeId, identity, fingerprint) with a new mountToken
+        // MUST bump connectionEpoch, rotate connectionId, and invalidate approvals captured before remount!
+        _ = try stack.session.record(snapshot: initialSnap, select: nil, mountToken: "mount-token-2")
+        #expect(stack.session.state.value.connectionEpoch > epoch1)
+        #expect(stack.session.state.value.connectionId != connId1)
+        #expect(throws: PenSessionError.destinationChanged) {
+            _ = try stack.session.requireWritableDestination(
+                expectedProfileId: profile1.id,
+                approved: approved1,
+                expectedConnectionEpoch: epoch1
+            )
+        }
+    }
+
+    @Test func customProvenancePreservedAcrossRestoreAndPenRemovalWhileOfficialCompanionsStillRestore() throws {
+        let stack = try AppStack(retention: .keep)
+        defer { stack.cleanup() }
+
+        // Load official catalog with two companions sharing audio ID 209.
+        let companionABytes = InMemoryPenVolume.gme(productId: 209, size: 1024, payload: 1)
+        let companionBBytes = InMemoryPenVolume.gme(productId: 209, size: 1024, payload: 2)
+        let csv = """
+        209,1,https://cdn.ravensburger.de/db/applications/CompanionA.gme,CompanionA,\(companionABytes.count)
+        209,1,https://cdn.ravensburger.de/db/applications/CompanionB.gme,CompanionB,\(companionBBytes.count)
+        """
+        try Data(csv.utf8).write(to: stack.library.directory.appendingPathComponent("catalog.csv"))
+        stack.library.load()
+
+        // 1. Offline custom import (audio ID 555).
+        let customABytes = InMemoryPenVolume.gme(productId: 555, size: 1024, payload: 10)
+        let customImportDir = stack.phone.backups.directory.appendingPathComponent("offline-custom-a", isDirectory: true)
+        try FileManager.default.createDirectory(at: customImportDir, withIntermediateDirectories: true)
+        try customABytes.write(to: customImportDir.appendingPathComponent("content.gme"))
+        let offlineCustomBackup = RemovalBackup(
+            directory: customImportDir,
+            filename: "CustomA.gme",
+            size: Int64(customABytes.count),
+            audioId: 555,
+            sourceDate: nil,
+            fingerprint: RemovalBackup.localImportLegacyFingerprint,
+            sha256: GmeFormat.sha256Hex(customABytes),
+            savedAt: 1000,
+            identityKey: nil,
+            sourceKind: .customImport
+        )
+        try offlineCustomBackup.saveManifest()
+        stack.phone.backups.load()
+
+        // 2. Restore offline custom import to pen.
+        try stack.waitUntilIdle {
+            _ = try stack.coordinator.enqueueRestore(backup: offlineCustomBackup)
+        }
+        #expect(stack.pen.bytes(named: "CustomA.gme") == customABytes)
+
+        // Delete the original offline import backup so we also prove provenance survives even if only
+        // the new removal backup remains!
+        try stack.phone.deleteBackup(offlineCustomBackup)
+        #expect(stack.phone.backups.all.isEmpty)
+
+        // 3. Remove CustomA.gme from pen -> removal backup MUST preserve customImport provenance!
+        let snapWithCustom = try #require(stack.session.state.value.writablePen)
+        let customFileOnPen = try #require(snapWithCustom.files.first { $0.name == "CustomA.gme" })
+        try stack.waitUntilIdle {
+            _ = try stack.coordinator.enqueueRemove(file: customFileOnPen)
+        }
+        #expect(stack.pen.bytes(named: "CustomA.gme") == nil)
+        let removalBackup = try #require(stack.phone.backups.all.first { $0.filename == "CustomA.gme" })
+        #expect(removalBackup.isCustomImport == true)
+
+        // 4. Install another custom file CustomB.gme with the SAME audio ID 555.
+        let customBBytes = InMemoryPenVolume.gme(productId: 555, size: 1024, payload: 20)
+        let customBSource = stack.root.appendingPathComponent("CustomB.gme")
+        try customBBytes.write(to: customBSource)
+        try stack.waitUntilIdle {
+            _ = try stack.coordinator.enqueueInstallLocal(
+                sourceURL: customBSource,
+                filename: "CustomB.gme",
+                expectedSha256: GmeFormat.sha256Hex(customBBytes)
+            )
+        }
+        #expect(stack.pen.bytes(named: "CustomB.gme") == customBBytes)
+
+        // 5. Attempting to restore the removal backup of CustomA.gme MUST be refused due to duplicate custom audio ID!
+        var restoreCustomId: Int64 = 0
+        try stack.waitUntilIdle {
+            restoreCustomId = try stack.coordinator.enqueueRestore(backup: removalBackup)
+        }
+        let customRestoreOutcome = try #require(stack.queue.state.value.recent.first { $0.id == restoreCustomId })
+        #expect(customRestoreOutcome.state == .failed)
+        #expect(customRestoreOutcome.errorCode == .customProductIdInUse(id: 555, existingName: "CustomB.gme"))
+        #expect(stack.pen.bytes(named: "CustomA.gme") == nil)
+
+        // 6. Official companions sharing audio ID 209: remove CompanionB while CompanionA is on pen,
+        //    verify removal backup is NOT marked customImport, and restore CompanionB cleanly!
+        stack.pen.put(name: "CompanionA.gme", bytes: companionABytes)
+        stack.pen.put(name: "CompanionB.gme", bytes: companionBBytes)
+        _ = try stack.session.record(snapshot: try stack.storage.scanPen(treeId: "tree"), select: false, expectedConnectionId: stack.session.state.value.connectionId)
+        let snapWithCompanions = try #require(stack.session.state.value.writablePen)
+        let compBFile = try #require(snapWithCompanions.files.first { $0.name == "CompanionB.gme" })
+
+        try stack.waitUntilIdle {
+            _ = try stack.coordinator.enqueueRemove(file: compBFile)
+        }
+        #expect(stack.pen.bytes(named: "CompanionB.gme") == nil)
+        let compBBackup = try #require(stack.phone.backups.all.first { $0.filename == "CompanionB.gme" })
+        #expect(compBBackup.isCustomImport == false)
+
+        var restoreCompId: Int64 = 0
+        try stack.waitUntilIdle {
+            restoreCompId = try stack.coordinator.enqueueRestore(backup: compBBackup)
+        }
+        let compRestoreOutcome = try #require(stack.queue.state.value.recent.first { $0.id == restoreCompId })
+        #expect(compRestoreOutcome.state == .completed)
+        #expect(stack.pen.bytes(named: "CompanionB.gme") == companionBBytes)
+    }
 }
