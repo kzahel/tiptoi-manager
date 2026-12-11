@@ -153,6 +153,15 @@ requested locale. `saved` and `unchanged` indicate a valid publisher response.
 `unavailable` means there is no valid saved file. Check the exit status or
 `all_refreshed` to tell whether every locale refreshed during that run.
 
+## Optional local catalog service
+
+The [catalog service](../../services/catalog/README.md) is a standalone local
+tool for importing or polling publisher snapshots and serving enriched v1 JSON.
+It derives download identity and size from each exact GME URL, supplements
+German catalog gaps with their CDN CSV rows, and keeps the last good source
+through publisher outages. The mobile apps continue to fetch their metadata
+directly from Ravensburger.
+
 ## Build configuration
 
 German metadata and covers need no build configuration. Play, preview, PR and
