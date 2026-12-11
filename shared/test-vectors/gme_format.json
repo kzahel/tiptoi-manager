@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "description": "Synthetic GME header inspection and trailing 4-byte additive checksum vectors.",
+  "valid": [
+    {
+      "name": "aligned_64_bytes_id_248",
+      "hex": "00010203040506078b2300000c0d0e0f10111213f800000018191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b14080000",
+      "expectedId": 248,
+      "expectedSize": 64,
+      "sha256": "00fccdfade7cc4631524800a23fb2f15caad440984ec6dd680649c09038a7b33"
+    },
+    {
+      "name": "unaligned_65_bytes_id_77",
+      "hex": "00010203040506078b2300000c0d0e0f101112134d00000018191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3ca5070000",
+      "expectedId": 77,
+      "expectedSize": 65,
+      "sha256": "f0e26fc17c06affe17173609a6251dad888c467355e3306bc1a2ac3c068af95f"
+    },
+    {
+      "name": "minimal_28_bytes_id_1",
+      "hex": "00010203040506078b2300000c0d0e0f101112130100000047010000",
+      "expectedId": 1,
+      "expectedSize": 28,
+      "sha256": "a7765001af448dd9532afdf9bc4cad21b342944b8a3e6a2a3df6d807801f3fca"
+    },
+    {
+      "name": "support_id_14999",
+      "hex": "00010203040506078b2300000c0d0e0f10111213973a000018191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3bed070000",
+      "expectedId": 14999,
+      "expectedSize": 64,
+      "sha256": "f4f29eb87b779df436bdcfb64e1894a55e6b6951e683587daa0124292d471948"
+    },
+    {
+      "name": "high_byte_values_unaligned_66",
+      "hex": "ffffffffffffffff8b230000ffffffffffffffffd1000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff49370000",
+      "expectedId": 209,
+      "expectedSize": 66,
+      "sha256": "da55383f4809ff3568ffe4dc638766e8238eb76b9e5bfad714820eeecafe1251"
+    }
+  ],
+  "invalid": [
+    {
+      "name": "too_short_for_header_23_bytes",
+      "hex": "00010203040506078b2300000c0d0e0f10111213f80000",
+      "headerValid": false,
+      "expectedId": null,
+      "expectedSize": null,
+      "reason": "header_incomplete"
+    },
+    {
+      "name": "too_short_for_gme_27_bytes",
+      "hex": "00010203040506078b2300000c0d0e0f10111213f800000018191a",
+      "headerValid": true,
+      "headerId": 248,
+      "expectedId": null,
+      "expectedSize": null,
+      "reason": "file_incomplete"
+    },
+    {
+      "name": "bad_magic",
+      "hex": "00010203040506078c2300000c0d0e0f101112134d00000018191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b6a070000",
+      "headerValid": false,
+      "expectedId": null,
+      "expectedSize": null,
+      "reason": "bad_magic"
+    },
+    {
+      "name": "unsupported_high_bit_product_id",
+      "hex": "00010203040506078b2300000c0d0e0f101112130000008018191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b9c070000",
+      "headerValid": false,
+      "expectedId": null,
+      "expectedSize": null,
+      "reason": "unsupported_product_id"
+    },
+    {
+      "name": "mismatched_expected_id",
+      "hex": "00010203040506078b2300000c0d0e0f101112134d00000018191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3ca5070000",
+      "headerValid": true,
+      "headerId": 77,
+      "expectedId": 248,
+      "expectedSize": 65,
+      "reason": "id_mismatch"
+    },
+    {
+      "name": "file_larger_than_expected_size",
+      "hex": "00010203040506078b2300000c0d0e0f10111213f800000018191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b14080000",
+      "headerValid": true,
+      "headerId": 248,
+      "expectedId": 248,
+      "expectedSize": 63,
+      "reason": "size_larger"
+    },
+    {
+      "name": "file_smaller_than_expected_size",
+      "hex": "00010203040506078b2300000c0d0e0f10111213f800000018191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b14080000",
+      "headerValid": true,
+      "headerId": 248,
+      "expectedId": 248,
+      "expectedSize": 65,
+      "reason": "size_smaller"
+    },
+    {
+      "name": "corrupt_payload_checksum_mismatch",
+      "hex": "00010203040506078b2300000c0d0e0f101112134d00000018191a1b1c1d1e1f202122232425262729292a2b2c2d2e2f303132333435363738393a3b3ca5070000",
+      "headerValid": true,
+      "headerId": 77,
+      "expectedId": null,
+      "expectedSize": null,
+      "reason": "checksum_mismatch"
+    },
+    {
+      "name": "corrupt_trailer_checksum_mismatch",
+      "hex": "00010203040506078b2300000c0d0e0f10111213f800000018191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b14080001",
+      "headerValid": true,
+      "headerId": 248,
+      "expectedId": null,
+      "expectedSize": null,
+      "reason": "checksum_mismatch"
+    }
+  ]
+}

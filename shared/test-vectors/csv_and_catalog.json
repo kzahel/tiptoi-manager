@@ -1,0 +1,431 @@
+{
+  "version": 1,
+  "description": "CSV UTF-8/Latin-1 parsing, legacy filename corroboration, anonymous publisher catalog JSON join, ISBN validation, and URL allowlists.",
+  "csv": {
+    "utf8Hex": "4974656d732e5f69642c4974656d732e5f76657273696f6e2c4974656d732e5f75726c2c4974656d732e5f66696c654e616d652c4974656d732e5f66696c6553697a650d0a36382c312c68747470733a2f2f63646e2e726176656e736275726765722e64652f64622f6170706c69636174696f6e732f436f6d70616e696f6e5f4f6e652e676d652c22436f6d70616e696f6e2c2022224f6e652222222c35300d0a36382c322c68747470733a2f2f63646e2e726176656e736275726765722e64652f64622f6170706c69636174696f6e732f436f6d70616e696f6e5f54776f2e676d652c436f6d70616e696f6e5f54776f2c36300d0a3139332c32303231303532372c68747470733a2f2f63646e2e726176656e736275726765722e64652f64622f6170706c69636174696f6e732f4d65696e25323067726f2543332539466572253230416476656e74736b616c656e6465722e676d652c4d65696e2067726fc39f657220416476656e74736b616c656e6465722c33383835323434380d0a3230392c32303232303431352c68747470733a2f2f63646e2e726176656e736275726765722e64652f64622f6170706c69636174696f6e732f4d65696e5f67726f25433325394665725f416476656e74736b616c656e6465725f524c2e676d652c4d65696e5f67726fc39f65725f416476656e74736b616c656e6465725f524c2c33393335393834300d0a31343939392c312c68747470733a2f2f63646e2e726176656e736275726765722e64652f64622f6170706c69636174696f6e732f57697373656e4d616e6167652e676d652c57697373656e4d616e6167652c31323030300d0a302c332c68747470733a2f2f63646e2e726176656e736275726765722e64652f64622f4669726d776172652f7570646174652e62696e2c7570646174652c3130300d0a313030302c312c68747470733a2f2f63646e2e726176656e736275726765722e64652f64622f6170706c69636174696f6e732f4f75744f6652616e67652e676d652c4f75744f6652616e67652c3130300d0a37372c312c68747470733a2f2f63646e2e726176656e736275726765722e64652f64622f6170706c69636174696f6e732f546f6f536d616c6c2e676d652c546f6f536d616c6c2c32370d0a37372c312c68747470733a2f2f6576696c2e696e76616c69642f64622f6170706c69636174696f6e732f4576696c2e676d652c4576696c2c35300d0a37372c312c68747470733a2f2f63646e2e726176656e736275726765722e64652f64622f6f746865722f57726f6e67506174682e676d652c57726f6e67506174682c35300d0a37372c312c68747470733a2f2f63646e2e726176656e736275726765722e64652f64622f6170706c69636174696f6e732f4261642e676d652c2e2e2f4261642c35300d0a37372c312c68747470733a2f2f63646e2e726176656e736275726765722e64652f64622f6170706c69636174696f6e732f48696464656e2e676d652c2e68696464656e2c35300d0a36382c322c68747470733a2f2f63646e2e726176656e736275726765722e64652f64622f6170706c69636174696f6e732f436f6d70616e696f6e5f54776f2e676d652c436f6d70616e696f6e5f54776f2c3630",
+    "latin1Hex": "4974656d732e5f69642c4974656d732e5f76657273696f6e2c4974656d732e5f75726c2c4974656d732e5f66696c654e616d652c4974656d732e5f66696c6553697a650d0a36382c312c68747470733a2f2f63646e2e726176656e736275726765722e64652f64622f6170706c69636174696f6e732f436f6d70616e696f6e5f4f6e652e676d652c22436f6d70616e696f6e2c2022224f6e652222222c35300d0a36382c322c68747470733a2f2f63646e2e726176656e736275726765722e64652f64622f6170706c69636174696f6e732f436f6d70616e696f6e5f54776f2e676d652c436f6d70616e696f6e5f54776f2c36300d0a3139332c32303231303532372c68747470733a2f2f63646e2e726176656e736275726765722e64652f64622f6170706c69636174696f6e732f4d65696e25323067726f2543332539466572253230416476656e74736b616c656e6465722e676d652c4d65696e2067726fdf657220416476656e74736b616c656e6465722c33383835323434380d0a3230392c32303232303431352c68747470733a2f2f63646e2e726176656e736275726765722e64652f64622f6170706c69636174696f6e732f4d65696e5f67726f25433325394665725f416476656e74736b616c656e6465725f524c2e676d652c4d65696e5f67726fdf65725f416476656e74736b616c656e6465725f524c2c33393335393834300d0a31343939392c312c68747470733a2f2f63646e2e726176656e736275726765722e64652f64622f6170706c69636174696f6e732f57697373656e4d616e6167652e676d652c57697373656e4d616e6167652c31323030300d0a302c332c68747470733a2f2f63646e2e726176656e736275726765722e64652f64622f4669726d776172652f7570646174652e62696e2c7570646174652c3130300d0a313030302c312c68747470733a2f2f63646e2e726176656e736275726765722e64652f64622f6170706c69636174696f6e732f4f75744f6652616e67652e676d652c4f75744f6652616e67652c3130300d0a37372c312c68747470733a2f2f63646e2e726176656e736275726765722e64652f64622f6170706c69636174696f6e732f546f6f536d616c6c2e676d652c546f6f536d616c6c2c32370d0a37372c312c68747470733a2f2f6576696c2e696e76616c69642f64622f6170706c69636174696f6e732f4576696c2e676d652c4576696c2c35300d0a37372c312c68747470733a2f2f63646e2e726176656e736275726765722e64652f64622f6f746865722f57726f6e67506174682e676d652c57726f6e67506174682c35300d0a37372c312c68747470733a2f2f63646e2e726176656e736275726765722e64652f64622f6170706c69636174696f6e732f4261642e676d652c2e2e2f4261642c35300d0a37372c312c68747470733a2f2f63646e2e726176656e736275726765722e64652f64622f6170706c69636174696f6e732f48696464656e2e676d652c2e68696464656e2c35300d0a36382c322c68747470733a2f2f63646e2e726176656e736275726765722e64652f64622f6170706c69636174696f6e732f436f6d70616e696f6e5f54776f2e676d652c436f6d70616e696f6e5f54776f2c3630",
+    "expectedEntries": [
+      {
+        "id": 68,
+        "version": "2",
+        "url": "https://cdn.ravensburger.de/db/applications/Companion_Two.gme",
+        "filename": "Companion_Two.gme",
+        "size": 60,
+        "title": "Companion Two",
+        "cacheKey": "3c4e2080904a04e13aab61b59e19f23905ac814619a037b342231054ca979696.gme",
+        "legacyFilename": null
+      },
+      {
+        "id": 68,
+        "version": "1",
+        "url": "https://cdn.ravensburger.de/db/applications/Companion_One.gme",
+        "filename": "Companion, \"One\".gme",
+        "size": 50,
+        "title": "Companion, \"One\"",
+        "cacheKey": "2542f5bcb31ea7c15087c3cca087a10ad61f2f3b40251fc3e44e162ada05bfcb.gme",
+        "legacyFilename": null
+      },
+      {
+        "id": 193,
+        "version": "20210527",
+        "url": "https://cdn.ravensburger.de/db/applications/Mein%20gro%C3%9Fer%20Adventskalender.gme",
+        "filename": "Mein großer Adventskalender.gme",
+        "size": 38852448,
+        "title": "Mein großer Adventskalender",
+        "cacheKey": "0f135281c682a590842645c8838cc44c327c2a68c919dfa067e8858796f4c6d5.gme",
+        "legacyFilename": "Mein gro�er Adventskalender.gme"
+      },
+      {
+        "id": 209,
+        "version": "20220415",
+        "url": "https://cdn.ravensburger.de/db/applications/Mein_gro%C3%9Fer_Adventskalender_RL.gme",
+        "filename": "Mein_großer_Adventskalender_RL.gme",
+        "size": 39359840,
+        "title": "Mein großer Adventskalender RL",
+        "cacheKey": "302ad6f5308951037288f98803aeddaacf232b5267dc758cba26d018e1cfce42.gme",
+        "legacyFilename": "Mein_gro�er_Adventskalender_RL.gme"
+      },
+      {
+        "id": 14999,
+        "version": "1",
+        "url": "https://cdn.ravensburger.de/db/applications/WissenManage.gme",
+        "filename": "WissenManage.gme",
+        "size": 12000,
+        "title": "Wissen Manage",
+        "cacheKey": "1cdcfe3f16c8be23fa4f887c22ec0a10d6638f3d1955cbb984f622aa4c099cb4.gme",
+        "legacyFilename": null
+      }
+    ],
+    "invalidUnclosedQuote": "68,1,https://cdn.ravensburger.de/db/applications/One.gme,\"Unclosed,50"
+  },
+  "legacyMatching": [
+    {
+      "name": "corroborated_umlaut_entry",
+      "entry": {
+        "id": 193,
+        "version": "1",
+        "url": "https://cdn.ravensburger.de/db/applications/Fu%C3%9F.gme",
+        "filename": "Fuß.gme",
+        "size": 40
+      },
+      "expectedLegacyFilename": "Fu�.gme",
+      "checks": [
+        {
+          "name": "Fuß.gme",
+          "audioId": 193,
+          "matchesFile": true,
+          "matchesTitleFile": true,
+          "conflictsWithFile": true,
+          "occupiesDestination": true
+        },
+        {
+          "name": "FUSS_NO.gme",
+          "audioId": 193,
+          "matchesFile": false,
+          "matchesTitleFile": false,
+          "conflictsWithFile": false,
+          "occupiesDestination": false
+        },
+        {
+          "name": "Fu�.gme",
+          "audioId": 193,
+          "matchesFile": true,
+          "matchesTitleFile": true,
+          "conflictsWithFile": true,
+          "occupiesDestination": true
+        },
+        {
+          "name": "Fu�.gme",
+          "audioId": 209,
+          "matchesFile": false,
+          "matchesTitleFile": false,
+          "conflictsWithFile": false,
+          "occupiesDestination": true
+        },
+        {
+          "name": "Fu�.gme",
+          "audioId": null,
+          "matchesFile": false,
+          "matchesTitleFile": false,
+          "conflictsWithFile": true,
+          "occupiesDestination": true
+        }
+      ],
+      "repairFromLegacy": "Fuß.gme"
+    },
+    {
+      "name": "uncorroborated_cdn_url_refuses_legacy_match",
+      "entry": {
+        "id": 193,
+        "version": "1",
+        "url": "https://cdn.ravensburger.de/db/applications/Different.gme",
+        "filename": "Fuß.gme",
+        "size": 40
+      },
+      "expectedLegacyFilename": null,
+      "checks": [
+        {
+          "name": "Fu�.gme",
+          "audioId": 193,
+          "matchesFile": false,
+          "matchesTitleFile": false,
+          "conflictsWithFile": false,
+          "occupiesDestination": false
+        }
+      ],
+      "repairFromLegacy": "Fu�.gme"
+    }
+  ],
+  "publisherCatalog": {
+    "json": "{\"products\": [{\"id\": \"49230\", \"name\": \"Suchen &amp; Entdecken: Die Jahreszeiten\", \"series\": \"Suchen und Entdecken\", \"description\": \"<script>evil()</script><p>Explore the <b>four</b> seasons.</p>\", \"shortDescription\": \"<i>Short blurb</i>\", \"ageFrom\": 4, \"ageTo\": 7, \"categories\": [\"Bücher\", \"\", 7, \"Bücher\"], \"images\": [{\"dimension\": \"70\", \"url\": \"https://cdn.ravensburger.de/images/70/49230.jpg\"}, {\"dimension\": \"210\", \"url\": \"https://ravensburger.cloud/images/210/49230.jpg\"}, {\"dimension\": \"360\", \"url\": \"https://ravensburger.cloud/images/360/49230.jpg\"}, {\"dimension\": \"999\", \"url\": \"https://evil.invalid/images/999/49230.jpg\"}], \"gameFiles\": [{\"id\": \"459\", \"url\": \"https://files.tiptoi.ravensburger.cloud/applications/Suchen_und_Entdecken_Die_Jahreszeiten.gme\", \"version\": \"20250813\", \"fileName\": \"Suchen_und_Entdecken_Die_Jahreszeiten.gme\"}]}, {\"id\": \"49231\", \"name\": \"Suchen &amp; Entdecken: Die Jahreszeiten\", \"gameFiles\": [{\"id\": \"999\", \"fileName\": \"Suchen_und_Entdecken_Die_Jahreszeiten.gme\"}]}, {\"id\": \"00510\", \"name\": \"URL Fallback Edition\", \"categories\": [\"Spiele\"], \"gameFiles\": [{\"url\": \"https://files.tiptoi.ravensburger.cloud/applications/Englisch-Detektive.gme\"}, {\"id\": \"dup-1\", \"fileName\": \"\", \"url\": \"https://files.tiptoi.ravensburger.cloud/applications/Englisch-Detektive.gme\"}, {\"id\": \"bad-rel\", \"fileName\": \"../escape.gme\"}, {\"id\": \"bad-enc1\", \"url\": \"https://files.tiptoi.ravensburger.cloud/applications/evil%2F..%2FEscape.gme\"}, {\"id\": \"bad-enc2\", \"url\": \"https://files.tiptoi.ravensburger.cloud/applications/evil%5cEscape2.gme\"}, {\"id\": \"ok-space\", \"url\": \"https://files.tiptoi.ravensburger.cloud/applications/WWW%20Bauernhof.gme\"}]}, {\"id\": \"00511\", \"name\": \"Unsafe Only\", \"gameFiles\": [{\"id\": \"8\", \"url\": \"https://files.tiptoi.ravensburger.cloud/applications/.hidden.gme\"}]}, {\"id\": \"bad-article\", \"name\": \"Invalid Article ID\", \"gameFiles\": [{\"id\": \"1\", \"fileName\": \"Ignored.gme\"}]}]}",
+    "expectedArticles": [
+      "49230",
+      "49231",
+      "00510"
+    ],
+    "expectedBooks": [
+      {
+        "article": "49230",
+        "title": "Suchen & Entdecken: Die Jahreszeiten",
+        "series": "Suchen und Entdecken",
+        "description": "Explore the four seasons.",
+        "shortDescription": "Short blurb",
+        "ageFrom": 4,
+        "ageTo": 7,
+        "thumbUrl": "https://ravensburger.cloud/images/210/49230.jpg",
+        "coverUrl": "https://ravensburger.cloud/images/360/49230.jpg",
+        "categories": [
+          "Bücher"
+        ],
+        "audioFiles": [
+          {
+            "filename": "Suchen_und_Entdecken_Die_Jahreszeiten.gme",
+            "catalogFileId": "459"
+          }
+        ]
+      },
+      {
+        "article": "49231",
+        "title": "Suchen & Entdecken: Die Jahreszeiten",
+        "series": null,
+        "description": "",
+        "shortDescription": "",
+        "ageFrom": null,
+        "ageTo": null,
+        "thumbUrl": null,
+        "coverUrl": null,
+        "categories": [],
+        "audioFiles": [
+          {
+            "filename": "Suchen_und_Entdecken_Die_Jahreszeiten.gme",
+            "catalogFileId": "999"
+          }
+        ]
+      },
+      {
+        "article": "00510",
+        "title": "URL Fallback Edition",
+        "series": null,
+        "description": "",
+        "shortDescription": "",
+        "ageFrom": null,
+        "ageTo": null,
+        "thumbUrl": null,
+        "coverUrl": null,
+        "categories": [
+          "Spiele"
+        ],
+        "audioFiles": [
+          {
+            "filename": "Englisch-Detektive.gme",
+            "catalogFileId": null
+          },
+          {
+            "filename": "WWW Bauernhof.gme",
+            "catalogFileId": "ok-space"
+          }
+        ]
+      }
+    ],
+    "filenameJoins": [
+      {
+        "filename": "suchen_und_entdecken_die_jahreszeiten.GME",
+        "expectedArticles": [
+          "49230",
+          "49231"
+        ]
+      },
+      {
+        "filename": "www bauernhof.gme",
+        "expectedArticles": [
+          "00510"
+        ]
+      },
+      {
+        "filename": "escape.gme",
+        "expectedArticles": []
+      },
+      {
+        "filename": "Escape2.gme",
+        "expectedArticles": []
+      },
+      {
+        "filename": ".hidden.gme",
+        "expectedArticles": []
+      }
+    ],
+    "emptyCatalogJson": "{\"products\":[]}"
+  },
+  "isbn": [
+    {
+      "value": "978-3-473-49230-5",
+      "valid": true
+    },
+    {
+      "value": "9783473492305",
+      "valid": true
+    },
+    {
+      "value": "979-10-323-0569-0",
+      "valid": true
+    },
+    {
+      "value": "3-473-49230-2",
+      "valid": true
+    },
+    {
+      "value": "0-8044-2957-X",
+      "valid": true
+    },
+    {
+      "value": "0-8044-2957-x",
+      "valid": true
+    },
+    {
+      "value": "978-3-473-49230-6",
+      "valid": false
+    },
+    {
+      "value": "977-3-473-49230-6",
+      "valid": false
+    },
+    {
+      "value": "0-8044-2957-9",
+      "valid": false
+    },
+    {
+      "value": "49230",
+      "valid": false
+    },
+    {
+      "value": "",
+      "valid": false
+    }
+  ],
+  "urlAllowlists": {
+    "catalogDownload": [
+      {
+        "url": "https://cdn.ravensburger.de/db/tiptoi2.csv",
+        "allowed": true
+      },
+      {
+        "url": "https://cdn.ravensburger.de:443/db/applications/Book.gme",
+        "allowed": true
+      },
+      {
+        "url": "http://cdn.ravensburger.de/db/tiptoi2.csv",
+        "allowed": false
+      },
+      {
+        "url": "https://token@cdn.ravensburger.de/db/tiptoi2.csv",
+        "allowed": false
+      },
+      {
+        "url": "https://cdn.ravensburger.de.evil.invalid/db/tiptoi2.csv",
+        "allowed": false
+      },
+      {
+        "url": "https://cdn.ravensburger.de:8443/db/tiptoi2.csv",
+        "allowed": false
+      },
+      {
+        "url": "https://cdn.ravensburger.de/db/tiptoi2.csv#frag",
+        "allowed": false
+      },
+      {
+        "url": "https://ravensburger.cloud/db/tiptoi2.csv",
+        "allowed": false
+      }
+    ],
+    "publisherCatalog": [
+      {
+        "url": "https://api.tiptoi.ravensburger.com/api/v2/catalog/de_DE",
+        "allowed": true
+      },
+      {
+        "url": "https://api.tiptoi.ravensburger.com:443/api/v2/catalog/de_DE",
+        "allowed": true
+      },
+      {
+        "url": "https://api.tiptoi.ravensburger.com/api/v2/catalog/fr_FR",
+        "allowed": false
+      },
+      {
+        "url": "https://api.tiptoi.ravensburger.com/api/v2/catalog/it_IT",
+        "allowed": false
+      },
+      {
+        "url": "https://api.tiptoi.ravensburger.com/api/v2/catalog/de_DE/",
+        "allowed": false
+      },
+      {
+        "url": "https://api.tiptoi.ravensburger.com/api/v2/catalog/de_DE?x=1",
+        "allowed": false
+      },
+      {
+        "url": "https://api.tiptoi.ravensburger.com/api/v2/catalog/de_DE#top",
+        "allowed": false
+      },
+      {
+        "url": "http://api.tiptoi.ravensburger.com/api/v2/catalog/de_DE",
+        "allowed": false
+      },
+      {
+        "url": "https://user@api.tiptoi.ravensburger.com/api/v2/catalog/de_DE",
+        "allowed": false
+      },
+      {
+        "url": "https://api.tiptoi.ravensburger.com:8443/api/v2/catalog/de_DE",
+        "allowed": false
+      },
+      {
+        "url": "https://ttapiv2.ravensburger.com/api/v2/catalog/de_DE",
+        "allowed": false
+      },
+      {
+        "url": "https://oauth.ravensburger.com/oauth/token",
+        "allowed": false
+      }
+    ],
+    "publisherImage": [
+      {
+        "url": "https://cdn.ravensburger.de/images/210/book.jpg",
+        "allowed": true
+      },
+      {
+        "url": "https://ravensburger.cloud/images/produktseiten/360/49230.jpg",
+        "allowed": true
+      },
+      {
+        "url": "http://cdn.ravensburger.de/images/210/book.jpg",
+        "allowed": false
+      },
+      {
+        "url": "https://cdn.ravensburger.de.evil.invalid/images/210/book.jpg",
+        "allowed": false
+      },
+      {
+        "url": "https://user@ravensburger.cloud/images/book.jpg",
+        "allowed": false
+      },
+      {
+        "url": "https://ravensburger.cloud/oauth/token",
+        "allowed": false
+      },
+      {
+        "url": "https://www.ravensburger.de/images/book.jpg",
+        "allowed": false
+      }
+    ],
+    "publisherPage": [
+      {
+        "url": "https://www.ravensburger.de/de-DE/pdp/49230",
+        "allowed": true
+      },
+      {
+        "url": "https://www.ravensburger.de/49230/product.html",
+        "allowed": true
+      },
+      {
+        "url": "http://www.ravensburger.de/de-DE/pdp/49230",
+        "allowed": false
+      },
+      {
+        "url": "https://www.ravensburger.de/fr-FR/pdp/49230",
+        "allowed": false
+      },
+      {
+        "url": "https://www.ravensburger.de/abc/product.html",
+        "allowed": false
+      },
+      {
+        "url": "https://evil.invalid/de-DE/pdp/49230",
+        "allowed": false
+      },
+      {
+        "url": "https://user@www.ravensburger.de/de-DE/pdp/49230",
+        "allowed": false
+      }
+    ]
+  }
+}

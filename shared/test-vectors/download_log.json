@@ -1,0 +1,477 @@
+{
+  "version": 1,
+  "description": "system/download.log binary parsing, missing-book tap resolution, and auto-install eligibility vectors.",
+  "parseCases": [
+    {
+      "name": "single_id_209",
+      "hex": "d100",
+      "expectedIds": [
+        209
+      ]
+    },
+    {
+      "name": "multiple_ids_dedup_preserve_order",
+      "hex": "d1002c01d100",
+      "expectedIds": [
+        209,
+        300
+      ]
+    },
+    {
+      "name": "max_valid_uint16_65534",
+      "hex": "feff",
+      "expectedIds": [
+        65534
+      ]
+    },
+    {
+      "name": "filters_zero_ffff_and_support_14999",
+      "hex": "0000ffff973ad100",
+      "expectedIds": [
+        209
+      ]
+    },
+    {
+      "name": "empty",
+      "hex": "",
+      "expectedIds": []
+    },
+    {
+      "name": "odd_length_1",
+      "hex": "d1",
+      "expectedIds": []
+    },
+    {
+      "name": "odd_length_3",
+      "hex": "d10001",
+      "expectedIds": []
+    },
+    {
+      "name": "exact_max_512_bytes",
+      "hex": "d100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "expectedIds": [
+        209
+      ]
+    },
+    {
+      "name": "oversized_514_bytes",
+      "hex": "01010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101",
+      "expectedIds": []
+    }
+  ],
+  "resolveCases": [
+    {
+      "name": "mixed_ready_ambiguous_unknown_installed_ignored",
+      "audioIds": [
+        209,
+        50,
+        60,
+        70,
+        14999,
+        404,
+        209,
+        0,
+        -1,
+        65535,
+        65536
+      ],
+      "catalog": [
+        {
+          "id": 209,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Mein_gro%C3%9Fer_Adventskalender_RL.gme",
+          "filename": "Mein_großer_Adventskalender_RL.gme",
+          "size": 1000
+        },
+        {
+          "id": 70,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Installed.gme",
+          "filename": "Installed.gme",
+          "size": 1000
+        },
+        {
+          "id": 14999,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/WissenManage.gme",
+          "filename": "WissenManage.gme",
+          "size": 1000
+        },
+        {
+          "id": 50,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Spielfiguren1.gme",
+          "filename": "Spielfiguren1.gme",
+          "size": 1000
+        },
+        {
+          "id": 50,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Spielfiguren2.gme",
+          "filename": "Spielfiguren2.gme",
+          "size": 1000
+        },
+        {
+          "id": 60,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Book.gme",
+          "filename": "Book.gme",
+          "size": 1000
+        },
+        {
+          "id": 60,
+          "version": "2",
+          "url": "https://cdn.ravensburger.de/db/applications/Book.gme",
+          "filename": "Book.gme",
+          "size": 1000
+        }
+      ],
+      "installedFiles": [
+        {
+          "name": "Installed.gme",
+          "size": 1000,
+          "id": 70,
+          "problem": null,
+          "modifiedAt": null
+        },
+        {
+          "name": "Custom.gme",
+          "size": 1000,
+          "id": 209,
+          "problem": null,
+          "modifiedAt": null
+        },
+        {
+          "name": "Spielfiguren1.gme",
+          "size": 1000,
+          "id": 50,
+          "problem": null,
+          "modifiedAt": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "ready",
+          "audioId": 209,
+          "filename": "Mein_großer_Adventskalender_RL.gme"
+        },
+        {
+          "kind": "ambiguous",
+          "audioId": 50,
+          "filenames": [
+            "Spielfiguren1.gme",
+            "Spielfiguren2.gme"
+          ]
+        },
+        {
+          "kind": "ambiguous",
+          "audioId": 60,
+          "filenames": [
+            "Book.gme",
+            "Book.gme"
+          ]
+        },
+        {
+          "kind": "unknown",
+          "audioId": 404
+        }
+      ]
+    },
+    {
+      "name": "legacy_spelling_installed_suppresses_ready",
+      "audioIds": [
+        209
+      ],
+      "catalog": [
+        {
+          "id": 209,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Mein_gro%C3%9Fer_Adventskalender_RL.gme",
+          "filename": "Mein_großer_Adventskalender_RL.gme",
+          "size": 1000
+        }
+      ],
+      "installedFiles": [
+        {
+          "name": "Mein_gro�er_Adventskalender_RL.gme",
+          "size": 1000,
+          "id": 209,
+          "problem": null,
+          "modifiedAt": null
+        }
+      ],
+      "expected": []
+    },
+    {
+      "name": "same_filename_wrong_id_still_resolves_ready",
+      "audioIds": [
+        209
+      ],
+      "catalog": [
+        {
+          "id": 209,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Mein_gro%C3%9Fer_Adventskalender_RL.gme",
+          "filename": "Mein_großer_Adventskalender_RL.gme",
+          "size": 1000
+        }
+      ],
+      "installedFiles": [
+        {
+          "name": "Mein_großer_Adventskalender_RL.gme",
+          "size": 1000,
+          "id": 999,
+          "problem": null,
+          "modifiedAt": null
+        }
+      ],
+      "expected": [
+        {
+          "kind": "ready",
+          "audioId": 209,
+          "filename": "Mein_großer_Adventskalender_RL.gme"
+        }
+      ]
+    }
+  ],
+  "autoInstallCases": [
+    {
+      "name": "exact_4mib_margin_allowed",
+      "entry": {
+        "id": 80,
+        "version": "1",
+        "url": "https://cdn.ravensburger.de/db/applications/Book.gme",
+        "filename": "Book.gme",
+        "size": 10000000
+      },
+      "matchingCandidates": [
+        {
+          "id": 80,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Book.gme",
+          "filename": "Book.gme",
+          "size": 10000000
+        }
+      ],
+      "installedFiles": [],
+      "freeBytes": 14194304,
+      "autoEnabled": true,
+      "expected": true
+    },
+    {
+      "name": "one_byte_short_of_margin_refused",
+      "entry": {
+        "id": 80,
+        "version": "1",
+        "url": "https://cdn.ravensburger.de/db/applications/Book.gme",
+        "filename": "Book.gme",
+        "size": 10000000
+      },
+      "matchingCandidates": [
+        {
+          "id": 80,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Book.gme",
+          "filename": "Book.gme",
+          "size": 10000000
+        }
+      ],
+      "installedFiles": [],
+      "freeBytes": 14194303,
+      "autoEnabled": true,
+      "expected": false
+    },
+    {
+      "name": "unknown_free_space_refused",
+      "entry": {
+        "id": 80,
+        "version": "1",
+        "url": "https://cdn.ravensburger.de/db/applications/Book.gme",
+        "filename": "Book.gme",
+        "size": 10000000
+      },
+      "matchingCandidates": [
+        {
+          "id": 80,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Book.gme",
+          "filename": "Book.gme",
+          "size": 10000000
+        }
+      ],
+      "installedFiles": [],
+      "freeBytes": null,
+      "autoEnabled": true,
+      "expected": false
+    },
+    {
+      "name": "disabled_opt_in_refused",
+      "entry": {
+        "id": 80,
+        "version": "1",
+        "url": "https://cdn.ravensburger.de/db/applications/Book.gme",
+        "filename": "Book.gme",
+        "size": 10000000
+      },
+      "matchingCandidates": [
+        {
+          "id": 80,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Book.gme",
+          "filename": "Book.gme",
+          "size": 10000000
+        }
+      ],
+      "installedFiles": [],
+      "freeBytes": 50000000,
+      "autoEnabled": false,
+      "expected": false
+    },
+    {
+      "name": "ambiguous_candidates_refused",
+      "entry": {
+        "id": 80,
+        "version": "1",
+        "url": "https://cdn.ravensburger.de/db/applications/Book.gme",
+        "filename": "Book.gme",
+        "size": 10000000
+      },
+      "matchingCandidates": [
+        {
+          "id": 80,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Book.gme",
+          "filename": "Book.gme",
+          "size": 10000000
+        },
+        {
+          "id": 80,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Companion.gme",
+          "filename": "Companion.gme",
+          "size": 10000000
+        }
+      ],
+      "installedFiles": [],
+      "freeBytes": 50000000,
+      "autoEnabled": true,
+      "expected": false
+    },
+    {
+      "name": "existing_filename_other_id_refused",
+      "entry": {
+        "id": 80,
+        "version": "1",
+        "url": "https://cdn.ravensburger.de/db/applications/Book.gme",
+        "filename": "Book.gme",
+        "size": 10000000
+      },
+      "matchingCandidates": [
+        {
+          "id": 80,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Book.gme",
+          "filename": "Book.gme",
+          "size": 10000000
+        }
+      ],
+      "installedFiles": [
+        {
+          "name": "book.GME",
+          "size": 500,
+          "id": 999,
+          "problem": null,
+          "modifiedAt": null
+        }
+      ],
+      "freeBytes": 50000000,
+      "autoEnabled": true,
+      "expected": false
+    },
+    {
+      "name": "legacy_spelling_occupied_refused_even_for_null_id",
+      "entry": {
+        "id": 209,
+        "version": "1",
+        "url": "https://cdn.ravensburger.de/db/applications/Mein_gro%C3%9Fer_Adventskalender_RL.gme",
+        "filename": "Mein_großer_Adventskalender_RL.gme",
+        "size": 1000
+      },
+      "matchingCandidates": [
+        {
+          "id": 209,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Mein_gro%C3%9Fer_Adventskalender_RL.gme",
+          "filename": "Mein_großer_Adventskalender_RL.gme",
+          "size": 1000
+        }
+      ],
+      "installedFiles": [
+        {
+          "name": "Mein_gro�er_Adventskalender_RL.gme",
+          "size": 1000,
+          "id": null,
+          "problem": "unreadable",
+          "modifiedAt": null
+        }
+      ],
+      "freeBytes": 50000000,
+      "autoEnabled": true,
+      "expected": false
+    },
+    {
+      "name": "support_file_refused",
+      "entry": {
+        "id": 14999,
+        "version": "1",
+        "url": "https://cdn.ravensburger.de/db/applications/WissenManage.gme",
+        "filename": "WissenManage.gme",
+        "size": 1000
+      },
+      "matchingCandidates": [
+        {
+          "id": 14999,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/WissenManage.gme",
+          "filename": "WissenManage.gme",
+          "size": 1000
+        }
+      ],
+      "installedFiles": [],
+      "freeBytes": 50000000,
+      "autoEnabled": true,
+      "expected": false
+    },
+    {
+      "name": "companion_sharing_audio_id_does_not_block_distinct_filename",
+      "entry": {
+        "id": 80,
+        "version": "1",
+        "url": "https://cdn.ravensburger.de/db/applications/Book.gme",
+        "filename": "Book.gme",
+        "size": 10000000
+      },
+      "matchingCandidates": [
+        {
+          "id": 80,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Book.gme",
+          "filename": "Book.gme",
+          "size": 10000000
+        }
+      ],
+      "installedFiles": [
+        {
+          "name": "Companion.gme",
+          "size": 5000,
+          "id": 80,
+          "problem": null,
+          "modifiedAt": null
+        }
+      ],
+      "freeBytes": 50000000,
+      "autoEnabled": true,
+      "expected": true
+    }
+  ]
+}

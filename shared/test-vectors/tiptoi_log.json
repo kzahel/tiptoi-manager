@@ -1,0 +1,176 @@
+{
+  "version": 1,
+  "description": "Synthetic 64-byte .tiptoi.log parsing, serial hashing, and session fingerprint vectors.",
+  "valid": [
+    {
+      "name": "ff_padded_standard",
+      "hex": "4142313233343536ffffffffffffffff37474530303236ffffffffffffffffff4745524d414effffffffffffffffffff435055ffffffffffffffffffffffffff",
+      "hasSerial": true,
+      "key": "serial:608e51168a0f35e14d4ec7895a14461d276f3b6cc77d15f52ebf73dbfb4c6808",
+      "serialSuffix": "3456",
+      "firmware": "7GE0026",
+      "language": "GERMAN",
+      "processor": "CPU",
+      "fingerprint": "bc80217ee421bb84dbc8037e6de548a2316f4f45ae808d6a792f668d9133411f"
+    },
+    {
+      "name": "same_serial_changed_firmware_and_language",
+      "hex": "4142313233343536ffffffffffffffff37474530303237ffffffffffffffffff4652454e4348ffffffffffffffffffff43505532ffffffffffffffffffffffff",
+      "hasSerial": true,
+      "key": "serial:608e51168a0f35e14d4ec7895a14461d276f3b6cc77d15f52ebf73dbfb4c6808",
+      "serialSuffix": "3456",
+      "firmware": "7GE0027",
+      "language": "FRENCH",
+      "processor": "CPU2",
+      "fingerprint": "357d1fffde0d8c3d8b3f283e3af9698463e59ba401299fb41dea4fe3ef2b31fa"
+    },
+    {
+      "name": "same_serial_lowercase_spaces_null_padded",
+      "hex": "20206162313233343536200000000000374745303032360000000000000000004745524d414e0000000000000000000043505500000000000000000000000000",
+      "hasSerial": true,
+      "key": "serial:608e51168a0f35e14d4ec7895a14461d276f3b6cc77d15f52ebf73dbfb4c6808",
+      "serialSuffix": "3456",
+      "firmware": "7GE0026",
+      "language": "GERMAN",
+      "processor": "CPU",
+      "fingerprint": "4b7a334bc9bf1a8f5408640305242cf414a18c92b0234bdb01b6d98394ec5537"
+    },
+    {
+      "name": "same_serial_space_in_padding_after_null",
+      "hex": "41423132333435360000200000000000374745303032360000000000000000004745524d414e0000000000000000000043505500000000000000000000000000",
+      "hasSerial": true,
+      "key": "serial:608e51168a0f35e14d4ec7895a14461d276f3b6cc77d15f52ebf73dbfb4c6808",
+      "serialSuffix": "3456",
+      "firmware": "7GE0026",
+      "language": "GERMAN",
+      "processor": "CPU",
+      "fingerprint": "6b9800c104ad696c9edf624091e658a4ab86f71c387b4b6ca3ff0175095f902c"
+    },
+    {
+      "name": "different_serial",
+      "hex": "4344363534333231ffffffffffffffff37474530303236ffffffffffffffffff4745524d414effffffffffffffffffff435055ffffffffffffffffffffffffff",
+      "hasSerial": true,
+      "key": "serial:e87f3c8d58841f3961a301591f3fc81fd5460ce3aa7bb82589a62944dce68e70",
+      "serialSuffix": "4321",
+      "firmware": "7GE0026",
+      "language": "GERMAN",
+      "processor": "CPU",
+      "fingerprint": "e0420da44e0a9efbc9eafbfcc321c48fc1f3e862a8eb25c0f976e6e439cef61c"
+    },
+    {
+      "name": "hyphenated_serial",
+      "hex": "41422d31323334353637383930ffffff37474530303330ffffffffffffffffff4954414c49414effffffffffffffffff41524d39ffffffffffffffffffffffff",
+      "hasSerial": true,
+      "key": "serial:85e280204bf286b2e987e614a016f281e897c8c00772e5793e86dc3931e43bb4",
+      "serialSuffix": "7890",
+      "firmware": "7GE0030",
+      "language": "ITALIAN",
+      "processor": "ARM9",
+      "fingerprint": "668c48aec192444c9ddbcb7f4622e3c9d384e4732be9133a7dda2786857ac164"
+    },
+    {
+      "name": "all_zeros_fallback_metadata",
+      "hex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "hasSerial": false,
+      "key": "metadata:f5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b",
+      "serialSuffix": null,
+      "firmware": null,
+      "language": null,
+      "processor": null,
+      "fingerprint": "f5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b"
+    },
+    {
+      "name": "all_ff_fallback_metadata",
+      "hex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "hasSerial": false,
+      "key": "metadata:8667e718294e9e0df1d30600ba3eeb201f764aad2dad72748643e4a285e1d1f7",
+      "serialSuffix": null,
+      "firmware": null,
+      "language": null,
+      "processor": null,
+      "fingerprint": "8667e718294e9e0df1d30600ba3eeb201f764aad2dad72748643e4a285e1d1f7"
+    },
+    {
+      "name": "letters_only_serial_rejected_to_metadata",
+      "hex": "4142434445464748ffffffffffffffff37474530303236ffffffffffffffffff4745524d414effffffffffffffffffff435055ffffffffffffffffffffffffff",
+      "hasSerial": false,
+      "key": "metadata:bf16c3a2baaf7a08e95644a160230452a62d0244e39d8680a47cabee2b18a6fa",
+      "serialSuffix": null,
+      "firmware": "7GE0026",
+      "language": "GERMAN",
+      "processor": "CPU",
+      "fingerprint": "bf16c3a2baaf7a08e95644a160230452a62d0244e39d8680a47cabee2b18a6fa"
+    },
+    {
+      "name": "too_short_serial_rejected_to_metadata",
+      "hex": "4142313233ffffffffffffffffffffff37474530303236ffffffffffffffffff4745524d414effffffffffffffffffff435055ffffffffffffffffffffffffff",
+      "hasSerial": false,
+      "key": "metadata:d3559e940032bde92944c663e62843a50a577240786d79a9a356cf90c2421055",
+      "serialSuffix": null,
+      "firmware": "7GE0026",
+      "language": "GERMAN",
+      "processor": "CPU",
+      "fingerprint": "d3559e940032bde92944c663e62843a50a577240786d79a9a356cf90c2421055"
+    },
+    {
+      "name": "zeros_and_hyphens_only_serial_rejected",
+      "hex": "303030302d3030ffffffffffffffffff37474530303236ffffffffffffffffff4745524d414effffffffffffffffffff435055ffffffffffffffffffffffffff",
+      "hasSerial": false,
+      "key": "metadata:35a758db642f24960c9a495f0ba49ef568b8cf03163c268b445c37efb536916c",
+      "serialSuffix": null,
+      "firmware": "7GE0026",
+      "language": "GERMAN",
+      "processor": "CPU",
+      "fingerprint": "35a758db642f24960c9a495f0ba49ef568b8cf03163c268b445c37efb536916c"
+    },
+    {
+      "name": "garbage_after_terminator_invalidates_serial",
+      "hex": "41423132333435360000000058000000374745303032360000000000000000004745524d414e0000000000000000000043505500000000000000000000000000",
+      "hasSerial": false,
+      "key": "metadata:b9adb9a1544024701364856e265630cf66458de2bfe1addef3974f6d88fc73c6",
+      "serialSuffix": null,
+      "firmware": "7GE0026",
+      "language": "GERMAN",
+      "processor": "CPU",
+      "fingerprint": "b9adb9a1544024701364856e265630cf66458de2bfe1addef3974f6d88fc73c6"
+    },
+    {
+      "name": "control_char_in_serial_invalidates_serial",
+      "hex": "4142310733343536ffffffffffffffff37474530303236ffffffffffffffffff4745524d414effffffffffffffffffff435055ffffffffffffffffffffffffff",
+      "hasSerial": false,
+      "key": "metadata:68e545095e5fa4fb93f7398d698ff8c7822622071ddf2b9ecf3e45fbd65a0817",
+      "serialSuffix": null,
+      "firmware": "7GE0026",
+      "language": "GERMAN",
+      "processor": "CPU",
+      "fingerprint": "68e545095e5fa4fb93f7398d698ff8c7822622071ddf2b9ecf3e45fbd65a0817"
+    }
+  ],
+  "invalidLength": [
+    {
+      "name": "empty",
+      "hex": ""
+    },
+    {
+      "name": "short_63_bytes",
+      "hex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    },
+    {
+      "name": "long_65_bytes",
+      "hex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+    }
+  ],
+  "stabilityGroups": [
+    {
+      "name": "ab123456_same_key_distinct_fingerprints",
+      "cases": [
+        "ff_padded_standard",
+        "same_serial_changed_firmware_and_language",
+        "same_serial_lowercase_spaces_null_padded",
+        "same_serial_space_in_padding_after_null"
+      ],
+      "sameKey": true,
+      "distinctFingerprints": true
+    }
+  ]
+}

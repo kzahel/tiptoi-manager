@@ -1,0 +1,651 @@
+{
+  "version": 1,
+  "description": "Additive PenPlan sync planning, 1 MiB safety margin, 14999/WissenManage removal protection, honest file sorting, and backup/retention rules.",
+  "penPlans": [
+    {
+      "name": "present_add_conflict_and_preserve_extras",
+      "installedFiles": [
+        {
+          "name": "A.gme",
+          "size": 30,
+          "id": 77,
+          "problem": null,
+          "modifiedAt": 100
+        },
+        {
+          "name": "Extra.gme",
+          "size": 50,
+          "id": 90,
+          "problem": null,
+          "modifiedAt": 100
+        },
+        {
+          "name": "Bad.gme",
+          "size": 31,
+          "id": 77,
+          "problem": null,
+          "modifiedAt": 100
+        }
+      ],
+      "targets": [
+        {
+          "id": 77,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/a.gme",
+          "filename": "a.gme",
+          "size": 30
+        },
+        {
+          "id": 77,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/New.gme",
+          "filename": "New.gme",
+          "size": 40
+        },
+        {
+          "id": 77,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Bad.gme",
+          "filename": "Bad.gme",
+          "size": 30
+        }
+      ],
+      "expectedStates": [
+        "PRESENT",
+        "ADD",
+        "CONFLICT"
+      ],
+      "expectedAddBytes": 40,
+      "expectedConflicts": 1
+    },
+    {
+      "name": "competing_versions_same_filename_both_conflict",
+      "installedFiles": [],
+      "targets": [
+        {
+          "id": 77,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/New.gme",
+          "filename": "New.gme",
+          "size": 30
+        },
+        {
+          "id": 77,
+          "version": "2",
+          "url": "https://cdn.ravensburger.de/db/applications/New.gme",
+          "filename": "New.gme",
+          "size": 30
+        }
+      ],
+      "expectedStates": [
+        "CONFLICT",
+        "CONFLICT"
+      ],
+      "expectedAddBytes": 0,
+      "expectedConflicts": 2
+    },
+    {
+      "name": "shared_audio_id_distinct_filenames_both_added",
+      "installedFiles": [
+        {
+          "name": "Figure1.gme",
+          "size": 30,
+          "id": 68,
+          "problem": null,
+          "modifiedAt": 100
+        }
+      ],
+      "targets": [
+        {
+          "id": 68,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Figure1.gme",
+          "filename": "Figure1.gme",
+          "size": 30
+        },
+        {
+          "id": 68,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Figure2.gme",
+          "filename": "Figure2.gme",
+          "size": 35
+        }
+      ],
+      "expectedStates": [
+        "PRESENT",
+        "ADD"
+      ],
+      "expectedAddBytes": 35,
+      "expectedConflicts": 0
+    },
+    {
+      "name": "legacy_spelling_present_no_duplicate",
+      "installedFiles": [
+        {
+          "name": "Mein_gro�er_Adventskalender_RL.gme",
+          "size": 39359840,
+          "id": 209,
+          "problem": null,
+          "modifiedAt": null
+        }
+      ],
+      "targets": [
+        {
+          "id": 209,
+          "version": "20220415",
+          "url": "https://cdn.ravensburger.de/db/applications/Mein_gro%C3%9Fer_Adventskalender_RL.gme",
+          "filename": "Mein_großer_Adventskalender_RL.gme",
+          "size": 39359840
+        }
+      ],
+      "expectedStates": [
+        "PRESENT"
+      ],
+      "expectedAddBytes": 0,
+      "expectedConflicts": 0
+    },
+    {
+      "name": "legacy_spelling_unreadable_header_conflicts",
+      "installedFiles": [
+        {
+          "name": "Mein_gro�er_Adventskalender_RL.gme",
+          "size": 39359840,
+          "id": null,
+          "problem": "unreadable_header",
+          "modifiedAt": null
+        }
+      ],
+      "targets": [
+        {
+          "id": 209,
+          "version": "20220415",
+          "url": "https://cdn.ravensburger.de/db/applications/Mein_gro%C3%9Fer_Adventskalender_RL.gme",
+          "filename": "Mein_großer_Adventskalender_RL.gme",
+          "size": 39359840
+        }
+      ],
+      "expectedStates": [
+        "CONFLICT"
+      ],
+      "expectedAddBytes": 0,
+      "expectedConflicts": 1
+    },
+    {
+      "name": "legacy_spelling_wrong_size_conflicts",
+      "installedFiles": [
+        {
+          "name": "Mein_gro�er_Adventskalender_RL.gme",
+          "size": 39359839,
+          "id": 209,
+          "problem": null,
+          "modifiedAt": null
+        }
+      ],
+      "targets": [
+        {
+          "id": 209,
+          "version": "20220415",
+          "url": "https://cdn.ravensburger.de/db/applications/Mein_gro%C3%9Fer_Adventskalender_RL.gme",
+          "filename": "Mein_großer_Adventskalender_RL.gme",
+          "size": 39359840
+        }
+      ],
+      "expectedStates": [
+        "CONFLICT"
+      ],
+      "expectedAddBytes": 0,
+      "expectedConflicts": 1
+    },
+    {
+      "name": "legacy_spelling_different_audio_id_adds_clean_name",
+      "installedFiles": [
+        {
+          "name": "Mein_gro�er_Adventskalender_RL.gme",
+          "size": 39359840,
+          "id": 193,
+          "problem": null,
+          "modifiedAt": null
+        }
+      ],
+      "targets": [
+        {
+          "id": 209,
+          "version": "20220415",
+          "url": "https://cdn.ravensburger.de/db/applications/Mein_gro%C3%9Fer_Adventskalender_RL.gme",
+          "filename": "Mein_großer_Adventskalender_RL.gme",
+          "size": 39359840
+        }
+      ],
+      "expectedStates": [
+        "ADD"
+      ],
+      "expectedAddBytes": 39359840,
+      "expectedConflicts": 0
+    }
+  ],
+  "installSpace": [
+    {
+      "name": "exact_1mib_margin_fits",
+      "free": 1049576,
+      "size": 1000,
+      "requiredReserve": null,
+      "expected": true
+    },
+    {
+      "name": "one_byte_below_1mib_margin_fails",
+      "free": 1049575,
+      "size": 1000,
+      "requiredReserve": null,
+      "expected": false
+    },
+    {
+      "name": "unknown_free_with_default_reserve_allowed",
+      "free": null,
+      "size": 1000,
+      "requiredReserve": null,
+      "expected": true
+    },
+    {
+      "name": "unknown_free_with_explicit_reserve_refused",
+      "free": null,
+      "size": 1000,
+      "requiredReserve": 4194304,
+      "expected": false
+    },
+    {
+      "name": "explicit_4mib_margin_exact",
+      "free": 4195304,
+      "size": 1000,
+      "requiredReserve": 4194304,
+      "expected": true
+    },
+    {
+      "name": "explicit_4mib_margin_short",
+      "free": 4195303,
+      "size": 1000,
+      "requiredReserve": 4194304,
+      "expected": false
+    }
+  ],
+  "removalProtection": [
+    {
+      "filename": "WissenManage.gme",
+      "id": null,
+      "removable": false
+    },
+    {
+      "filename": "wissenmanage.gme",
+      "id": 248,
+      "removable": false
+    },
+    {
+      "filename": "Any-support-file.gme",
+      "id": 14999,
+      "removable": false
+    },
+    {
+      "filename": "../book.gme",
+      "id": 1,
+      "removable": false
+    },
+    {
+      "filename": ".hidden.gme",
+      "id": 1,
+      "removable": false
+    },
+    {
+      "filename": "not-audio.txt",
+      "id": 1,
+      "removable": false
+    },
+    {
+      "filename": "A book.gme",
+      "id": 248,
+      "removable": true
+    },
+    {
+      "filename": "Custom_File.gme",
+      "id": null,
+      "removable": true
+    }
+  ],
+  "fileSorting": {
+    "items": [
+      {
+        "title": "Unknown",
+        "size": 200,
+        "date": null
+      },
+      {
+        "title": "Zebra",
+        "size": 10,
+        "date": 100
+      },
+      {
+        "title": "Apple",
+        "size": 30,
+        "date": 100
+      },
+      {
+        "title": "New",
+        "size": 30,
+        "date": 200
+      },
+      {
+        "title": "alpha",
+        "size": 30,
+        "date": null
+      }
+    ],
+    "expected": {
+      "TITLE": [
+        "alpha",
+        "Apple",
+        "New",
+        "Unknown",
+        "Zebra"
+      ],
+      "OLDEST": [
+        "Apple",
+        "Zebra",
+        "New",
+        "alpha",
+        "Unknown"
+      ],
+      "NEWEST": [
+        "New",
+        "Apple",
+        "Zebra",
+        "alpha",
+        "Unknown"
+      ],
+      "LARGEST": [
+        "Unknown",
+        "alpha",
+        "Apple",
+        "New",
+        "Zebra"
+      ]
+    }
+  },
+  "bookPrimaryActions": [
+    {
+      "name": "on_pen_removable",
+      "onPen": true,
+      "removable": true,
+      "backup": true,
+      "downloaded": true,
+      "connected": true,
+      "inCatalog": true,
+      "free": 0,
+      "bytes": 30,
+      "transferOnly": false,
+      "expected": "REMOVE"
+    },
+    {
+      "name": "on_pen_protected",
+      "onPen": true,
+      "removable": false,
+      "backup": false,
+      "downloaded": false,
+      "connected": true,
+      "inCatalog": true,
+      "free": 0,
+      "bytes": 30,
+      "transferOnly": false,
+      "expected": "NONE"
+    },
+    {
+      "name": "backup_disconnected",
+      "onPen": false,
+      "removable": true,
+      "backup": true,
+      "downloaded": false,
+      "connected": false,
+      "inCatalog": false,
+      "free": null,
+      "bytes": 30,
+      "transferOnly": false,
+      "expected": "CONNECT"
+    },
+    {
+      "name": "backup_low_space",
+      "onPen": false,
+      "removable": true,
+      "backup": true,
+      "downloaded": false,
+      "connected": true,
+      "inCatalog": false,
+      "free": 1048605,
+      "bytes": 30,
+      "transferOnly": false,
+      "expected": "MAKE_SPACE"
+    },
+    {
+      "name": "backup_exact_space_restore",
+      "onPen": false,
+      "removable": true,
+      "backup": true,
+      "downloaded": false,
+      "connected": true,
+      "inCatalog": false,
+      "free": 1048606,
+      "bytes": 30,
+      "transferOnly": false,
+      "expected": "RESTORE"
+    },
+    {
+      "name": "downloaded_install",
+      "onPen": false,
+      "removable": true,
+      "backup": false,
+      "downloaded": true,
+      "connected": true,
+      "inCatalog": true,
+      "free": null,
+      "bytes": 30,
+      "transferOnly": false,
+      "expected": "INSTALL"
+    },
+    {
+      "name": "catalog_keep_download",
+      "onPen": false,
+      "removable": true,
+      "backup": false,
+      "downloaded": false,
+      "connected": false,
+      "inCatalog": true,
+      "free": 0,
+      "bytes": 30,
+      "transferOnly": false,
+      "expected": "DOWNLOAD"
+    },
+    {
+      "name": "catalog_transfer_only_disconnected",
+      "onPen": false,
+      "removable": true,
+      "backup": false,
+      "downloaded": false,
+      "connected": false,
+      "inCatalog": true,
+      "free": null,
+      "bytes": 30,
+      "transferOnly": true,
+      "expected": "CONNECT"
+    },
+    {
+      "name": "catalog_transfer_only_low_space",
+      "onPen": false,
+      "removable": true,
+      "backup": false,
+      "downloaded": false,
+      "connected": true,
+      "inCatalog": true,
+      "free": 1000,
+      "bytes": 30,
+      "transferOnly": true,
+      "expected": "MAKE_SPACE"
+    },
+    {
+      "name": "catalog_transfer_only_ready",
+      "onPen": false,
+      "removable": true,
+      "backup": false,
+      "downloaded": false,
+      "connected": true,
+      "inCatalog": true,
+      "free": 2000000,
+      "bytes": 30,
+      "transferOnly": true,
+      "expected": "DOWNLOAD_INSTALL"
+    },
+    {
+      "name": "absent_everywhere",
+      "onPen": false,
+      "removable": true,
+      "backup": false,
+      "downloaded": false,
+      "connected": true,
+      "inCatalog": false,
+      "free": 2000000,
+      "bytes": 30,
+      "transferOnly": false,
+      "expected": "NONE"
+    }
+  ],
+  "retentionDefaults": [
+    {
+      "savedPreference": null,
+      "hasExistingUserState": false,
+      "expected": "TRANSFER_ONLY"
+    },
+    {
+      "savedPreference": null,
+      "hasExistingUserState": true,
+      "expected": "KEEP"
+    },
+    {
+      "savedPreference": "KEEP",
+      "hasExistingUserState": false,
+      "expected": "KEEP"
+    },
+    {
+      "savedPreference": "TRANSFER_ONLY",
+      "hasExistingUserState": true,
+      "expected": "TRANSFER_ONLY"
+    },
+    {
+      "savedPreference": "invalid",
+      "hasExistingUserState": false,
+      "expected": "TRANSFER_ONLY"
+    },
+    {
+      "savedPreference": "invalid",
+      "hasExistingUserState": true,
+      "expected": "KEEP"
+    }
+  ],
+  "latestBackupSelection": {
+    "backups": [
+      {
+        "id": "newer_pen_b",
+        "filename": "Book.gme",
+        "size": 100,
+        "audioId": 248,
+        "sourceDate": 500,
+        "fingerprint": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "savedAt": 200,
+        "identityKey": "serial:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      {
+        "id": "older_pen_a",
+        "filename": "Book.gme",
+        "size": 100,
+        "audioId": 248,
+        "sourceDate": 400,
+        "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "savedAt": 100,
+        "identityKey": "serial:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+        "id": "legacy_wrong_id",
+        "filename": "Fu�.gme",
+        "size": 40,
+        "audioId": 209,
+        "sourceDate": null,
+        "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "savedAt": 300,
+        "identityKey": null
+      },
+      {
+        "id": "legacy_right_id",
+        "filename": "Fu�.gme",
+        "size": 40,
+        "audioId": 193,
+        "sourceDate": null,
+        "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+        "savedAt": 150,
+        "identityKey": null
+      }
+    ],
+    "queries": [
+      {
+        "name": "prefers_matching_identity_over_newer",
+        "filename": "BOOK.gme",
+        "fingerprint": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "identityKey": "serial:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "fingerprints": [],
+        "catalogEntry": null,
+        "expectedId": "older_pen_a"
+      },
+      {
+        "name": "prefers_known_fingerprint_when_no_identity",
+        "filename": "Book.gme",
+        "fingerprint": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "identityKey": null,
+        "fingerprints": [
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        "catalogEntry": null,
+        "expectedId": "older_pen_a"
+      },
+      {
+        "name": "falls_back_to_newest",
+        "filename": "Book.gme",
+        "fingerprint": null,
+        "identityKey": null,
+        "fingerprints": [],
+        "catalogEntry": null,
+        "expectedId": "newer_pen_b"
+      },
+      {
+        "name": "legacy_without_catalog_entry_misses",
+        "filename": "Fuß.gme",
+        "fingerprint": null,
+        "identityKey": null,
+        "fingerprints": [],
+        "catalogEntry": null,
+        "expectedId": null
+      },
+      {
+        "name": "legacy_with_catalog_entry_matches_only_same_audio_id",
+        "filename": "Fuß.gme",
+        "fingerprint": null,
+        "identityKey": null,
+        "fingerprints": [],
+        "catalogEntry": {
+          "id": 193,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Fu%C3%9F.gme",
+          "filename": "Fuß.gme",
+          "size": 40
+        },
+        "expectedId": "legacy_right_id"
+      }
+    ]
+  }
+}

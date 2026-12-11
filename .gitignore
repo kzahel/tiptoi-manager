@@ -19,6 +19,8 @@ __pycache__/
 *.py[cod]
 .gradle/
 .kotlin/
+.build/
+.swiftpm/
 **/build/
 local.properties
 .idea/
