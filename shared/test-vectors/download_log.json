@@ -232,6 +232,39 @@
           "filename": "Mein_großer_Adventskalender_RL.gme"
         }
       ]
+    },
+    {
+      "name": "nfc_and_nfd_distinct_spellings_stay_ambiguous",
+      "audioIds": [
+        193
+      ],
+      "catalog": [
+        {
+          "id": 193,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/%C3%9Cbung.gme",
+          "filename": "\u00DCbung.gme",
+          "size": 40
+        },
+        {
+          "id": 193,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/%C3%9Cbung.gme",
+          "filename": "U\u0308bung.gme",
+          "size": 40
+        }
+      ],
+      "installedFiles": [],
+      "expected": [
+        {
+          "kind": "ambiguous",
+          "audioId": 193,
+          "filenames": [
+            "\u00DCbung.gme",
+            "U\u0308bung.gme"
+          ]
+        }
+      ]
     }
   ],
   "autoInstallCases": [

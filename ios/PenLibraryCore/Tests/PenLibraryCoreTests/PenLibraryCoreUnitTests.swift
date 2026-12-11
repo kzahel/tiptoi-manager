@@ -191,7 +191,7 @@ struct PenLibraryCoreUnitTests {
         #expect(store.attemptedPages.isEmpty)
 
         let recorded = requests.withLock { $0 }
-        #expect(recorded.count == 2)
+        try #require(recorded.count == 2)
         #expect(recorded[0].0 == PublisherUrls.catalog && recorded[0].1 == nil)
         #expect(recorded[1].0 == PublisherUrls.catalog && recorded[1].1 == stamp)
 
@@ -499,6 +499,8 @@ struct PenLibraryCoreUnitTests {
         let unwritable = LocalUsageStats(fileURL: dir, clock: { 5_000 }, timeZone: utc)
         unwritable.recordLaunch(versionCode: 110)
         #expect(unwritable.snapshot.launchCount == 1)
+        var dirStillIsDir: ObjCBool = false
+        #expect(FileManager.default.fileExists(atPath: dir.path, isDirectory: &dirStillIsDir) && dirStillIsDir.boolValue)
 
         #expect(transferKindFor(action: "Install", automatic: false) == .install)
         #expect(transferKindFor(action: "Install", automatic: true) == .autoInstall)
@@ -674,5 +676,371 @@ struct PenLibraryCoreUnitTests {
         #expect(DemoLibrary.pens().count == 2)
         #expect(DemoLibrary.connected().files.count == 2)
         #expect(DemoLibrary.coverAssetName(article: "sample-0") == "cover_forest")
+    }
+
+    // MARK: - Review Finding Regressions (Blocking 1–6 & Minor 1–3)
+
+    @Test func atomicWriteHandlesConcurrentWritersAndRejectsDirectoriesAndSymlinks() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        // 1. Hammer concurrent writes to the same destination: zero collisions, zero leftover .part files, no torn reads.
+        let target = dir.appendingPathComponent("concurrent.json")
+        let validPayloads: Set<Data> = Set((0..<16).map { worker in
+            Data(String(repeating: String(format: "%02x", worker), count: 256).utf8)
+        })
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for worker in 0..<16 {
+                let payload = Data(String(repeating: String(format: "%02x", worker), count: 256).utf8)
+                group.addTask {
+                    for _ in 0..<20 {
+                        try atomicWriteFile(data: payload, to: target)
+                    }
+                }
+            }
+            try await group.waitForAll()
+        }
+        let finalBytes = try Data(contentsOf: target)
+        #expect(validPayloads.contains(finalBytes))
+        let remainingFiles = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        #expect(remainingFiles == ["concurrent.json"])
+
+        // 2. Reject an existing directory destination without touching its children.
+        let subdir = dir.appendingPathComponent("existing-dir", isDirectory: true)
+        try FileManager.default.createDirectory(at: subdir, withIntermediateDirectories: true)
+        let child = subdir.appendingPathComponent("keep.txt")
+        try Data("precious".utf8).write(to: child)
+        #expect(throws: CatalogError.atomicWriteFailed) {
+            try atomicWriteFile(data: Data("overwrite".utf8), to: subdir)
+        }
+        var isDir: ObjCBool = false
+        #expect(FileManager.default.fileExists(atPath: subdir.path, isDirectory: &isDir) && isDir.boolValue)
+        #expect(try String(contentsOf: child, encoding: .utf8) == "precious")
+
+        // 3. Reject an existing symlink destination without touching the symlink target.
+        let realTarget = dir.appendingPathComponent("real-target.txt")
+        try Data("untouched".utf8).write(to: realTarget)
+        let link = dir.appendingPathComponent("symlink.json")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: realTarget)
+        #expect(throws: CatalogError.atomicWriteFailed) {
+            try atomicWriteFile(data: Data("hijack".utf8), to: link)
+        }
+        #expect(try String(contentsOf: realTarget, encoding: .utf8) == "untouched")
+    }
+
+    @Test func metadataStoreSerializesConcurrentRefreshesWithoutStaleInterleaving() async throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let v1 = """
+        {"products":[{"id":"10001","name":"First","gameFiles":[{"id":"1","fileName":"First.gme"}]}]}
+        """
+        let v2 = """
+        {"products":[{"id":"10002","name":"Second","gameFiles":[{"id":"2","fileName":"Second.gme"}]}]}
+        """
+        let callCounter = LockedBox(0)
+        let inFlight = LockedBox(0)
+        let maxConcurrent = LockedBox(0)
+
+        let store = BookMetadataStore(directory: dir) { _, _ in
+            let current = inFlight.withLock { val -> Int in
+                val += 1
+                return val
+            }
+            maxConcurrent.withLock { $0 = max($0, current) }
+            defer { inFlight.withLock { $0 -= 1 } }
+            Thread.sleep(forTimeInterval: 0.02)
+            let idx = callCounter.withLock { c -> Int in
+                c += 1
+                return c
+            }
+            let body = (idx % 2 == 1) ? v1 : v2
+            let stamp = (idx % 2 == 1) ? "Thu, 03 Dec 2026 10:00:00 GMT" : "Fri, 04 Dec 2026 10:00:00 GMT"
+            return PublisherResponse(notModified: false, body: Data(body.utf8), lastModified: stamp)
+        }
+
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for _ in 0..<6 {
+                group.addTask {
+                    _ = try store.refresh(languages: [.de])
+                }
+            }
+            try await group.waitForAll()
+        }
+
+        #expect(maxConcurrent.withLock { $0 } == 1)
+        let diskBytes = try Data(contentsOf: dir.appendingPathComponent("catalog.json"))
+        let metaData = try Data(contentsOf: dir.appendingPathComponent("catalog-meta.json"))
+        let metaObj = try #require(try JSONSerialization.jsonObject(with: metaData) as? [String: Any])
+        #expect((metaObj["sha256"] as? String) == GmeFormat.sha256Hex(diskBytes))
+        let parsedDisk = try BookMetadataParser.parseCatalog(try #require(String(data: diskBytes, encoding: .utf8)))
+        #expect(store.books == parsedDisk)
+    }
+
+    @Test func unicodeRawScalarEqualityLeadingDotCombiningMarkAndCaseFoldingParity() throws {
+        // Leading '.' followed by combining acute accent must be rejected.
+        #expect(!Catalog.safeFilename(".\u{0301}hidden.gme"))
+        #expect(!Catalog.safeFilename("book.gme\u{0301}"))
+
+        // NFC vs NFD distinct spellings must never collapse in CatalogEntry equality/hashing or tap deduplication.
+        let nfc = CatalogEntry(
+            id: 193,
+            version: "1",
+            url: "https://cdn.ravensburger.de/db/applications/%C3%9Cbung.gme",
+            filename: "\u{00DC}bung.gme",
+            size: 40
+        )
+        let nfd = CatalogEntry(
+            id: 193,
+            version: "1",
+            url: "https://cdn.ravensburger.de/db/applications/%C3%9Cbung.gme",
+            filename: "U\u{0308}bung.gme",
+            size: 40
+        )
+        #expect(nfc != nfd)
+        #expect(Set([nfc, nfd]).count == 2)
+        #expect(nfc.legacyFilename != nil)
+        #expect(nfd.legacyFilename == nil)
+        #expect(!nfc.occupiesDestination(name: nfd.filename))
+        #expect(nfc.occupiesDestination(name: "\u{00FC}bung.gme"))
+
+        let resolved = resolveTapRequests(audioIds: [193], catalog: [nfc, nfd], installedFiles: [])
+        try #require(resolved.count == 1)
+        if case .ambiguous(let audioId, let candidates) = resolved[0] {
+            #expect(audioId == 193)
+            try #require(candidates.count == 2)
+            #expect(candidates[0].filename.rawScalarEqual("\u{00DC}bung.gme"))
+            #expect(candidates[1].filename.rawScalarEqual("U\u{0308}bung.gme"))
+        } else {
+            Issue.record("Expected ambiguous for distinct NFC/NFD spellings")
+        }
+
+        // Case-folding parity with JVM equals(ignoreCase = true): ı / İ match i; ß does not expand to ss.
+        let iEntry = entry("item.gme", id: 80)
+        #expect(iEntry.occupiesDestination(name: "\u{0131}tem.gme"))
+        #expect(iEntry.occupiesDestination(name: "\u{0130}tem.gme"))
+        let szEntry = CatalogEntry(id: 193, version: "1", url: "https://cdn.ravensburger.de/db/applications/Fu%C3%9F.gme", filename: "Fu\u{00DF}.gme", size: 40)
+        #expect(!szEntry.occupiesDestination(name: "FUSS.gme"))
+    }
+
+    @Test func titleAndBackupLookupsNeverDiscardAudioId() throws {
+        // 1. latestBackup refuses a same-filename backup when catalogEntry or audioId disagrees.
+        let wrongIdBackup = RemovalBackup(
+            directory: URL(fileURLWithPath: "/tmp/wrong"),
+            filename: "Book.gme",
+            size: 100,
+            audioId: 209,
+            sourceDate: nil,
+            fingerprint: String(repeating: "a", count: 64),
+            sha256: String(repeating: "b", count: 64),
+            savedAt: 200
+        )
+        let nilIdBackup = RemovalBackup(
+            directory: URL(fileURLWithPath: "/tmp/nil-id"),
+            filename: "Book.gme",
+            size: 100,
+            audioId: nil,
+            sourceDate: nil,
+            fingerprint: String(repeating: "a", count: 64),
+            sha256: String(repeating: "c", count: 64),
+            savedAt: 300
+        )
+        let entry193 = entry("Book.gme", id: 193, size: 100)
+        let entry209 = entry("Book.gme", id: 209, size: 100)
+
+        #expect(latestBackup(backups: [nilIdBackup, wrongIdBackup], filename: "Book.gme", catalogEntry: entry193) == nil)
+        #expect(latestBackup(backups: [nilIdBackup, wrongIdBackup], filename: "Book.gme", audioId: 193) == nil)
+        #expect(latestBackup(backups: [nilIdBackup, wrongIdBackup], filename: "Book.gme", catalogEntry: entry209)?.audioId == 209)
+        #expect(latestBackup(backups: [nilIdBackup, wrongIdBackup], filename: "Book.gme", catalogEntry: entry209, audioId: 193) == nil)
+
+        // 2. Catalog.parse preserves rows with identical filename/version/URL when audio IDs differ.
+        let csv = """
+        101,1,https://cdn.ravensburger.de/db/applications/Shared.gme,Shared,50
+        102,1,https://cdn.ravensburger.de/db/applications/Shared.gme,Shared,50
+        101,1,https://cdn.ravensburger.de/db/applications/Shared.gme,Shared,50
+        """
+        let parsed = try Catalog.parse(csv)
+        #expect(parsed.map(\.id) == [101, 102])
+    }
+
+    @Test func slicedDataWithNonZeroStartIndexInspectsCleanly() throws {
+        let gme = makeGme(id: 248, length: 65)
+        var prefixedGme = Data([0xDE, 0xAD, 0xBE, 0xEF])
+        prefixedGme.append(gme)
+        let gmeSlice = prefixedGme[4..<prefixedGme.count]
+        try #require(gmeSlice.startIndex == 4)
+
+        #expect(try GmeFormat.productId(header: gmeSlice) == 248)
+        let inspectedGme = try GmeFormat.inspect(data: gmeSlice, expectedSize: Int64(gme.count), expectedId: 248)
+        #expect(inspectedGme.id == 248)
+        #expect(inspectedGme.size == Int64(gme.count))
+        #expect(inspectedGme.sha256 == GmeFormat.sha256Hex(gme))
+
+        let payload = Data((0..<70_000).map { UInt8($0 % 251) })
+        var prefixedPayload = Data([0x11, 0x22, 0x33, 0x44, 0x55])
+        prefixedPayload.append(payload)
+        let payloadSlice = prefixedPayload[5..<prefixedPayload.count]
+        try #require(payloadSlice.startIndex == 5)
+
+        let digest = try RawIntegrity.inspect(data: payloadSlice, expectedSize: Int64(payload.count))
+        #expect(digest.bytes == Int64(payload.count))
+        #expect(digest.sha256 == GmeFormat.sha256Hex(payload))
+    }
+
+    @Test func extremeAndCorruptJsonNumbersNeverTrapAndRejectInvalidTypes() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let utc = TimeZone(secondsFromGMT: 0)!
+
+        // 1. LocalUsageStats saturates at Int.max and survives extreme clock timestamps without trapping.
+        let statsFile = dir.appendingPathComponent("stats-max.json")
+        let maxJson = """
+        {"schema":1,"launchCount":\(Int.max),"distinctActiveDays":\(Int.max),"totalFailureCount":\(Int.max),"consecutivePenSuccesses":\(Int.max),"lastActiveDay":"2026-01-01"}
+        """
+        try Data(maxJson.utf8).write(to: statsFile)
+        let maxStats = LocalUsageStats(fileURL: statsFile, clock: { Int64.max }, timeZone: utc)
+        maxStats.load()
+        #expect(maxStats.snapshot.launchCount == Int.max)
+        maxStats.recordLaunch(versionCode: 110)
+        maxStats.recordTransfer(kind: .install, outcome: .success)
+        maxStats.recordPickerFailed()
+        #expect(maxStats.snapshot.launchCount == Int.max)
+        #expect(maxStats.snapshot.distinctActiveDays == Int.max)
+        #expect(maxStats.snapshot.totalFailureCount == Int.max)
+        #expect(maxStats.snapshot.lastActiveDay == "9999-12-31")
+
+        // LocalUsageStats rejects negative, fractional, and boolean JSON values on load.
+        let corruptStatsPayloads = [
+            "{\"schema\":1,\"launchCount\":-1}",
+            "{\"schema\":1,\"launchCount\":12.5}",
+            "{\"schema\":1,\"launchCount\":true}",
+            "{\"schema\":1,\"lastLaunchAt\":true}",
+            "{\"schema\":1,\"lastLaunchAt\":123.5}",
+            "{\"schema\":true,\"launchCount\":1}",
+        ]
+        for payload in corruptStatsPayloads {
+            try Data(payload.utf8).write(to: statsFile)
+            let stats = LocalUsageStats(fileURL: statsFile, clock: { 1_000 }, timeZone: utc)
+            stats.load()
+            #expect(stats.snapshot == UsageStatsSnapshot(), Comment(rawValue: payload))
+        }
+
+        // ForegroundSessionTracker survives extreme Int64 clock jumps without overflow.
+        let extremeClock = LockedBox<Int64>(Int64.min)
+        let tracker = ForegroundSessionTracker(gapMs: 5 * 60_000) { extremeClock.withLock { $0 } }
+        #expect(tracker.onForeground() == true)
+        tracker.onBackground()
+        extremeClock.withLock { $0 = Int64.max }
+        #expect(tracker.onForeground() == true)
+
+        // 2. BookMetadataStore.pageFresh handles Int64.min / Int64.max without trapping and rejects corrupt page JSON.
+        let metaDir = dir.appendingPathComponent("meta", isDirectory: true)
+        try FileManager.default.createDirectory(at: metaDir, withIntermediateDirectories: true)
+        try Data("{\"isbn\":\"978-3-473-49230-5\",\"pages\":16,\"fetchedAt\":\(Int64.min)}".utf8)
+            .write(to: metaDir.appendingPathComponent("page-10001.json"))
+        try Data("{\"isbn\":\"978-3-473-49230-5\",\"pages\":16,\"fetchedAt\":\(Int64.max)}".utf8)
+            .write(to: metaDir.appendingPathComponent("page-10002.json"))
+        try Data("{\"isbn\":\"978-3-473-49230-5\",\"pages\":16,\"fetchedAt\":true}".utf8)
+            .write(to: metaDir.appendingPathComponent("page-10003.json"))
+        try Data("{\"isbn\":\"978-3-473-49230-5\",\"pages\":12.5,\"fetchedAt\":1000}".utf8)
+            .write(to: metaDir.appendingPathComponent("page-10004.json"))
+
+        let metaStore = BookMetadataStore(directory: metaDir) { _, _ in
+            PublisherResponse(notModified: false, body: Data(), lastModified: nil)
+        }
+        metaStore.loadCached()
+        #expect(metaStore.pageFresh(article: "10001", now: 1_000) == false)
+        #expect(metaStore.pageFresh(article: "10002", now: 1_000) == false)
+        #expect(metaStore.page(article: "10003") == nil)
+        #expect(metaStore.page(article: "10004") == nil)
+
+        // 3. RemovalBackups rejects boolean and fractional numeric fields in backup.json.
+        let backupsDir = dir.appendingPathComponent("backups", isDirectory: true)
+        try FileManager.default.createDirectory(at: backupsDir, withIntermediateDirectories: true)
+        let sha = String(repeating: "a", count: 64)
+        let fp = String(repeating: "b", count: 64)
+        let badManifests: [(String, Int, String)] = [
+            ("frac-size", 3, "{\"filename\":\"Book.gme\",\"size\":3.5,\"audioId\":248,\"sourceDate\":null,\"fingerprint\":\"\(fp)\",\"sha256\":\"\(sha)\",\"savedAt\":100}"),
+            ("bool-size", 1, "{\"filename\":\"Book.gme\",\"size\":true,\"audioId\":248,\"sourceDate\":null,\"fingerprint\":\"\(fp)\",\"sha256\":\"\(sha)\",\"savedAt\":100}"),
+            ("bool-audio-id", 3, "{\"filename\":\"Book.gme\",\"size\":3,\"audioId\":true,\"sourceDate\":null,\"fingerprint\":\"\(fp)\",\"sha256\":\"\(sha)\",\"savedAt\":100}"),
+            ("frac-audio-id", 3, "{\"filename\":\"Book.gme\",\"size\":3,\"audioId\":42.5,\"sourceDate\":null,\"fingerprint\":\"\(fp)\",\"sha256\":\"\(sha)\",\"savedAt\":100}"),
+            ("bool-saved-at", 3, "{\"filename\":\"Book.gme\",\"size\":3,\"audioId\":248,\"sourceDate\":null,\"fingerprint\":\"\(fp)\",\"sha256\":\"\(sha)\",\"savedAt\":true}"),
+            ("frac-saved-at", 3, "{\"filename\":\"Book.gme\",\"size\":3,\"audioId\":248,\"sourceDate\":null,\"fingerprint\":\"\(fp)\",\"sha256\":\"\(sha)\",\"savedAt\":100.5}"),
+            ("bool-source-date", 3, "{\"filename\":\"Book.gme\",\"size\":3,\"audioId\":248,\"sourceDate\":false,\"fingerprint\":\"\(fp)\",\"sha256\":\"\(sha)\",\"savedAt\":100}"),
+        ]
+        for (folder, contentLen, manifest) in badManifests {
+            let folderURL = backupsDir.appendingPathComponent(folder, isDirectory: true)
+            try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: true)
+            try Data(repeating: 1, count: contentLen).write(to: folderURL.appendingPathComponent("content.gme"))
+            try Data(manifest.utf8).write(to: folderURL.appendingPathComponent("backup.json"))
+        }
+        let backups = RemovalBackups(directory: backupsDir)
+        backups.load()
+        #expect(backups.all.isEmpty)
+    }
+
+    @Test func singleDownloadDeleteRequiresRegularFileAndRefusesNonemptyDirectory() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let downloads = dir.appendingPathComponent("downloads", isDirectory: true)
+        let temporary = dir.appendingPathComponent("temporary", isDirectory: true)
+        let backupsDir = dir.appendingPathComponent("backups", isDirectory: true)
+        try FileManager.default.createDirectory(at: downloads, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
+        let store = PhoneAudioStore(downloads: downloads, temporary: temporary, backups: RemovalBackups(directory: backupsDir))
+
+        // Nonempty directory inside downloads must be refused and its child left untouched.
+        let nestedDir = downloads.appendingPathComponent("nested", isDirectory: true)
+        try FileManager.default.createDirectory(at: nestedDir, withIntermediateDirectories: true)
+        let nestedChild = nestedDir.appendingPathComponent("keep.gme")
+        try Data([1, 2, 3, 4]).write(to: nestedChild)
+
+        #expect(throws: PhoneAudioError.notARegularFile) {
+            try store.deleteDownload(nestedDir)
+        }
+        #expect(FileManager.default.fileExists(atPath: nestedDir.path))
+        #expect(FileManager.default.fileExists(atPath: nestedChild.path))
+
+        // Symlink inside downloads pointing to another file inside downloads must also be refused.
+        let regularFile = downloads.appendingPathComponent("real.gme")
+        try Data([5, 6, 7]).write(to: regularFile)
+        let innerLink = downloads.appendingPathComponent("alias.gme")
+        try FileManager.default.createSymbolicLink(at: innerLink, withDestinationURL: regularFile)
+        #expect(throws: PhoneAudioError.unexpectedLinkInAudioStorage) {
+            try store.deleteDownload(innerLink)
+        }
+        #expect(FileManager.default.fileExists(atPath: regularFile.path))
+
+        // Regular file deletion succeeds cleanly.
+        try store.deleteDownload(regularFile)
+        #expect(!FileManager.default.fileExists(atPath: regularFile.path))
+        // Deleting an already-absent file is a no-op.
+        try store.deleteDownload(regularFile)
+    }
+
+    @Test func strictUrlValidationAndMetadataHtmlEntityParity() {
+        // Reject percent-encoded hostnames, malformed percent escapes, spaces, and control chars.
+        #expect(!Catalog.allowedUrl("https://cdn%2Eravensburger.de/db/tiptoi2.csv"))
+        #expect(!Catalog.allowedUrl("https://cdn.ravensburger.de/db/applications/bad%2.gme"))
+        #expect(!Catalog.allowedUrl("https://cdn.ravensburger.de/db/applications/bad%ZZ.gme"))
+        #expect(!Catalog.allowedUrl("https://cdn.ravensburger.de/db/applications/a b.gme"))
+        #expect(!Catalog.allowedUrl("https://cdn.ravensburger.de/db/applications/a\u{00A0}b.gme"))
+        #expect(!PublisherUrls.catalog("https://api%2Etiptoi.ravensburger.com/api/v2/catalog/de_DE"))
+        #expect(!PublisherUrls.image("https://cdn%2Eravensburger.de/images/210/book.jpg"))
+        #expect(!PublisherUrls.page("https://www%2Eravensburger.de/de-DE/pdp/49230"))
+        #expect(BookMetadataParser.basename("https://files.tiptoi.ravensburger.cloud/applications/bad%2.gme") == nil)
+        #expect(BookMetadataParser.basename("https://files.tiptoi.ravensburger.cloud/applications/a b.gme") == nil)
+
+        // ISBN whitespace parity with Kotlin Char.isWhitespace(): ASCII/Unicode spaces accepted; U+0085 NEL rejected.
+        #expect(BookMetadataParser.validIsbn("978 3 473 49230 5"))
+        #expect(BookMetadataParser.validIsbn("978\u{00A0}3473492305"))
+        #expect(!BookMetadataParser.validIsbn("978\u{0085}3473492305"))
+
+        // HTML entity parity across German, French, Italian, typography, and numeric refs.
+        let decoded = BookMetadataParser.plainText(
+            fromHTML: "<p>Caf&eacute; &amp; &laquo;l&rsquo;&eacute;t&eacute;&raquo;&hellip; &Auml;&Ouml;&Uuml;&szlig; &ccedil;&oelig;ur &agrave; &#233; &#xE8; &#XE9; &frac12;</p>"
+        )
+        #expect(decoded == "Café & «l’été»… ÄÖÜß çœur à é è é ½")
     }
 }

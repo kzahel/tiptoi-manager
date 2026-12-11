@@ -117,5 +117,18 @@
       "expectedSize": null,
       "reason": "checksum_mismatch"
     }
+  ],
+  "checksumWrap": [
+    {
+      "name": "byte_sum_exceeds_uint32_max",
+      "headerHex": "ffffffffffffffff8b230000fffffffffffffffff8000000",
+      "repeatByte": 255,
+      "repeatCount": 16843000,
+      "trailerHex": "9e080000",
+      "corruptTrailerHex": "9f080000",
+      "expectedId": 248,
+      "expectedSize": 16843028,
+      "sha256": "10c35cff30098c8a3b88c60615de8f19f73c91644c62816082463d69b77eab1e"
+    }
   ]
 }

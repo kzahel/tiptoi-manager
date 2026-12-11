@@ -26,7 +26,7 @@ struct SharedTestVectorsTests {
     }
 
     private func hexToData(_ hex: String) throws -> Data {
-        #expect(hex.count % 2 == 0)
+        try #require(hex.count % 2 == 0)
         var bytes: [UInt8] = []
         bytes.reserveCapacity(hex.count / 2)
         var idx = hex.startIndex
@@ -121,20 +121,113 @@ struct SharedTestVectorsTests {
         let invalidCases = try #require(root["invalid"] as? [[String: Any]])
         for c in invalidCases {
             let name = try #require(c["name"] as? String)
+            let reason = try #require(c["reason"] as? String)
             let data = try hexToData(try #require(c["hex"] as? String))
             let headerValid = try #require(c["headerValid"] as? Bool)
             if headerValid {
                 let headerId = try #require((c["headerId"] as? NSNumber)?.intValue)
                 #expect(try GmeFormat.productId(header: data) == headerId, Comment(rawValue: name))
             } else {
-                #expect(throws: GmeError.self) {
+                do {
                     _ = try GmeFormat.productId(header: data)
+                    Issue.record("Expected header error for \(name)")
+                } catch let error as GmeError {
+                    switch reason {
+                    case "header_incomplete":
+                        #expect(error == .headerIncomplete, Comment(rawValue: name))
+                    case "bad_magic":
+                        #expect(error == .unrecognizedMagic, Comment(rawValue: name))
+                    case "unsupported_product_id":
+                        #expect(error == .unsupportedProductId, Comment(rawValue: name))
+                    default:
+                        Issue.record("Unexpected header failure reason \(reason) for \(name)")
+                    }
                 }
             }
             let expectedSize = (c["expectedSize"] as? NSNumber)?.int64Value
             let expectedId = (c["expectedId"] as? NSNumber)?.intValue
-            #expect(throws: GmeError.self) {
+            do {
                 _ = try GmeFormat.inspect(data: data, expectedSize: expectedSize, expectedId: expectedId)
+                Issue.record("Expected inspect error for \(name)")
+            } catch let error as GmeError {
+                switch reason {
+                case "header_incomplete", "file_incomplete":
+                    #expect(error == .fileIncomplete, Comment(rawValue: name))
+                case "bad_magic":
+                    #expect(error == .unrecognizedMagic, Comment(rawValue: name))
+                case "unsupported_product_id":
+                    #expect(error == .unsupportedProductId, Comment(rawValue: name))
+                case "id_mismatch":
+                    if case .productIdMismatch(let exp, let act) = error {
+                        #expect(exp == expectedId, Comment(rawValue: name))
+                        #expect(act == (c["headerId"] as? NSNumber)?.intValue, Comment(rawValue: name))
+                    } else {
+                        Issue.record("Expected productIdMismatch for \(name), got \(error)")
+                    }
+                case "size_larger":
+                    #expect(error == .fileLargerThanExpected, Comment(rawValue: name))
+                case "size_smaller":
+                    if case .sizeMismatch(let exp, let act) = error {
+                        #expect(exp == expectedSize, Comment(rawValue: name))
+                        #expect(act == Int64(data.count), Comment(rawValue: name))
+                    } else {
+                        Issue.record("Expected sizeMismatch for \(name), got \(error)")
+                    }
+                case "checksum_mismatch":
+                    #expect(error == .checksumMismatch, Comment(rawValue: name))
+                default:
+                    Issue.record("Unknown failure reason \(reason) for \(name)")
+                }
+            }
+        }
+
+        // 32-bit unsigned checksum wrap vector (> 4 GiB byte sum).
+        let wrapCases = try #require(root["checksumWrap"] as? [[String: Any]])
+        for c in wrapCases {
+            let name = try #require(c["name"] as? String)
+            let header = try hexToData(try #require(c["headerHex"] as? String))
+            let repeatByte = UInt8(try #require((c["repeatByte"] as? NSNumber)?.intValue))
+            let repeatCount = try #require((c["repeatCount"] as? NSNumber)?.intValue)
+            let trailer = try hexToData(try #require(c["trailerHex"] as? String))
+            let corruptTrailer = try hexToData(try #require(c["corruptTrailerHex"] as? String))
+            let expectedId = try #require((c["expectedId"] as? NSNumber)?.intValue)
+            let expectedSize = try #require((c["expectedSize"] as? NSNumber)?.int64Value)
+            let expectedSha = try #require(c["sha256"] as? String)
+
+            func inspectSynthetic(trailerBytes: Data) throws -> GmeResult {
+                let fullChunk = Data(repeating: repeatByte, count: 64 * 1024)
+                var stage = 0
+                var remaining = repeatCount
+                return try GmeFormat.inspectStream(
+                    readChunk: {
+                        switch stage {
+                        case 0:
+                            stage = 1
+                            return header
+                        case 1:
+                            if remaining <= 0 {
+                                stage = 2
+                                return trailerBytes
+                            }
+                            let n = min(remaining, fullChunk.count)
+                            remaining -= n
+                            return n == fullChunk.count ? fullChunk : Data(repeating: repeatByte, count: n)
+                        default:
+                            return nil
+                        }
+                    },
+                    expectedSize: expectedSize,
+                    expectedId: expectedId
+                )
+            }
+
+            let ok = try inspectSynthetic(trailerBytes: trailer)
+            #expect(ok.id == expectedId, Comment(rawValue: name))
+            #expect(ok.size == expectedSize, Comment(rawValue: name))
+            #expect(ok.sha256 == expectedSha, Comment(rawValue: name))
+
+            #expect(throws: GmeError.checksumMismatch) {
+                _ = try inspectSynthetic(trailerBytes: corruptTrailer)
             }
         }
     }
@@ -148,7 +241,7 @@ struct SharedTestVectorsTests {
         #expect(utf8Entries == latin1Entries)
 
         let expectedEntries = try #require(csv["expectedEntries"] as? [[String: Any]])
-        #expect(utf8Entries.count == expectedEntries.count)
+        try #require(utf8Entries.count == expectedEntries.count)
         for (i, exp) in expectedEntries.enumerated() {
             let actual = utf8Entries[i]
             #expect(actual.id == (exp["id"] as? NSNumber)?.intValue)
@@ -189,7 +282,7 @@ struct SharedTestVectorsTests {
         let books = try BookMetadataParser.parseCatalog(try #require(pub["json"] as? String))
         #expect(books.map(\.article) == (pub["expectedArticles"] as? [String]))
         let expectedBooks = try #require(pub["expectedBooks"] as? [[String: Any]])
-        #expect(books.count == expectedBooks.count)
+        try #require(books.count == expectedBooks.count)
         for (i, exp) in expectedBooks.enumerated() {
             let actual = books[i]
             #expect(actual.article == (exp["article"] as? String))
@@ -245,6 +338,36 @@ struct SharedTestVectorsTests {
             let url = try #require(c["url"] as? String)
             #expect(PublisherUrls.page(url) == (c["allowed"] as? Bool), Comment(rawValue: url))
         }
+
+        let unicode = try #require(root["unicodeParity"] as? [String: Any])
+        for c in try #require(unicode["safeFilenameCases"] as? [[String: Any]]) {
+            let name = try #require(c["name"] as? String)
+            let filename = try #require(c["filename"] as? String)
+            let safe = try #require(c["safe"] as? Bool)
+            #expect(Catalog.safeFilename(filename) == safe, Comment(rawValue: name))
+        }
+        for c in try #require(unicode["nfcVsNfdCorroboration"] as? [[String: Any]]) {
+            let name = try #require(c["name"] as? String)
+            let entry = try parseEntry(try #require(c["entry"] as? [String: Any]))
+            let expected = c["expectedLegacyFilename"] as? String
+            if let expected {
+                let actual = try #require(entry.legacyFilename, Comment(rawValue: name))
+                #expect(actual.rawScalarEqual(expected), Comment(rawValue: name))
+            } else {
+                #expect(entry.legacyFilename == nil, Comment(rawValue: name))
+            }
+        }
+        for c in try #require(unicode["caseInsensitiveOccupancy"] as? [[String: Any]]) {
+            let name = try #require(c["name"] as? String)
+            let entry = try parseEntry(try #require(c["entry"] as? [String: Any]))
+            let candidate = try #require(c["candidate"] as? String)
+            let occupies = try #require(c["occupies"] as? Bool)
+            #expect(entry.occupiesDestination(name: candidate) == occupies, Comment(rawValue: name))
+        }
+        let distinctIds = try #require(unicode["csvDistinctAudioIdsSameFile"] as? [String: Any])
+        let parsedDistinct = try Catalog.parse(try #require(distinctIds["csv"] as? String))
+        let expectedDistinctIds = try #require(distinctIds["expectedIds"] as? [Int])
+        #expect(parsedDistinct.map(\.id) == expectedDistinctIds)
     }
 
     @Test func downloadLogVectors() throws {
@@ -265,7 +388,7 @@ struct SharedTestVectorsTests {
             let resolved = resolveTapRequests(audioIds: audioIds, catalog: catalog, installedFiles: installed)
             let expected = try #require(c["expected"] as? [[String: Any]])
 
-            #expect(resolved.count == expected.count, Comment(rawValue: name))
+            try #require(resolved.count == expected.count, Comment(rawValue: name))
             for (i, exp) in expected.enumerated() {
                 let actual = resolved[i]
                 let expectedAudioId = try #require((exp["audioId"] as? NSNumber)?.intValue)
@@ -274,13 +397,18 @@ struct SharedTestVectorsTests {
                 switch kind {
                 case "ready":
                     if case .ready(_, let entry) = actual {
-                        #expect(entry.filename == (exp["filename"] as? String))
+                        let expectedName = try #require(exp["filename"] as? String)
+                        #expect(entry.filename.rawScalarEqual(expectedName))
                     } else {
                         Issue.record("Expected ready for \(name)[\(i)]")
                     }
                 case "ambiguous":
                     if case .ambiguous(_, let candidates) = actual {
-                        #expect(candidates.map(\.filename) == (exp["filenames"] as? [String]))
+                        let expectedNames = try #require(exp["filenames"] as? [String])
+                        try #require(candidates.count == expectedNames.count)
+                        for (candidate, expName) in zip(candidates, expectedNames) {
+                            #expect(candidate.filename.rawScalarEqual(expName), Comment(rawValue: name))
+                        }
                     } else {
                         Issue.record("Expected ambiguous for \(name)[\(i)]")
                     }

@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.InputStream
 
 /**
  * Verifies Kotlin's production domain code against the cross-platform JSON fixtures in
@@ -117,19 +118,103 @@ class SharedTestVectorsTest {
 
         for (case in root.getJSONArray("invalid").objects()) {
             val name = case.getString("name")
+            val reason = case.getString("reason")
             val bytes = hexToBytes(case.getString("hex"))
             if (case.getBoolean("headerValid")) {
                 assertEquals("$name: headerId", case.getInt("headerId"), Gme.productId(bytes))
             } else {
-                assertThrows("$name: header rejected", IllegalArgumentException::class.java) {
+                val headerFailure = assertThrows("$name: header rejected", IllegalArgumentException::class.java) {
                     Gme.productId(bytes)
                 }
+                val expectedHeaderMsg = when (reason) {
+                    "header_incomplete" -> t(R.string.error_gme_header_is_incomplete)
+                    "bad_magic" -> t(R.string.error_not_a_recognized_gme_file)
+                    "unsupported_product_id" -> t(R.string.error_unsupported_product_id)
+                    else -> error("Unexpected header failure reason $reason for $name")
+                }
+                assertEquals("$name: header reason", expectedHeaderMsg, headerFailure.message)
             }
             val expectedSize = case.optLongOrNull("expectedSize")
             val expectedId = case.optIntOrNull("expectedId")
-            assertThrows("$name: inspect rejected", IllegalArgumentException::class.java) {
+            val inspectFailure = assertThrows("$name: inspect rejected", IllegalArgumentException::class.java) {
                 Gme.inspect(ByteArrayInputStream(bytes), expectedSize, expectedId)
             }
+            val expectedInspectMsg = when (reason) {
+                "header_incomplete", "file_incomplete" -> t(R.string.error_gme_file_is_incomplete)
+                "bad_magic" -> t(R.string.error_not_a_recognized_gme_file)
+                "unsupported_product_id" -> t(R.string.error_unsupported_product_id)
+                "id_mismatch" -> t(R.string.error_product_id_does_not_match_the_catalog)
+                "size_larger" -> t(R.string.error_file_is_larger_than_advertised)
+                "size_smaller" -> t(R.string.error_file_size_does_not_match_the_catalog)
+                "checksum_mismatch" -> t(R.string.error_gme_checksum_failed_file_may_be_incomplete_or_corrupt)
+                else -> error("Unknown inspect failure reason $reason for $name")
+            }
+            assertEquals("$name: inspect reason", expectedInspectMsg, inspectFailure.message)
+        }
+
+        for (case in root.getJSONArray("checksumWrap").objects()) {
+            val name = case.getString("name")
+            val header = hexToBytes(case.getString("headerHex"))
+            val repeatByte = case.getInt("repeatByte").toByte()
+            val repeatCount = case.getInt("repeatCount")
+            val trailer = hexToBytes(case.getString("trailerHex"))
+            val corruptTrailer = hexToBytes(case.getString("corruptTrailerHex"))
+            val expectedId = case.getInt("expectedId")
+            val expectedSize = case.getLong("expectedSize")
+            val expectedSha = case.getString("sha256")
+
+            fun syntheticStream(trailerBytes: ByteArray): InputStream = object : InputStream() {
+                private var stage = 0
+                private var offset = 0
+                private var remaining = repeatCount
+                override fun read(): Int {
+                    val buf = ByteArray(1)
+                    val n = read(buf, 0, 1)
+                    return if (n < 0) -1 else buf[0].toInt() and 0xFF
+                }
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    if (len == 0) return 0
+                    return when (stage) {
+                        0 -> {
+                            val n = minOf(len, header.size - offset)
+                            System.arraycopy(header, offset, b, off, n)
+                            offset += n
+                            if (offset == header.size) { stage = 1; offset = 0 }
+                            n
+                        }
+                        1 -> {
+                            if (remaining <= 0) {
+                                stage = 2
+                                return read(b, off, len)
+                            }
+                            val n = minOf(len, remaining)
+                            b.fill(repeatByte, off, off + n)
+                            remaining -= n
+                            if (remaining == 0) stage = 2
+                            n
+                        }
+                        2 -> {
+                            val n = minOf(len, trailerBytes.size - offset)
+                            if (n <= 0) { stage = 3; return -1 }
+                            System.arraycopy(trailerBytes, offset, b, off, n)
+                            offset += n
+                            if (offset == trailerBytes.size) stage = 3
+                            n
+                        }
+                        else -> -1
+                    }
+                }
+            }
+
+            val ok = Gme.inspect(syntheticStream(trailer), expectedSize, expectedId)
+            assertEquals("$name: id", expectedId, ok.id)
+            assertEquals("$name: size", expectedSize, ok.size)
+            assertEquals("$name: sha256", expectedSha, ok.sha256)
+
+            val corruptFailure = assertThrows("$name: corrupt trailer", IllegalArgumentException::class.java) {
+                Gme.inspect(syntheticStream(corruptTrailer), expectedSize, expectedId)
+            }
+            assertEquals(t(R.string.error_gme_checksum_failed_file_may_be_incomplete_or_corrupt), corruptFailure.message)
         }
     }
 
@@ -223,6 +308,26 @@ class SharedTestVectorsTest {
         for (case in allow.getJSONArray("publisherPage").objects()) {
             assertEquals(case.getString("url"), case.getBoolean("allowed"), PublisherUrls.page(case.getString("url")))
         }
+
+        val unicode = root.getJSONObject("unicodeParity")
+        for (case in unicode.getJSONArray("safeFilenameCases").objects()) {
+            assertEquals(case.getString("name"), case.getBoolean("safe"), Catalog.safeFilename(case.getString("filename")))
+        }
+        for (case in unicode.getJSONArray("nfcVsNfdCorroboration").objects()) {
+            val entry = parseEntry(case.getJSONObject("entry"))
+            assertEquals(case.getString("name"), case.optStringOrNull("expectedLegacyFilename"), entry.legacyFilename)
+        }
+        for (case in unicode.getJSONArray("caseInsensitiveOccupancy").objects()) {
+            val entry = parseEntry(case.getJSONObject("entry"))
+            assertEquals(
+                case.getString("name"),
+                case.getBoolean("occupies"),
+                entry.occupiesDestination(case.getString("candidate")),
+            )
+        }
+        val distinctIds = unicode.getJSONObject("csvDistinctAudioIdsSameFile")
+        val parsedDistinct = Catalog.parse(distinctIds.getString("csv"))
+        assertEquals(distinctIds.getJSONArray("expectedIds").ints(), parsedDistinct.map { it.id })
     }
 
     @Test fun downloadLogVectors() {

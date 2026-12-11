@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 public enum CatalogError: Error, Equatable, Sendable {
     case incompleteQuotedField
@@ -20,8 +25,26 @@ public struct CatalogEntry: Equatable, Hashable, Codable, Sendable {
         self.size = size
     }
 
+    public static func == (lhs: CatalogEntry, rhs: CatalogEntry) -> Bool {
+        lhs.id == rhs.id &&
+            lhs.size == rhs.size &&
+            lhs.version.rawScalarEqual(rhs.version) &&
+            lhs.url.rawScalarEqual(rhs.url) &&
+            lhs.filename.rawScalarEqual(rhs.filename)
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+        hasher.combine(size)
+        hashRawScalars(version, into: &hasher)
+        hashRawScalars(url, into: &hasher)
+        hashRawScalars(filename, into: &hasher)
+    }
+
     public var title: String {
-        let stripped = filename.hasSuffix(".gme") ? String(filename.dropLast(4)) : filename
+        let stripped = filename.hasRawSuffix(".gme")
+            ? String(filename.unicodeScalars.dropLast(4))
+            : filename
         let spaced = stripped.replacingOccurrences(of: "_", with: " ")
         return Self.splitCamelCase(spaced)
     }
@@ -32,14 +55,17 @@ public struct CatalogEntry: Equatable, Hashable, Codable, Sendable {
 
     /// Only recognize a legacy Latin-1-as-UTF-8 spelling when the CDN URL corroborates the decoded filename.
     public var legacyFilename: String? {
-        guard let legacy = Self.legacySpelling(filename), filename == urlFilename() else {
+        guard let legacy = Self.legacySpelling(filename),
+              let urlName = urlFilename(),
+              filename.rawScalarEqual(urlName)
+        else {
             return nil
         }
         return legacy
     }
 
     public func matchesLegacyFile(name: String, audioId: Int?) -> Bool {
-        guard audioId == id, name.contains("\u{FFFD}"), let legacy = legacyFilename else {
+        guard audioId == id, name.unicodeScalars.contains("\u{FFFD}"), let legacy = legacyFilename else {
             return false
         }
         return legacy.caseInsensitiveEqual(name)
@@ -65,22 +91,24 @@ public struct CatalogEntry: Equatable, Hashable, Codable, Sendable {
     }
 
     public func repairSavedFilename() -> CatalogEntry {
-        guard filename.contains("\u{FFFD}"), let decoded = urlFilename() else {
+        guard filename.unicodeScalars.contains("\u{FFFD}"), let decoded = urlFilename() else {
             return self
         }
-        if Self.legacySpelling(decoded) == filename && Catalog.safeFilename(decoded) {
+        if let legacy = Self.legacySpelling(decoded),
+           legacy.rawScalarEqual(filename),
+           Catalog.safeFilename(decoded) {
             return CatalogEntry(id: id, version: version, url: url, filename: decoded, size: size)
         }
         return self
     }
 
     private func urlFilename() -> String? {
-        guard let components = URLComponents(string: url) else { return nil }
-        let path = components.path
-        if let slash = path.lastIndex(of: "/") {
-            return String(path[path.index(after: slash)...])
+        guard hasValidUriSyntax(url), let components = URLComponents(string: url) else { return nil }
+        let scalars = components.path.unicodeScalars
+        if let slash = scalars.lastIndex(of: "/") {
+            return String(scalars[scalars.index(after: slash)...])
         }
-        return path
+        return components.path
     }
 
     static func legacySpelling(_ name: String) -> String? {
@@ -93,7 +121,7 @@ public struct CatalogEntry: Equatable, Hashable, Codable, Sendable {
             latin1Bytes.append(UInt8(scalar.value))
         }
         let decoded = String(decoding: latin1Bytes, as: UTF8.self)
-        return decoded.contains("\u{FFFD}") ? decoded : nil
+        return decoded.unicodeScalars.contains("\u{FFFD}") ? decoded : nil
     }
 
     private static let camelCaseRegex: NSRegularExpression = {
@@ -118,7 +146,7 @@ public enum Catalog {
 
     public static func allowedUrl(_ value: String) -> Bool {
         guard let components = strictHttpsComponents(value) else { return false }
-        return components.host == "cdn.ravensburger.de"
+        return components.host?.rawScalarEqual("cdn.ravensburger.de") == true
     }
 
     /// RFC 4180-style CSV parser preserving quoted commas, escaped quotes, and embedded newlines.
@@ -173,10 +201,17 @@ public enum Catalog {
         return try parse(text)
     }
 
+    private struct CatalogRowKey: Hashable {
+        let id: Int
+        let filename: RawStringKey
+        let version: RawStringKey
+        let url: RawStringKey
+    }
+
     public static func parse(_ text: String) throws -> [CatalogEntry] {
         let parsedRows = try rows(text)
         var entries: [CatalogEntry] = []
-        var seen = Set<String>()
+        var seen = Set<CatalogRowKey>()
 
         for row in parsedRows {
             guard row.count == 5 else { continue }
@@ -186,30 +221,35 @@ public enum Catalog {
                   let components = strictHttpsComponents(row[2])
             else { continue }
             let path = components.path
-            guard path.hasPrefix("/db/applications/"), path.lowercased().hasSuffix(".gme") else { continue }
+            guard path.hasRawPrefix("/db/applications/"), path.hasAsciiCaseInsensitiveSuffix(".gme") else { continue }
             let rawFilename = row[3]
-            let filename = rawFilename.lowercased().hasSuffix(".gme") ? rawFilename : "\(rawFilename).gme"
+            let filename = rawFilename.hasAsciiCaseInsensitiveSuffix(".gme") ? rawFilename : "\(rawFilename).gme"
             guard safeFilename(filename) else { continue }
             let entry = CatalogEntry(id: id, version: row[1], url: row[2], filename: filename, size: size)
-            let dedupKey = "\(entry.filename)\u{0}\(entry.version)\u{0}\(entry.url)"
+            let dedupKey = CatalogRowKey(
+                id: entry.id,
+                filename: RawStringKey(entry.filename),
+                version: RawStringKey(entry.version),
+                url: RawStringKey(entry.url)
+            )
             if seen.insert(dedupKey).inserted {
                 entries.append(entry)
             }
         }
 
-        return entries.sorted { $0.title.rootLowercased() < $1.title.rootLowercased() }
+        return entries.sorted { $0.title.rootLowercased().utf16LessThan($1.title.rootLowercased()) }
     }
 
     public static func safeFilename(_ name: String) -> Bool {
-        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-        guard !name.hasPrefix(".") else { return false }
+        guard !name.isEmpty, !name.unicodeScalars.allSatisfy(isKotlinWhitespace) else { return false }
+        guard name.unicodeScalars.first != "." else { return false }
         guard name.utf16.count <= 200 else { return false }
         for scalar in name.unicodeScalars {
             if scalar == "/" || scalar == "\\" || scalar.value < 32 {
                 return false
             }
         }
-        return name.lowercased().hasSuffix(".gme")
+        return name.hasAsciiCaseInsensitiveSuffix(".gme")
     }
 
     private static func trimTrailingCR(_ value: String) -> String {
@@ -221,24 +261,144 @@ public enum Catalog {
     }
 }
 
-/// Parses an HTTPS URL with strict checks matching Java's `URI` allowlist contract:
-/// scheme == "https", no userInfo, no fragment, port absent or 443, and no unencoded whitespace/control chars.
-func strictHttpsComponents(_ value: String) -> URLComponents? {
-    guard !value.isEmpty else { return nil }
-    for scalar in value.unicodeScalars {
-        if scalar.value <= 32 || scalar.value == 127 {
-            return nil
+/// Validates RFC 3986 / Java `URI` syntax rules: no whitespace or control characters,
+/// no illegal URI delimiters, and every `%` must be followed by two ASCII hex digits.
+func hasValidUriSyntax(_ value: String) -> Bool {
+    guard !value.isEmpty else { return false }
+    let scalars = Array(value.unicodeScalars)
+    var i = 0
+    while i < scalars.count {
+        let s = scalars[i]
+        let v = s.value
+        if v <= 0x20 || (v >= 0x7F && v <= 0x9F) {
+            return false
         }
+        if s.properties.isWhitespace {
+            return false
+        }
+        switch s.properties.generalCategory {
+        case .spaceSeparator, .lineSeparator, .paragraphSeparator:
+            return false
+        default:
+            break
+        }
+        switch v {
+        case 0x22, // "
+             0x3C, // <
+             0x3E, // >
+             0x5C, // \
+             0x5E, // ^
+             0x60, // `
+             0x7B, // {
+             0x7C, // |
+             0x7D: // }
+            return false
+        case 0x25: // %
+            guard i + 2 < scalars.count,
+                  isAsciiHexDigit(scalars[i + 1]),
+                  isAsciiHexDigit(scalars[i + 2])
+            else {
+                return false
+            }
+            i += 3
+            continue
+        default:
+            break
+        }
+        i += 1
     }
+    return true
+}
+
+private func isAsciiHexDigit(_ scalar: UnicodeScalar) -> Bool {
+    let v = scalar.value
+    return (v >= 0x30 && v <= 0x39) || (v >= 0x41 && v <= 0x46) || (v >= 0x61 && v <= 0x66)
+}
+
+/// Parses an HTTPS URL with strict checks matching Java's `URI` allowlist contract:
+/// scheme == "https", no userInfo, no fragment, port absent or 443, no percent-encoded host,
+/// no malformed percent-escapes, and no unencoded whitespace/control chars.
+func strictHttpsComponents(_ value: String) -> URLComponents? {
+    guard hasValidUriSyntax(value) else { return nil }
+    guard value.hasRawPrefix("https://") else { return nil }
     guard let components = URLComponents(string: value) else { return nil }
-    guard components.scheme == "https" else { return nil }
+    guard components.scheme?.rawScalarEqual("https") == true else { return nil }
     guard components.user == nil && components.password == nil else { return nil }
     guard components.fragment == nil else { return nil }
     if let port = components.port, port != 443 {
         return nil
     }
-    guard let host = components.host, !host.isEmpty else { return nil }
+    guard let rawHost = components.percentEncodedHost,
+          !rawHost.isEmpty,
+          !rawHost.unicodeScalars.contains("%"),
+          let host = components.host,
+          rawHost.rawScalarEqual(host)
+    else { return nil }
     return components
+}
+
+/// Matches Kotlin `Char.isWhitespace()` (`Character.isWhitespace(c) || Character.isSpaceChar(c)`):
+/// includes ASCII/Unicode spaces (including NBSP) and excludes U+0085 NEL.
+func isKotlinWhitespace(_ scalar: UnicodeScalar) -> Bool {
+    let v = scalar.value
+    if v == 0x20 || (v >= 0x09 && v <= 0x0D) || (v >= 0x1C && v <= 0x1F) {
+        return true
+    }
+    if v < 0x80 || v == 0x85 {
+        return false
+    }
+    switch scalar.properties.generalCategory {
+    case .spaceSeparator, .lineSeparator, .paragraphSeparator:
+        return true
+    default:
+        return false
+    }
+}
+
+func hashRawScalars(_ string: String, into hasher: inout Hasher) {
+    for scalar in string.unicodeScalars {
+        hasher.combine(scalar.value)
+    }
+    hasher.combine(0xFFFF_FFFF as UInt32)
+}
+
+struct RawStringKey: Hashable, Sendable {
+    let raw: String
+
+    init(_ raw: String) {
+        self.raw = raw
+    }
+
+    static func == (lhs: RawStringKey, rhs: RawStringKey) -> Bool {
+        lhs.raw.rawScalarEqual(rhs.raw)
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hashRawScalars(raw, into: &hasher)
+    }
+}
+
+private func simpleUpperUTF16(_ u: UInt16) -> UInt16 {
+    if u >= 0x61 && u <= 0x7A { return u - 32 }
+    if u < 0x80 { return u }
+    guard let scalar = UnicodeScalar(u) else { return u }
+    let up = scalar.properties.uppercaseMapping
+    if up.utf16.count == 1, let first = up.utf16.first {
+        return first
+    }
+    return u
+}
+
+private func simpleLowerUTF16(_ u: UInt16) -> UInt16 {
+    if u >= 0x41 && u <= 0x5A { return u + 32 }
+    if u < 0x80 { return u }
+    if u == 0x0130 { return 0x0069 } // Simple lowercase of İ matches Java Character.toLowerCase('\u0130') == 'i'.
+    guard let scalar = UnicodeScalar(u) else { return u }
+    let low = scalar.properties.lowercaseMapping
+    if low.utf16.count == 1, let first = low.utf16.first {
+        return first
+    }
+    return u
 }
 
 extension String {
@@ -246,33 +406,183 @@ extension String {
         lowercased()
     }
 
+    /// Exact code-point comparison without Swift's canonical NFC/NFD normalization.
+    func rawScalarEqual(_ other: String) -> Bool {
+        unicodeScalars.elementsEqual(other.unicodeScalars)
+    }
+
+    func hasRawPrefix(_ prefix: String) -> Bool {
+        let p = prefix.unicodeScalars
+        let s = unicodeScalars
+        guard s.count >= p.count else { return false }
+        return zip(s, p).allSatisfy { $0 == $1 }
+    }
+
+    func hasRawSuffix(_ suffix: String) -> Bool {
+        let suf = Array(suffix.unicodeScalars)
+        let s = Array(unicodeScalars)
+        guard s.count >= suf.count else { return false }
+        return s.suffix(suf.count).elementsEqual(suf)
+    }
+
+    func hasAsciiCaseInsensitiveSuffix(_ suffix: String) -> Bool {
+        let suf = Array(suffix.unicodeScalars)
+        let s = Array(unicodeScalars)
+        guard s.count >= suf.count else { return false }
+        let tail = s.suffix(suf.count)
+        for (a, b) in zip(tail, suf) {
+            let av = (a.value >= 0x41 && a.value <= 0x5A) ? a.value + 32 : a.value
+            let bv = (b.value >= 0x41 && b.value <= 0x5A) ? b.value + 32 : b.value
+            if av != bv { return false }
+        }
+        return true
+    }
+
+    /// UTF-16 code-unit lexicographical order matching Kotlin/JVM `String.compareTo`.
+    func utf16LessThan(_ other: String) -> Bool {
+        utf16.lexicographicallyPrecedes(other.utf16)
+    }
+
+    /// Code-unit case-insensitive equality matching JVM `String.equals(other, ignoreCase = true)`:
+    /// never collapses NFC vs NFD or expands `ß` to `ss`, while handling `ı`/`İ` vs `i` consistently.
     func caseInsensitiveEqual(_ other: String) -> Bool {
-        lowercased() == other.lowercased()
+        let a = utf16
+        let b = other.utf16
+        guard a.count == b.count else { return false }
+        for (u1, u2) in zip(a, b) {
+            if u1 == u2 { continue }
+            let up1 = simpleUpperUTF16(u1)
+            let up2 = simpleUpperUTF16(u2)
+            if up1 == up2 { continue }
+            if simpleLowerUTF16(up1) == simpleLowerUTF16(up2) { continue }
+            return false
+        }
+        return true
     }
 }
 
-/// Durable atomic write to a local app-private file (`<name>.part` -> fsync -> rename).
+/// Strictly parses an exact 64-bit signed integer from a `JSONSerialization` value,
+/// rejecting booleans, fractional/floating-point numbers, and out-of-range unsigned values.
+func strictJsonInt64(_ raw: Any?) -> Int64? {
+    guard let n = raw as? NSNumber else { return nil }
+    #if canImport(CoreFoundation)
+    guard CFGetTypeID(n) != CFBooleanGetTypeID() else { return nil }
+    guard !CFNumberIsFloatType(n) else { return nil }
+    #endif
+    let type = String(cString: n.objCType)
+    if type == "d" || type == "f" || type == "B" {
+        return nil
+    }
+    if type == "Q" {
+        let u = n.uint64Value
+        guard u <= UInt64(Int64.max) else { return nil }
+        return Int64(u)
+    }
+    return n.int64Value
+}
+
+func strictJsonInt(_ raw: Any?) -> Int? {
+    guard let v = strictJsonInt64(raw) else { return nil }
+    return Int(exactly: v)
+}
+
+func strictJsonBool(_ raw: Any?) -> Bool? {
+    guard let n = raw as? NSNumber else { return nil }
+    #if canImport(CoreFoundation)
+    guard CFGetTypeID(n) == CFBooleanGetTypeID() else { return nil }
+    #endif
+    return n.boolValue
+}
+
+private func isRegularOrAbsent(_ path: String) -> Bool {
+    var st = stat()
+    if lstat(path, &st) == 0 {
+        return (st.st_mode & S_IFMT) == S_IFREG
+    }
+    return errno == ENOENT
+}
+
+private func fsyncDescriptor(_ fd: Int32) -> Bool {
+    while true {
+        if fsync(fd) == 0 { return true }
+        if errno != EINTR { return false }
+    }
+}
+
+/// Durable atomic write to a local app-private regular file:
+/// unique exclusive `.part` (`O_CREAT | O_EXCL | O_WRONLY`) -> write -> `fsync(file)` ->
+/// reject non-regular destination -> atomic `rename(2)` -> `fsync(parentDir)`.
 func atomicWriteFile(data: Data, to destination: URL) throws {
     let parent = destination.deletingLastPathComponent()
     try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
-    let temporary = parent.appendingPathComponent(destination.lastPathComponent + ".part")
-    defer { try? FileManager.default.removeItem(at: temporary) }
 
-    FileManager.default.createFile(atPath: temporary.path, contents: nil)
-    let handle = try FileHandle(forWritingTo: temporary)
-    do {
-        try handle.write(contentsOf: data)
-        try handle.synchronize()
-        try handle.close()
-    } catch {
-        try? handle.close()
-        throw error
+    guard isRegularOrAbsent(destination.path) else {
+        throw CatalogError.atomicWriteFailed
     }
 
-    if FileManager.default.fileExists(atPath: destination.path) {
-        _ = try FileManager.default.replaceItemAt(destination, withItemAt: temporary)
-    } else {
-        try FileManager.default.moveItem(at: temporary, to: destination)
+    let tempURL = parent.appendingPathComponent(".\(destination.lastPathComponent).\(UUID().uuidString).part")
+    let tempPath = tempURL.path
+    let fd = open(tempPath, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+    guard fd >= 0 else {
+        throw CatalogError.atomicWriteFailed
+    }
+
+    var renamed = false
+    var fdClosed = false
+    defer {
+        if !fdClosed {
+            _ = close(fd)
+        }
+        if !renamed {
+            _ = unlink(tempPath)
+        }
+    }
+
+    let wroteAll: Bool = data.withUnsafeBytes { rawBuffer in
+        guard let base = rawBuffer.baseAddress else { return true }
+        var remaining = rawBuffer.count
+        var offset = 0
+        while remaining > 0 {
+            let written = write(fd, base.advanced(by: offset), remaining)
+            if written < 0 {
+                if errno == EINTR { continue }
+                return false
+            }
+            if written == 0 { return false }
+            offset += written
+            remaining -= written
+        }
+        return true
+    }
+    guard wroteAll else {
+        throw CatalogError.atomicWriteFailed
+    }
+
+    guard fsyncDescriptor(fd) else {
+        throw CatalogError.atomicWriteFailed
+    }
+
+    fdClosed = true
+    guard close(fd) == 0 else {
+        throw CatalogError.atomicWriteFailed
+    }
+
+    guard isRegularOrAbsent(destination.path) else {
+        throw CatalogError.atomicWriteFailed
+    }
+
+    guard rename(tempPath, destination.path) == 0 else {
+        throw CatalogError.atomicWriteFailed
+    }
+    renamed = true
+
+    let dirFd = open(parent.path, O_RDONLY | O_DIRECTORY)
+    guard dirFd >= 0 else {
+        throw CatalogError.atomicWriteFailed
+    }
+    defer { _ = close(dirFd) }
+    guard fsyncDescriptor(dirFd) else {
+        throw CatalogError.atomicWriteFailed
     }
 }
 

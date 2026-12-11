@@ -25,24 +25,24 @@ public enum PenSort: String, CaseIterable, Equatable, Hashable, Codable, Sendabl
         items.sorted { a, b in
             switch self {
             case .title:
-                return title(a).rootLowercased() < title(b).rootLowercased()
+                return title(a).rootLowercased().utf16LessThan(title(b).rootLowercased())
             case .oldest:
                 let da = date(a)
                 let db = date(b)
                 if (da == nil) != (db == nil) { return da != nil }
                 if let da, let db, da != db { return da < db }
-                return title(a).rootLowercased() < title(b).rootLowercased()
+                return title(a).rootLowercased().utf16LessThan(title(b).rootLowercased())
             case .newest:
                 let da = date(a)
                 let db = date(b)
                 if (da == nil) != (db == nil) { return da != nil }
                 if let da, let db, da != db { return da > db }
-                return title(a).rootLowercased() < title(b).rootLowercased()
+                return title(a).rootLowercased().utf16LessThan(title(b).rootLowercased())
             case .largest:
                 let sa = size(a)
                 let sb = size(b)
                 if sa != sb { return sa > sb }
-                return title(a).rootLowercased() < title(b).rootLowercased()
+                return title(a).rootLowercased().utf16LessThan(title(b).rootLowercased())
             }
         }
     }
@@ -108,14 +108,15 @@ public struct FileDigest: Equatable, Hashable, Sendable {
 
 public enum RawIntegrity {
     public static func inspect(data: Data, expectedSize: Int64) throws -> FileDigest {
-        var offset = 0
+        var cursor = data.startIndex
+        let endIndex = data.endIndex
         let chunkSize = 64 * 1024
         return try copyStream(
             readChunk: {
-                guard offset < data.count else { return nil }
-                let end = min(offset + chunkSize, data.count)
-                let slice = Data(data[offset..<end])
-                offset = end
+                guard cursor < endIndex else { return nil }
+                let next = min(cursor + chunkSize, endIndex)
+                let slice = Data(data[cursor..<next])
+                cursor = next
                 return slice
             },
             writeChunk: nil,
@@ -246,10 +247,10 @@ public final class RemovalBackups: @unchecked Sendable {
             guard let data = try? Data(contentsOf: manifestURL),
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let name = json["filename"] as? String,
-                  let size = (json["size"] as? NSNumber)?.int64Value,
+                  let size = strictJsonInt64(json["size"]),
                   let sha = json["sha256"] as? String,
                   let fingerprint = json["fingerprint"] as? String,
-                  let savedAt = (json["savedAt"] as? NSNumber)?.int64Value
+                  let savedAt = strictJsonInt64(json["savedAt"])
             else { continue }
 
             guard Catalog.safeFilename(name),
@@ -257,6 +258,30 @@ public final class RemovalBackups: @unchecked Sendable {
                   Self.isLowerHex64(sha),
                   Self.isLowerHex64(fingerprint)
             else { continue }
+
+            let audioId: Int?
+            if let rawAudioId = json["audioId"], !(rawAudioId is NSNull) {
+                guard let parsedAudioId = strictJsonInt(rawAudioId), parsedAudioId >= 0 else { continue }
+                audioId = parsedAudioId
+            } else {
+                audioId = nil
+            }
+
+            let sourceDate: Int64?
+            if let rawSourceDate = json["sourceDate"], !(rawSourceDate is NSNull) {
+                guard let parsedSourceDate = strictJsonInt64(rawSourceDate) else { continue }
+                sourceDate = parsedSourceDate
+            } else {
+                sourceDate = nil
+            }
+
+            let identityKey: String?
+            if let rawIdentityKey = json["identityKey"], !(rawIdentityKey is NSNull) {
+                guard let parsedIdentityKey = rawIdentityKey as? String else { continue }
+                identityKey = parsedIdentityKey
+            } else {
+                identityKey = nil
+            }
 
             var contentIsDir: ObjCBool = false
             guard FileManager.default.fileExists(atPath: contentURL.path, isDirectory: &contentIsDir),
@@ -266,9 +291,6 @@ public final class RemovalBackups: @unchecked Sendable {
                   fileSize == size
             else { continue }
 
-            let audioId = (json["audioId"] as? NSNumber)?.intValue
-            let sourceDate = (json["sourceDate"] as? NSNumber)?.int64Value
-            let identityKey = json["identityKey"] as? String
             loaded.append(RemovalBackup(
                 directory: folder,
                 filename: name,
@@ -291,7 +313,8 @@ public final class RemovalBackups: @unchecked Sendable {
         fingerprint: String? = nil,
         identityKey: String? = nil,
         fingerprints: Set<String> = [],
-        catalogEntry: CatalogEntry? = nil
+        catalogEntry: CatalogEntry? = nil,
+        audioId: Int? = nil
     ) -> RemovalBackup? {
         latestBackup(
             backups: all,
@@ -299,15 +322,16 @@ public final class RemovalBackups: @unchecked Sendable {
             fingerprint: fingerprint,
             identityKey: identityKey,
             fingerprints: fingerprints,
-            catalogEntry: catalogEntry
+            catalogEntry: catalogEntry,
+            audioId: audioId
         )
     }
 
     public func latestCopies() -> [RemovalBackup] {
         var result: [RemovalBackup] = []
-        var seen = Set<String>()
+        var seen = Set<RawStringKey>()
         for backup in all {
-            if seen.insert(backup.filename.rootLowercased()).inserted {
+            if seen.insert(RawStringKey(backup.filename.rootLowercased())).inserted {
                 result.append(backup)
             }
         }
@@ -315,7 +339,7 @@ public final class RemovalBackups: @unchecked Sendable {
     }
 
     private static func isLowerHex64(_ value: String) -> Bool {
-        guard value.count == 64 else { return false }
+        guard value.unicodeScalars.count == 64 else { return false }
         return value.unicodeScalars.allSatisfy { s in
             (s.value >= 48 && s.value <= 57) || (s.value >= 97 && s.value <= 102)
         }
@@ -324,17 +348,26 @@ public final class RemovalBackups: @unchecked Sendable {
 
 /// The newest verified backup of `filename` (or of `catalogEntry`'s legacy spelling) in `backups`,
 /// which are ordered newest first. Prefers this pen's identity, then a known fingerprint.
+/// When `catalogEntry` or `audioId` is supplied, matching backups must also match the audio ID.
 public func latestBackup(
     backups: [RemovalBackup],
     filename: String,
     fingerprint: String? = nil,
     identityKey: String? = nil,
     fingerprints: Set<String> = [],
-    catalogEntry: CatalogEntry? = nil
+    catalogEntry: CatalogEntry? = nil,
+    audioId: Int? = nil
 ) -> RemovalBackup? {
-    let matches = backups.filter {
-        $0.filename.caseInsensitiveEqual(filename) ||
-            (catalogEntry?.matchesFile(name: $0.filename, audioId: $0.audioId) == true)
+    if let catalogEntry, let audioId, audioId != catalogEntry.id {
+        return nil
+    }
+    let requiredAudioId = audioId ?? catalogEntry?.id
+    let matches = backups.filter { backup in
+        if let requiredAudioId, backup.audioId != requiredAudioId {
+            return false
+        }
+        return backup.filename.caseInsensitiveEqual(filename) ||
+            (catalogEntry?.matchesTitleFile(name: backup.filename, audioId: backup.audioId) == true)
     }
     if let identityKey, let match = matches.first(where: { $0.identityKey == identityKey }) {
         return match

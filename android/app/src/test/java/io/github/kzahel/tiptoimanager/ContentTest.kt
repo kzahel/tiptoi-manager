@@ -93,4 +93,14 @@ class ContentTest {
         assertFalse(Catalog.allowedUrl("https://cdn.ravensburger.de.evil.invalid/a"))
         assertTrue(Catalog.allowedUrl(Catalog.URL))
     }
+
+    @Test fun csvPreservesRowsWithSameFilenameAndUrlWhenAudioIdsDiffer() {
+        val csv = """
+            101,1,https://cdn.ravensburger.de/db/applications/Shared.gme,Shared,50
+            102,1,https://cdn.ravensburger.de/db/applications/Shared.gme,Shared,50
+            101,1,https://cdn.ravensburger.de/db/applications/Shared.gme,Shared,50
+        """.trimIndent()
+        val entries = Catalog.parse(csv)
+        assertEquals(listOf(101, 102), entries.map { it.id })
+    }
 }

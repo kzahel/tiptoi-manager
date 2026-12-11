@@ -23,6 +23,27 @@ public struct SavedPenFile: Equatable, Hashable, Codable, Sendable {
         self.problem = problem
         self.modifiedAt = modifiedAt
     }
+
+    public static func == (lhs: SavedPenFile, rhs: SavedPenFile) -> Bool {
+        lhs.name.rawScalarEqual(rhs.name) &&
+            lhs.size == rhs.size &&
+            lhs.id == rhs.id &&
+            lhs.modifiedAt == rhs.modifiedAt &&
+            (lhs.problem == nil && rhs.problem == nil ||
+                (lhs.problem != nil && rhs.problem != nil && lhs.problem!.rawScalarEqual(rhs.problem!)))
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hashRawScalars(name, into: &hasher)
+        hasher.combine(size)
+        hasher.combine(id)
+        hasher.combine(modifiedAt)
+        if let problem {
+            hashRawScalars(problem, into: &hasher)
+        } else {
+            hasher.combine(0 as UInt8)
+        }
+    }
 }
 
 public struct PenProfile: Equatable, Hashable, Sendable {
@@ -205,7 +226,7 @@ public final class PenProfilesStore: @unchecked Sendable {
             guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
                 throw PenProfilesError.invalidProfileData
             }
-            guard let schema = (root["schema"] as? NSNumber)?.intValue else {
+            guard let schema = strictJsonInt(root["schema"]) else {
                 throw PenProfilesError.invalidProfileData
             }
             guard schema == 1 else {
@@ -225,10 +246,10 @@ public final class PenProfilesStore: @unchecked Sendable {
                       let id = json["id"] as? String,
                       UUID(uuidString: id) != nil,
                       let rawName = json["name"] as? String,
-                      let lastSeen = (json["lastSeen"] as? NSNumber)?.int64Value,
+                      let lastSeen = strictJsonInt64(json["lastSeen"]),
                       let fingerprint = json["fingerprint"] as? String,
                       let tree = json["tree"] as? String,
-                      let useFamily = json["useFamily"] as? Bool,
+                      let useFamily = strictJsonBool(json["useFamily"]),
                       let rawAdditions = json["additions"] as? [[String: Any]],
                       let rawFiles = json["files"] as? [[String: Any]]
                 else {
@@ -238,15 +259,27 @@ public final class PenProfilesStore: @unchecked Sendable {
                 let validProfileName = try Self.validName(rawName)
                 let files: [SavedPenFile] = try rawFiles.map { fileObj in
                     guard let name = fileObj["name"] as? String,
-                          let size = (fileObj["size"] as? NSNumber)?.int64Value,
-                          name.lowercased().hasSuffix(".gme"),
+                          let size = strictJsonInt64(fileObj["size"]),
+                          name.hasAsciiCaseInsensitiveSuffix(".gme"),
                           size >= 0
                     else {
                         throw PenProfilesError.invalidProfileData
                     }
-                    let audioId = (fileObj["id"] as? NSNumber)?.intValue
+                    let audioId: Int?
+                    if let rawId = fileObj["id"], !(rawId is NSNull) {
+                        guard let parsed = strictJsonInt(rawId) else { throw PenProfilesError.invalidProfileData }
+                        audioId = parsed
+                    } else {
+                        audioId = nil
+                    }
                     let problem = fileObj["problem"] as? String
-                    let modifiedAt = (fileObj["modifiedAt"] as? NSNumber)?.int64Value
+                    let modifiedAt: Int64?
+                    if let rawMod = fileObj["modifiedAt"], !(rawMod is NSNull) {
+                        guard let parsed = strictJsonInt64(rawMod) else { throw PenProfilesError.invalidProfileData }
+                        modifiedAt = parsed
+                    } else {
+                        modifiedAt = nil
+                    }
                     return SavedPenFile(name: name, size: size, id: audioId, problem: problem, modifiedAt: modifiedAt)
                 }
 
@@ -264,10 +297,22 @@ public final class PenProfilesStore: @unchecked Sendable {
                 } else {
                     fingerprints = [fingerprint]
                 }
-                let free = (json["free"] as? NSNumber)?.int64Value
-                let totalBytes = ((json["totalBytes"] as? NSNumber)?.int64Value).flatMap { $0 > 0 ? $0 : nil }
-                let autoInstallQueued = (json["autoInstallQueued"] as? Bool) ?? false
-                let autoInstallTapped = (json["autoInstallTapped"] as? Bool) ?? true
+                let free: Int64?
+                if let rawFree = json["free"], !(rawFree is NSNull) {
+                    guard let parsed = strictJsonInt64(rawFree) else { throw PenProfilesError.invalidProfileData }
+                    free = parsed
+                } else {
+                    free = nil
+                }
+                let totalBytes: Int64?
+                if let rawTotal = json["totalBytes"], !(rawTotal is NSNull) {
+                    guard let parsed = strictJsonInt64(rawTotal) else { throw PenProfilesError.invalidProfileData }
+                    totalBytes = parsed > 0 ? parsed : nil
+                } else {
+                    totalBytes = nil
+                }
+                let autoInstallQueued = strictJsonBool(json["autoInstallQueued"]) ?? false
+                let autoInstallTapped = strictJsonBool(json["autoInstallTapped"]) ?? true
 
                 records.append(PenProfile(
                     id: id,
@@ -509,12 +554,22 @@ public final class PenProfilesStore: @unchecked Sendable {
         }
     }
 
+    private struct TargetSelectionKey: Hashable {
+        let lowerFilename: RawStringKey
+        let id: Int
+        let cacheKey: RawStringKey
+    }
+
     public func targets(for profile: PenProfile) -> [CatalogEntry] {
         let combined = (profile.useFamily ? family : []) + profile.additions
         var result: [CatalogEntry] = []
-        var seen = Set<String>()
+        var seen = Set<TargetSelectionKey>()
         for entry in combined {
-            let key = "\(entry.filename.rootLowercased())\u{0}\(entry.id)\u{0}\(entry.cacheKey)"
+            let key = TargetSelectionKey(
+                lowerFilename: RawStringKey(entry.filename.rootLowercased()),
+                id: entry.id,
+                cacheKey: RawStringKey(entry.cacheKey)
+            )
             if seen.insert(key).inserted {
                 result.append(entry)
             }
@@ -594,11 +649,11 @@ public final class PenProfilesStore: @unchecked Sendable {
 
     private static func decodeEntries(_ array: [[String: Any]]) throws -> [CatalogEntry] {
         try array.map { obj in
-            guard let id = (obj["id"] as? NSNumber)?.intValue,
+            guard let id = strictJsonInt(obj["id"]),
                   let version = obj["version"] as? String,
                   let url = obj["url"] as? String,
                   let filename = obj["filename"] as? String,
-                  let size = (obj["size"] as? NSNumber)?.int64Value
+                  let size = strictJsonInt64(obj["size"])
             else {
                 throw PenProfilesError.invalidProfileData
             }

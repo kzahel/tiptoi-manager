@@ -1,8 +1,14 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 public enum PhoneAudioError: Error, Equatable, Sendable {
     case outsideManagedRoot
     case unexpectedLinkInAudioStorage
+    case notARegularFile
     case invalidLocalFilename(String)
 }
 
@@ -42,7 +48,7 @@ public final class PhoneAudioStore: @unchecked Sendable {
     public func downloadFiles() throws -> [URL] {
         try children(of: downloads)
             .filter { !isDirectory($0) }
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+            .sorted { $0.lastPathComponent.utf16LessThan($1.lastPathComponent) }
     }
 
     public func usage() throws -> AudioUsage {
@@ -60,8 +66,20 @@ public final class PhoneAudioStore: @unchecked Sendable {
         guard fileParent == canonicalParent && resolvedFileParent == canonicalParent else {
             throw PhoneAudioError.outsideManagedRoot
         }
-        if FileManager.default.fileExists(atPath: file.path) {
-            try FileManager.default.removeItem(at: file)
+        var st = stat()
+        guard lstat(file.path, &st) == 0 else {
+            if errno == ENOENT { return }
+            throw PhoneAudioError.notARegularFile
+        }
+        let fileType = st.st_mode & S_IFMT
+        if fileType == S_IFLNK {
+            throw PhoneAudioError.unexpectedLinkInAudioStorage
+        }
+        guard fileType == S_IFREG else {
+            throw PhoneAudioError.notARegularFile
+        }
+        if unlink(file.path) != 0 && errno != ENOENT {
+            throw PhoneAudioError.notARegularFile
         }
     }
 

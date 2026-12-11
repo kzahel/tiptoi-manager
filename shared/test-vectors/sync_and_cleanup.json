@@ -645,6 +645,36 @@
           "size": 40
         },
         "expectedId": "legacy_right_id"
+      },
+      {
+        "name": "same_filename_wrong_audio_id_rejected_with_catalog_entry",
+        "filename": "Book.gme",
+        "fingerprint": null,
+        "identityKey": null,
+        "fingerprints": [],
+        "catalogEntry": {
+          "id": 999,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Book.gme",
+          "filename": "Book.gme",
+          "size": 100
+        },
+        "expectedId": null
+      },
+      {
+        "name": "same_filename_matching_audio_id_accepted_with_catalog_entry",
+        "filename": "Book.gme",
+        "fingerprint": null,
+        "identityKey": null,
+        "fingerprints": [],
+        "catalogEntry": {
+          "id": 248,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Book.gme",
+          "filename": "Book.gme",
+          "size": 100
+        },
+        "expectedId": "newer_pen_b"
       }
     ]
   }

@@ -71,15 +71,16 @@ public enum GmeFormat {
         expectedSize: Int64? = nil,
         expectedId: Int? = nil
     ) throws -> GmeResult {
-        var offset = 0
+        var cursor = data.startIndex
+        let endIndex = data.endIndex
         let chunkSize = 64 * 1024
         return try inspectStream(
             readChunk: {
-                guard offset < data.count else { return nil }
-                let end = min(offset + chunkSize, data.count)
-                let slice = data[offset..<end]
-                offset = end
-                return Data(slice)
+                guard cursor < endIndex else { return nil }
+                let next = min(cursor + chunkSize, endIndex)
+                let slice = Data(data[cursor..<next])
+                cursor = next
+                return slice
             },
             expectedSize: expectedSize,
             expectedId: expectedId

@@ -113,10 +113,18 @@ public final class ForegroundSessionTracker: @unchecked Sendable {
     public func onForeground() -> Bool {
         state.withLock { s in
             let wasBackground = s.activeCount == 0
-            s.activeCount += 1
+            s.activeCount = saturatingIncrement(s.activeCount)
             guard wasBackground else { return false }
             let now = clock()
-            let newSession = !s.hasStarted || (s.backgroundedAt.map { now - $0 >= gapMs } == true)
+            let newSession: Bool
+            if !s.hasStarted {
+                newSession = true
+            } else if let bg = s.backgroundedAt {
+                let (elapsed, overflow) = now.subtractingReportingOverflow(bg)
+                newSession = overflow ? (now >= bg) : (elapsed >= gapMs)
+            } else {
+                newSession = false
+            }
             s.hasStarted = true
             s.backgroundedAt = nil
             return newSession
@@ -176,7 +184,7 @@ public final class LocalUsageStats: @unchecked Sendable {
             if let v = versionCode, v > 0 {
                 next.lastVersionCode = v
             }
-            next.launchCount += 1
+            next.launchCount = saturatingIncrement(next.launchCount)
             next.lastLaunchAt = now
             return next
         }
@@ -185,7 +193,7 @@ public final class LocalUsageStats: @unchecked Sendable {
     public func recordDemoEntered() {
         update { current, now, day in
             var next = current.touchActive(now: now, day: day)
-            next.demoSessionCount += 1
+            next.demoSessionCount = saturatingIncrement(next.demoSessionCount)
             return next
         }
     }
@@ -205,7 +213,7 @@ public final class LocalUsageStats: @unchecked Sendable {
     public func recordPenConnected(knownPenCount: Int) {
         update { current, now, day in
             var next = current.touchActive(now: now, day: day)
-            next.penConnectionCount += 1
+            next.penConnectionCount = saturatingIncrement(next.penConnectionCount)
             if next.firstPenConnectedAt == nil { next.firstPenConnectedAt = now }
             next.lastPenConnectedAt = now
             next.maxKnownPensSeen = max(next.maxKnownPensSeen, max(0, knownPenCount))
@@ -216,7 +224,7 @@ public final class LocalUsageStats: @unchecked Sendable {
     public func recordPickerCanceled() {
         update { current, now, day in
             var next = current.touchActive(now: now, day: day)
-            next.connectPickerCancelCount += 1
+            next.connectPickerCancelCount = saturatingIncrement(next.connectPickerCancelCount)
             return next
         }
     }
@@ -224,7 +232,7 @@ public final class LocalUsageStats: @unchecked Sendable {
     public func recordPickerFailed() {
         update { current, now, day in
             var next = current.touchActive(now: now, day: day).recordFailure(now: now)
-            next.connectPickerFailureCount += 1
+            next.connectPickerFailureCount = saturatingIncrement(next.connectPickerFailureCount)
             return next
         }
     }
@@ -232,7 +240,7 @@ public final class LocalUsageStats: @unchecked Sendable {
     public func recordPenScanFailed() {
         update { current, now, day in
             var next = current.touchActive(now: now, day: day).recordFailure(now: now)
-            next.penScanFailureCount += 1
+            next.penScanFailureCount = saturatingIncrement(next.penScanFailureCount)
             return next
         }
     }
@@ -254,105 +262,105 @@ public final class LocalUsageStats: @unchecked Sendable {
                     return active.recordInstallSuccess(now: now, day: day)
                 case .failure:
                     var next = active.recordPenFailure(now: now)
-                    next.installFailureCount += 1
+                    next.installFailureCount = saturatingIncrement(next.installFailureCount)
                     return next
                 case .canceled:
                     var next = active
-                    next.installCancelCount += 1
+                    next.installCancelCount = saturatingIncrement(next.installCancelCount)
                     return next
                 }
             case .autoInstall:
                 switch outcome {
                 case .success:
                     var next = active.recordInstallSuccess(now: now, day: day)
-                    next.autoInstallSuccessCount += 1
+                    next.autoInstallSuccessCount = saturatingIncrement(next.autoInstallSuccessCount)
                     return next
                 case .failure:
                     var next = active.recordPenFailure(now: now)
-                    next.installFailureCount += 1
-                    next.autoInstallFailureCount += 1
+                    next.installFailureCount = saturatingIncrement(next.installFailureCount)
+                    next.autoInstallFailureCount = saturatingIncrement(next.autoInstallFailureCount)
                     return next
                 case .canceled:
                     var next = active
-                    next.installCancelCount += 1
+                    next.installCancelCount = saturatingIncrement(next.installCancelCount)
                     return next
                 }
             case .localGmeInstall:
                 switch outcome {
                 case .success:
                     var next = active.recordInstallSuccess(now: now, day: day)
-                    next.localGmeInstallSuccessCount += 1
+                    next.localGmeInstallSuccessCount = saturatingIncrement(next.localGmeInstallSuccessCount)
                     return next
                 case .failure:
                     var next = active.recordPenFailure(now: now)
-                    next.installFailureCount += 1
-                    next.localGmeInstallFailureCount += 1
+                    next.installFailureCount = saturatingIncrement(next.installFailureCount)
+                    next.localGmeInstallFailureCount = saturatingIncrement(next.localGmeInstallFailureCount)
                     return next
                 case .canceled:
                     var next = active
-                    next.installCancelCount += 1
+                    next.installCancelCount = saturatingIncrement(next.installCancelCount)
                     return next
                 }
             case .sync:
                 switch outcome {
                 case .success:
                     var next = active
-                    next.syncSuccessCount += 1
+                    next.syncSuccessCount = saturatingIncrement(next.syncSuccessCount)
                     next.lastPenSuccessAt = now
                     next.consecutivePenFailures = 0
                     return next
                 case .failure:
                     var next = active.recordPenFailure(now: now)
-                    next.syncFailureCount += 1
+                    next.syncFailureCount = saturatingIncrement(next.syncFailureCount)
                     return next
                 case .canceled:
                     var next = active
-                    next.syncCancelCount += 1
+                    next.syncCancelCount = saturatingIncrement(next.syncCancelCount)
                     return next
                 }
             case .download:
                 switch outcome {
                 case .success:
                     var next = active
-                    next.downloadSuccessCount += 1
+                    next.downloadSuccessCount = saturatingIncrement(next.downloadSuccessCount)
                     return next
                 case .failure:
                     var next = active.recordFailure(now: now)
-                    next.downloadFailureCount += 1
+                    next.downloadFailureCount = saturatingIncrement(next.downloadFailureCount)
                     return next
                 case .canceled:
                     var next = active
-                    next.downloadCancelCount += 1
+                    next.downloadCancelCount = saturatingIncrement(next.downloadCancelCount)
                     return next
                 }
             case .remove:
                 switch outcome {
                 case .success:
                     var next = active.recordPenSuccess(now: now)
-                    next.removeSuccessCount += 1
+                    next.removeSuccessCount = saturatingIncrement(next.removeSuccessCount)
                     return next
                 case .failure:
                     var next = active.recordPenFailure(now: now)
-                    next.removeFailureCount += 1
+                    next.removeFailureCount = saturatingIncrement(next.removeFailureCount)
                     return next
                 case .canceled:
                     var next = active
-                    next.removeCancelCount += 1
+                    next.removeCancelCount = saturatingIncrement(next.removeCancelCount)
                     return next
                 }
             case .restore:
                 switch outcome {
                 case .success:
                     var next = active.recordPenSuccess(now: now)
-                    next.restoreSuccessCount += 1
+                    next.restoreSuccessCount = saturatingIncrement(next.restoreSuccessCount)
                     return next
                 case .failure:
                     var next = active.recordPenFailure(now: now)
-                    next.restoreFailureCount += 1
+                    next.restoreFailureCount = saturatingIncrement(next.restoreFailureCount)
                     return next
                 case .canceled:
                     var next = active
-                    next.restoreCancelCount += 1
+                    next.restoreCancelCount = saturatingIncrement(next.restoreCancelCount)
                     return next
                 }
             }
@@ -364,11 +372,11 @@ public final class LocalUsageStats: @unchecked Sendable {
             let active = current.touchActive(now: now, day: day)
             if success {
                 var next = active
-                next.catalogRefreshSuccessCount += 1
+                next.catalogRefreshSuccessCount = saturatingIncrement(next.catalogRefreshSuccessCount)
                 return next
             } else {
                 var next = active.recordFailure(now: now)
-                next.catalogRefreshFailureCount += 1
+                next.catalogRefreshFailureCount = saturatingIncrement(next.catalogRefreshFailureCount)
                 return next
             }
         }
@@ -377,7 +385,7 @@ public final class LocalUsageStats: @unchecked Sendable {
     public func recordCoverOverride() {
         update { current, now, day in
             var next = current.touchActive(now: now, day: day)
-            next.coverOverrideCount += 1
+            next.coverOverrideCount = saturatingIncrement(next.coverOverrideCount)
             return next
         }
     }
@@ -413,12 +421,19 @@ public final class LocalUsageStats: @unchecked Sendable {
         }
     }
 
+    private static let minIsoEpochMs: Int64 = -62_135_596_800_000 // 0001-01-01T00:00:00Z
+    private static let maxIsoEpochMs: Int64 = 253_402_300_799_999 // 9999-12-31T23:59:59.999Z
+
     private static func isoDay(epochMs: Int64, timeZone: TimeZone) -> String {
+        let clamped = min(max(epochMs, minIsoEpochMs), maxIsoEpochMs)
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
-        let date = Date(timeIntervalSince1970: TimeInterval(epochMs) / 1000.0)
+        let date = Date(timeIntervalSince1970: TimeInterval(clamped) / 1000.0)
         let c = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", c.year ?? 1970, c.month ?? 1, c.day ?? 1)
+        let year = min(max(c.year ?? 1970, 0), 9999)
+        let month = min(max(c.month ?? 1, 1), 12)
+        let day = min(max(c.day ?? 1, 1), 31)
+        return String(format: "%04d-%02d-%02d", year, month, day)
     }
 
     private static let dayPattern: NSRegularExpression = {
@@ -478,25 +493,48 @@ public final class LocalUsageStats: @unchecked Sendable {
     }
 
     private static func decode(_ root: [String: Any]) -> UsageStatsSnapshot? {
-        guard let schema = (root["schema"] as? NSNumber)?.intValue,
+        guard let schema = strictJsonInt(root["schema"]),
               schema == UsageStatsSnapshot.schemaVersion
         else { return nil }
 
+        var valid = true
+
         func nonNeg(_ key: String) -> Int {
-            max(0, (root[key] as? NSNumber)?.intValue ?? 0)
+            guard let raw = root[key], !(raw is NSNull) else { return 0 }
+            guard let value = strictJsonInt(raw), value >= 0 else {
+                valid = false
+                return 0
+            }
+            return value
         }
         func optLong(_ key: String) -> Int64? {
             guard let raw = root[key], !(raw is NSNull) else { return nil }
-            return (raw as? NSNumber)?.int64Value
+            guard let value = strictJsonInt64(raw), value >= 0 else {
+                valid = false
+                return nil
+            }
+            return value
         }
         func optInt(_ key: String) -> Int? {
             guard let raw = root[key], !(raw is NSNull) else { return nil }
-            return (raw as? NSNumber)?.intValue
+            guard let value = strictJsonInt(raw), value >= 0 else {
+                valid = false
+                return nil
+            }
+            return value
         }
         func optDay(_ key: String) -> String? {
-            guard let str = root[key] as? String else { return nil }
+            guard let raw = root[key], !(raw is NSNull) else { return nil }
+            guard let str = raw as? String else {
+                valid = false
+                return nil
+            }
             let range = NSRange(str.startIndex..., in: str)
-            return dayPattern.firstMatch(in: str, options: [], range: range) != nil ? str : nil
+            guard dayPattern.firstMatch(in: str, options: [], range: range) != nil else {
+                valid = false
+                return nil
+            }
+            return str
         }
 
         var s = UsageStatsSnapshot()
@@ -547,8 +585,13 @@ public final class LocalUsageStats: @unchecked Sendable {
         s.lastPenSuccessAt = optLong("lastPenSuccessAt")
         s.consecutivePenSuccesses = nonNeg("consecutivePenSuccesses")
         s.consecutivePenFailures = nonNeg("consecutivePenFailures")
-        return s
+        return valid ? s : nil
     }
+}
+
+private func saturatingIncrement(_ value: Int) -> Int {
+    let (next, overflow) = value.addingReportingOverflow(1)
+    return overflow ? Int.max : next
 }
 
 private extension UsageStatsSnapshot {
@@ -557,7 +600,7 @@ private extension UsageStatsSnapshot {
         if next.firstSeenAt == nil { next.firstSeenAt = now }
         let isNewDay = next.lastActiveDay == nil || day > next.lastActiveDay!
         if isNewDay {
-            next.distinctActiveDays += 1
+            next.distinctActiveDays = saturatingIncrement(next.distinctActiveDays)
             next.lastActiveDay = day
         }
         return next
@@ -565,12 +608,12 @@ private extension UsageStatsSnapshot {
 
     func recordInstallSuccess(now: Int64, day: String) -> UsageStatsSnapshot {
         var next = recordPenSuccess(now: now)
-        next.installSuccessCount += 1
+        next.installSuccessCount = saturatingIncrement(next.installSuccessCount)
         if next.firstInstallSuccessAt == nil { next.firstInstallSuccessAt = now }
         next.lastInstallSuccessAt = now
         let isNewDay = next.lastInstallDay == nil || day > next.lastInstallDay!
         if isNewDay {
-            next.distinctInstallDays += 1
+            next.distinctInstallDays = saturatingIncrement(next.distinctInstallDays)
             next.lastInstallDay = day
         }
         return next
@@ -579,14 +622,14 @@ private extension UsageStatsSnapshot {
     func recordPenSuccess(now: Int64) -> UsageStatsSnapshot {
         var next = self
         next.lastPenSuccessAt = now
-        next.consecutivePenSuccesses += 1
+        next.consecutivePenSuccesses = saturatingIncrement(next.consecutivePenSuccesses)
         next.consecutivePenFailures = 0
         return next
     }
 
     func recordFailure(now: Int64) -> UsageStatsSnapshot {
         var next = self
-        next.totalFailureCount += 1
+        next.totalFailureCount = saturatingIncrement(next.totalFailureCount)
         next.lastFailureAt = now
         return next
     }
@@ -594,7 +637,7 @@ private extension UsageStatsSnapshot {
     func recordPenFailure(now: Int64) -> UsageStatsSnapshot {
         var next = recordFailure(now: now)
         next.consecutivePenSuccesses = 0
-        next.consecutivePenFailures += 1
+        next.consecutivePenFailures = saturatingIncrement(next.consecutivePenFailures)
         return next
     }
 }

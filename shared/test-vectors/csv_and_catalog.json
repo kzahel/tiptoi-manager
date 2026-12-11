@@ -280,6 +280,18 @@
     {
       "value": "",
       "valid": false
+    },
+    {
+      "value": "978 3 473 49230 5",
+      "valid": true
+    },
+    {
+      "value": "978\u00853473492305",
+      "valid": false
+    },
+    {
+      "value": "978\u00A03473492305",
+      "valid": true
     }
   ],
   "urlAllowlists": {
@@ -314,6 +326,22 @@
       },
       {
         "url": "https://ravensburger.cloud/db/tiptoi2.csv",
+        "allowed": false
+      },
+      {
+        "url": "https://cdn%2Eravensburger.de/db/tiptoi2.csv",
+        "allowed": false
+      },
+      {
+        "url": "https://cdn.ravensburger.de/db/applications/bad%2.gme",
+        "allowed": false
+      },
+      {
+        "url": "https://cdn.ravensburger.de/db/applications/bad%ZZ.gme",
+        "allowed": false
+      },
+      {
+        "url": "https://cdn.ravensburger.de/db/applications/a b.gme",
         "allowed": false
       }
     ],
@@ -365,6 +393,10 @@
       {
         "url": "https://oauth.ravensburger.com/oauth/token",
         "allowed": false
+      },
+      {
+        "url": "https://api%2Etiptoi.ravensburger.com/api/v2/catalog/de_DE",
+        "allowed": false
       }
     ],
     "publisherImage": [
@@ -394,6 +426,14 @@
       },
       {
         "url": "https://www.ravensburger.de/images/book.jpg",
+        "allowed": false
+      },
+      {
+        "url": "https://cdn%2Eravensburger.de/images/210/book.jpg",
+        "allowed": false
+      },
+      {
+        "url": "https://cdn.ravensburger.de/images/210/bad%2.jpg",
         "allowed": false
       }
     ],
@@ -425,7 +465,132 @@
       {
         "url": "https://user@www.ravensburger.de/de-DE/pdp/49230",
         "allowed": false
+      },
+      {
+        "url": "https://www%2Eravensburger.de/de-DE/pdp/49230",
+        "allowed": false
+      },
+      {
+        "url": "https://www.ravensburger.de/de-DE/pdp/492 30",
+        "allowed": false
       }
     ]
+  },
+  "unicodeParity": {
+    "safeFilenameCases": [
+      {
+        "name": "leading_dot_with_combining_mark_rejected",
+        "filename": ".\u0301hidden.gme",
+        "safe": false
+      },
+      {
+        "name": "trailing_combining_mark_after_gme_rejected",
+        "filename": "book.gme\u0301",
+        "safe": false
+      },
+      {
+        "name": "nfc_umlaut_allowed",
+        "filename": "\u00DCbung.gme",
+        "safe": true
+      },
+      {
+        "name": "nfd_umlaut_allowed",
+        "filename": "U\u0308bung.gme",
+        "safe": true
+      }
+    ],
+    "nfcVsNfdCorroboration": [
+      {
+        "name": "nfc_filename_with_nfd_url_not_corroborated",
+        "entry": {
+          "id": 193,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/U%CC%88bung.gme",
+          "filename": "\u00DCbung.gme",
+          "size": 40
+        },
+        "expectedLegacyFilename": null
+      },
+      {
+        "name": "nfc_filename_with_nfc_url_corroborated",
+        "entry": {
+          "id": 193,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/%C3%9Cbung.gme",
+          "filename": "\u00DCbung.gme",
+          "size": 40
+        },
+        "expectedLegacyFilename": "\uFFFDbung.gme"
+      }
+    ],
+    "caseInsensitiveOccupancy": [
+      {
+        "name": "nfc_entry_does_not_match_nfd_file",
+        "entry": {
+          "id": 193,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/%C3%9Cbung.gme",
+          "filename": "\u00DCbung.gme",
+          "size": 40
+        },
+        "candidate": "U\u0308bung.gme",
+        "occupies": false
+      },
+      {
+        "name": "nfc_entry_matches_lowercase_nfc_file",
+        "entry": {
+          "id": 193,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/%C3%9Cbung.gme",
+          "filename": "\u00DCbung.gme",
+          "size": 40
+        },
+        "candidate": "\u00FCbung.gme",
+        "occupies": true
+      },
+      {
+        "name": "dotless_i_matches_ascii_i",
+        "entry": {
+          "id": 80,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/item.gme",
+          "filename": "item.gme",
+          "size": 40
+        },
+        "candidate": "\u0131tem.gme",
+        "occupies": true
+      },
+      {
+        "name": "dotted_capital_i_matches_ascii_i",
+        "entry": {
+          "id": 80,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/item.gme",
+          "filename": "item.gme",
+          "size": 40
+        },
+        "candidate": "\u0130tem.gme",
+        "occupies": true
+      },
+      {
+        "name": "eszett_does_not_expand_to_ss",
+        "entry": {
+          "id": 193,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Fu%C3%9F.gme",
+          "filename": "Fu\u00DF.gme",
+          "size": 40
+        },
+        "candidate": "FUSS.gme",
+        "occupies": false
+      }
+    ],
+    "csvDistinctAudioIdsSameFile": {
+      "csv": "101,1,https://cdn.ravensburger.de/db/applications/Shared.gme,Shared,50\n102,1,https://cdn.ravensburger.de/db/applications/Shared.gme,Shared,50",
+      "expectedIds": [
+        101,
+        102
+      ]
+    }
   }
 }

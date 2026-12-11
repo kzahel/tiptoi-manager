@@ -97,24 +97,28 @@ public enum PublisherUrls {
     /// Strict allowlist: exactly a live language's catalog address, without query or credentials.
     public static func catalog(_ value: String) -> Bool {
         guard let components = strictHttpsComponents(value) else { return false }
-        guard components.host == catalogHost, components.percentEncodedQuery == nil else { return false }
+        guard components.host?.rawScalarEqual(catalogHost) == true,
+              components.percentEncodedQuery == nil
+        else { return false }
         let rawPath = components.percentEncodedPath
-        return CatalogLanguage.allCases.contains { $0.liveSupported && rawPath == catalogPath + $0.code }
+        return CatalogLanguage.allCases.contains { $0.liveSupported && rawPath.rawScalarEqual(catalogPath + $0.code) }
     }
 
     public static func image(_ value: String) -> Bool {
         guard let components = strictHttpsComponents(value) else { return false }
-        guard let host = components.host, host == "cdn.ravensburger.de" || host == "ravensburger.cloud" else {
+        guard let host = components.host,
+              host.rawScalarEqual("cdn.ravensburger.de") || host.rawScalarEqual("ravensburger.cloud")
+        else {
             return false
         }
-        return components.path.hasPrefix("/images/")
+        return components.path.hasRawPrefix("/images/")
     }
 
     public static func page(_ value: String) -> Bool {
         guard let components = strictHttpsComponents(value) else { return false }
-        guard components.host == "www.ravensburger.de" else { return false }
+        guard components.host?.rawScalarEqual("www.ravensburger.de") == true else { return false }
         let path = components.path
-        if path.hasPrefix("/de-DE/pdp/") { return true }
+        if path.hasRawPrefix("/de-DE/pdp/") { return true }
         return Self.productHtmlRegex.firstMatch(in: path, options: [], range: NSRange(path.startIndex..., in: path)) != nil
     }
 
@@ -149,11 +153,11 @@ public enum BookMetadataParser {
 
             let rawFiles = (product["gameFiles"] as? [Any])?.compactMap { $0 as? [String: Any] } ?? []
             var files: [AudioReference] = []
-            var seenFileKeys = Set<String>()
+            var seenFileKeys = Set<RawStringKey>()
             for file in rawFiles {
                 let candidate = jsonText(file, "fileName") ?? jsonText(file, "url").flatMap(basename)
                 guard let filename = candidate, Catalog.safeFilename(filename) else { continue }
-                let lower = filename.rootLowercased()
+                let lower = RawStringKey(filename.rootLowercased())
                 if seenFileKeys.insert(lower).inserted {
                     let catalogFileId = jsonText(file, "id").map { String($0.prefix(64)) }
                     files.append(AudioReference(filename: filename, catalogFileId: catalogFileId))
@@ -173,12 +177,12 @@ public enum BookMetadataParser {
 
             let rawCategories = (product["categories"] as? [Any]) ?? []
             var categories: [String] = []
-            var seenCategories = Set<String>()
+            var seenCategories = Set<RawStringKey>()
             for rawCategory in rawCategories {
                 guard let str = rawCategory as? String else { continue }
                 let cleaned = String(plainText(fromHTML: str).prefix(64))
                 guard !cleaned.isEmpty else { continue }
-                if seenCategories.insert(cleaned).inserted {
+                if seenCategories.insert(RawStringKey(cleaned)).inserted {
                     categories.append(cleaned)
                     if categories.count == 16 { break }
                 }
@@ -246,31 +250,37 @@ public enum BookMetadataParser {
     }
 
     public static func validIsbn(_ value: String) -> Bool {
-        let digits = value.unicodeScalars.compactMap { scalar -> Character? in
-            if scalar == "-" || CharacterSet.whitespacesAndNewlines.contains(scalar) {
-                return nil
+        var digits: [UInt32] = []
+        digits.reserveCapacity(13)
+        for scalar in value.unicodeScalars {
+            if scalar == "-" || isKotlinWhitespace(scalar) {
+                continue
             }
-            return Character(scalar)
-        }.map { String($0).uppercased() }.joined()
+            let v = scalar.value
+            if v == 0x78 { // 'x' -> 'X'
+                digits.append(0x58)
+            } else {
+                digits.append(v)
+            }
+        }
 
-        let chars = Array(digits)
-        if chars.count == 13,
-           (digits.hasPrefix("978") || digits.hasPrefix("979")),
-           chars.allSatisfy({ $0 >= "0" && $0 <= "9" }) {
+        if digits.count == 13,
+           digits[0] == 0x39 && digits[1] == 0x37 && (digits[2] == 0x38 || digits[2] == 0x39),
+           digits.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }) {
             var sum = 0
-            for (i, c) in chars.enumerated() {
-                let d = Int(c.asciiValue! - 48)
+            for (i, v) in digits.enumerated() {
+                let d = Int(v - 0x30)
                 sum += d * (i % 2 == 0 ? 1 : 3)
             }
             return sum % 10 == 0
         }
-        if chars.count == 10,
-           chars.prefix(9).allSatisfy({ $0 >= "0" && $0 <= "9" }),
-           let last = chars.last,
-           ((last >= "0" && last <= "9") || last == "X") {
+        if digits.count == 10,
+           digits.prefix(9).allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }),
+           let last = digits.last,
+           ((last >= 0x30 && last <= 0x39) || last == 0x58) {
             var sum = 0
-            for (i, c) in chars.enumerated() {
-                let d = (c == "X") ? 10 : Int(c.asciiValue! - 48)
+            for (i, v) in digits.enumerated() {
+                let d = (v == 0x58) ? 10 : Int(v - 0x30)
                 sum += d * (10 - i)
             }
             return sum % 11 == 0
@@ -294,16 +304,20 @@ public enum BookMetadataParser {
     /// Last path segment of `url`, taken from the raw percent-encoded path so `%2F` / `%5C`
     /// cannot smuggle a separator through decoding. Callers still apply `Catalog.safeFilename`.
     static func basename(_ url: String) -> String? {
-        guard let components = URLComponents(string: url) else { return nil }
+        guard hasValidUriSyntax(url), let components = URLComponents(string: url) else { return nil }
+        if let rawHost = components.percentEncodedHost, rawHost.unicodeScalars.contains("%") {
+            return nil
+        }
         let rawPath = components.percentEncodedPath
         let raw: String
-        if let slash = rawPath.lastIndex(of: "/") {
-            raw = String(rawPath[rawPath.index(after: slash)...])
+        let scalars = rawPath.unicodeScalars
+        if let slash = scalars.lastIndex(of: "/") {
+            raw = String(scalars[scalars.index(after: slash)...])
         } else {
             raw = rawPath
         }
         guard !raw.isEmpty else { return nil }
-        let lowerRaw = raw.lowercased()
+        let lowerRaw = raw.rootLowercased()
         if lowerRaw.contains("%2f") || lowerRaw.contains("%5c") {
             return nil
         }
@@ -336,8 +350,8 @@ public enum BookMetadataParser {
 
     private static func jsonInt(_ object: [String: Any], _ key: String) -> Int? {
         guard let raw = object[key], !(raw is NSNull) else { return nil }
-        if let n = raw as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() {
-            return n.intValue
+        if let parsed = strictJsonInt(raw) {
+            return parsed
         }
         if let s = raw as? String {
             return Int(s.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -405,33 +419,71 @@ public enum BookMetadataParser {
     }
 
     private static let namedEntities: [String: String] = [
+        // Core XML & spacing
         "amp": "&",
         "lt": "<",
         "gt": ">",
         "quot": "\"",
         "apos": "'",
         "nbsp": " ",
-        "auml": "ä",
-        "ouml": "ö",
-        "uuml": "ü",
-        "Auml": "Ä",
-        "Ouml": "Ö",
-        "Uuml": "Ü",
-        "szlig": "ß",
+        "ensp": "\u{2002}",
+        "emsp": "\u{2003}",
+        "thinsp": "\u{2009}",
+        "shy": "\u{00AD}",
+        // Typography & punctuation
         "ndash": "–",
         "mdash": "—",
+        "hellip": "…",
         "bdquo": "„",
         "ldquo": "“",
         "rdquo": "”",
         "lsquo": "‘",
         "rsquo": "’",
+        "sbquo": "‚",
+        "laquo": "«",
+        "raquo": "»",
+        "lsaquo": "‹",
+        "rsaquo": "›",
+        "bull": "•",
+        "middot": "·",
         "euro": "€",
+        "pound": "£",
+        "yen": "¥",
+        "cent": "¢",
         "reg": "®",
         "copy": "©",
+        "trade": "™",
+        "deg": "°",
+        "plusmn": "±",
+        "times": "×",
+        "divide": "÷",
+        "frac14": "¼",
+        "frac12": "½",
+        "frac34": "¾",
+        "sect": "§",
+        "para": "¶",
+        "iexcl": "¡",
+        "iquest": "¿",
+        // German, French, Italian & European accented characters
+        "Agrave": "À", "Aacute": "Á", "Acirc": "Â", "Atilde": "Ã", "Auml": "Ä", "Aring": "Å", "AElig": "Æ",
+        "agrave": "à", "aacute": "á", "acirc": "â", "atilde": "ã", "auml": "ä", "aring": "å", "aelig": "æ",
+        "Ccedil": "Ç", "ccedil": "ç",
+        "Egrave": "È", "Eacute": "É", "Ecirc": "Ê", "Euml": "Ë",
+        "egrave": "è", "eacute": "é", "ecirc": "ê", "euml": "ë",
+        "Igrave": "Ì", "Iacute": "Í", "Icirc": "Î", "Iuml": "Ï",
+        "igrave": "ì", "iacute": "í", "icirc": "î", "iuml": "ï",
+        "Ntilde": "Ñ", "ntilde": "ñ",
+        "Ograve": "Ò", "Oacute": "Ó", "Ocirc": "Ô", "Otilde": "Õ", "Ouml": "Ö", "Oslash": "Ø", "OElig": "Œ",
+        "ograve": "ò", "oacute": "ó", "ocirc": "ô", "otilde": "õ", "ouml": "ö", "oslash": "ø", "oelig": "œ",
+        "Ugrave": "Ù", "Uacute": "Ú", "Ucirc": "Û", "Uuml": "Ü",
+        "ugrave": "ù", "uacute": "ú", "ucirc": "û", "uuml": "ü",
+        "Yacute": "Ý", "Yuml": "Ÿ", "yacute": "ý", "yuml": "ÿ",
+        "szlig": "ß",
+        "Scaron": "Š", "scaron": "š",
     ]
 
     private static let entityRegex: NSRegularExpression = {
-        try! NSRegularExpression(pattern: "&(?:#x([0-9a-fA-F]+)|#([0-9]+)|([a-zA-Z]+));")
+        try! NSRegularExpression(pattern: "&(?:#[xX]([0-9a-fA-F]+)|#([0-9]+)|([a-zA-Z][a-zA-Z0-9]*));")
     }()
 
     private static func decodeHtmlEntities(_ input: String) -> String {
@@ -449,12 +501,12 @@ public enum BookMetadataParser {
             var decoded: String?
             if match.range(at: 1).location != NSNotFound {
                 let hex = ns.substring(with: match.range(at: 1))
-                if let code = UInt32(hex, radix: 16), let scalar = UnicodeScalar(code) {
+                if let code = UInt32(hex, radix: 16), code > 0, let scalar = UnicodeScalar(code) {
                     decoded = String(scalar)
                 }
             } else if match.range(at: 2).location != NSNotFound {
                 let dec = ns.substring(with: match.range(at: 2))
-                if let code = UInt32(dec), let scalar = UnicodeScalar(code) {
+                if let code = UInt32(dec), code > 0, let scalar = UnicodeScalar(code) {
                     decoded = String(scalar)
                 }
             } else if match.range(at: 3).location != NSNotFound {
@@ -509,6 +561,7 @@ public final class BookMetadataStore: @unchecked Sendable {
 
     private let directory: URL
     private let fetcher: CatalogFetcher
+    private let refreshLock = NSLock()
     private let state = LockedBox(State())
 
     public init(directory: URL, fetcher: @escaping CatalogFetcher) {
@@ -529,6 +582,8 @@ public final class BookMetadataStore: @unchecked Sendable {
     }
 
     public func loadCached() {
+        refreshLock.lock()
+        defer { refreshLock.unlock() }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         for language in CatalogLanguage.allCases {
             let file = catalogFile(for: language)
@@ -541,15 +596,27 @@ public final class BookMetadataStore: @unchecked Sendable {
         if let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
             for file in files {
                 let name = file.lastPathComponent
-                guard name.hasPrefix("page-"), name.hasSuffix(".json") else { continue }
-                let article = String(name.dropFirst("page-".count).dropLast(".json".count))
+                guard name.hasRawPrefix("page-"), name.hasRawSuffix(".json") else { continue }
+                let article = String(name.unicodeScalars.dropFirst("page-".count).dropLast(".json".count))
                 guard let data = try? Data(contentsOf: file),
                       let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
                 else { continue }
                 let isbn = (obj["isbn"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-                let pagesCount = (obj["pages"] as? NSNumber).map { $0.intValue }.flatMap { $0 > 0 ? $0 : nil }
+                let pagesCount: Int?
+                if let rawPages = obj["pages"], !(rawPages is NSNull) {
+                    guard let parsed = strictJsonInt(rawPages) else { continue }
+                    pagesCount = parsed > 0 ? parsed : nil
+                } else {
+                    pagesCount = nil
+                }
                 let cover = (obj["cover"] as? String).flatMap { PublisherUrls.image($0) ? $0 : nil }
-                let fetchedAt = (obj["fetchedAt"] as? NSNumber)?.int64Value ?? 0
+                let fetchedAt: Int64
+                if let rawFetchedAt = obj["fetchedAt"], !(rawFetchedAt is NSNull) {
+                    guard let parsed = strictJsonInt64(rawFetchedAt) else { continue }
+                    fetchedAt = parsed
+                } else {
+                    fetchedAt = 0
+                }
                 state.withLock {
                     $0.pages[article] = PublisherDetails(isbn: isbn, pages: pagesCount, coverUrl: cover, fetchedAt: fetchedAt)
                 }
@@ -594,7 +661,11 @@ public final class BookMetadataStore: @unchecked Sendable {
 
     public func pageFresh(article: String, now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> Bool {
         guard let details = page(article: article) else { return false }
-        return now - details.fetchedAt < 7 * 86_400_000
+        let (age, overflow) = now.subtractingReportingOverflow(details.fetchedAt)
+        if overflow {
+            return false
+        }
+        return age >= 0 && age < 7 * 86_400_000
     }
 
     private func catalogFile(for language: CatalogLanguage) -> URL {
@@ -615,6 +686,8 @@ public final class BookMetadataStore: @unchecked Sendable {
     }
 
     private func refresh(language: CatalogLanguage, url: String) throws {
+        refreshLock.lock()
+        defer { refreshLock.unlock() }
         guard PublisherUrls.catalog(url) else {
             throw BookMetadataError.unexpectedAddress
         }

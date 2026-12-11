@@ -100,4 +100,18 @@ class FileManagementTest {
         assertEquals(matching, store.latest(entry.filename, catalogEntry = entry))
         assertEquals(oldName, store.latest(entry.filename, catalogEntry = entry)?.filename)
     }
+
+    @Test fun latestBackupNeverReturnsWrongAudioIdWhenCatalogEntryOrAudioIdSupplied() {
+        val root = temporary.newFolder()
+        val dir = File(root, "other").apply { mkdir() }
+        File(dir, "content.gme").writeBytes(byteArrayOf(1))
+        RemovalBackup(dir, "Book.gme", 1, 209, null, "a".repeat(64), "b".repeat(64), 100).saveManifest()
+        val store = RemovalBackups(root).apply { load() }
+        val entry193 = CatalogEntry(193, "1", "https://cdn.ravensburger.de/db/applications/Book.gme", "Book.gme", 1)
+        val entry209 = entry193.copy(id = 209)
+        assertNull(store.latest("Book.gme", catalogEntry = entry193))
+        assertNull(store.latest("Book.gme", audioId = 193))
+        assertEquals(209, store.latest("Book.gme", catalogEntry = entry209)?.audioId)
+        assertEquals(209, store.latest("Book.gme", audioId = 209)?.audioId)
+    }
 }

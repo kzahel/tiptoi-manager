@@ -100,6 +100,8 @@ object Catalog {
         return parse(text)
     }
 
+    private data class CatalogRowKey(val id: Int, val filename: String, val version: String, val url: String)
+
     fun parse(text: String): List<CatalogEntry> = rows(text).mapNotNull { row ->
         if (row.size != 5) return@mapNotNull null
         val id = row[0].toIntOrNull() ?: return@mapNotNull null
@@ -110,7 +112,7 @@ object Catalog {
         val filename = row[3].let { if (it.endsWith(".gme", true)) it else "$it.gme" }
         if (!safeFilename(filename)) return@mapNotNull null
         CatalogEntry(id, row[1], row[2], filename, size)
-    }.distinctBy { Triple(it.filename, it.version, it.url) }.sortedBy { it.title.lowercase() }
+    }.distinctBy { CatalogRowKey(it.id, it.filename, it.version, it.url) }.sortedBy { it.title.lowercase() }
 
     fun safeFilename(name: String): Boolean = name.isNotBlank() && !name.startsWith('.') &&
         name.length <= 200 && name.none { it == '/' || it == '\\' || it.code < 32 } && name.endsWith(".gme", true)

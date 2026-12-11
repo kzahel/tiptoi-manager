@@ -106,19 +106,23 @@ class RemovalBackups(val directory: File) {
         }?.sortedByDescending { it.savedAt }.orEmpty()
     }
     fun latest(filename: String, fingerprint: String? = null, identityKey: String? = null,
-               fingerprints: Set<String> = emptySet(), catalogEntry: CatalogEntry? = null): RemovalBackup? =
-        latestBackup(all, filename, fingerprint, identityKey, fingerprints, catalogEntry)
+               fingerprints: Set<String> = emptySet(), catalogEntry: CatalogEntry? = null, audioId: Int? = null): RemovalBackup? =
+        latestBackup(all, filename, fingerprint, identityKey, fingerprints, catalogEntry, audioId)
     fun latestCopies(): List<RemovalBackup> = all.distinctBy { it.filename.lowercase(Locale.ROOT) }
 }
 
 /**
  * The newest verified backup of [filename] (or of [catalogEntry]'s legacy spelling) in [backups],
  * which are ordered newest first. Prefers this pen's identity, then a known fingerprint.
+ * When [catalogEntry] or [audioId] is supplied, matching backups must also match the audio ID.
  */
 fun latestBackup(backups: List<RemovalBackup>, filename: String, fingerprint: String? = null, identityKey: String? = null,
-                 fingerprints: Set<String> = emptySet(), catalogEntry: CatalogEntry? = null): RemovalBackup? {
-    val matches = backups.filter {
-        it.filename.equals(filename, true) || catalogEntry?.matchesFile(it.filename, it.audioId) == true
+                 fingerprints: Set<String> = emptySet(), catalogEntry: CatalogEntry? = null, audioId: Int? = null): RemovalBackup? {
+    if (catalogEntry != null && audioId != null && audioId != catalogEntry.id) return null
+    val requiredAudioId = audioId ?: catalogEntry?.id
+    val matches = backups.filter { backup ->
+        if (requiredAudioId != null && backup.audioId != requiredAudioId) return@filter false
+        backup.filename.equals(filename, true) || catalogEntry?.matchesTitleFile(backup.filename, backup.audioId) == true
     }
     return matches.firstOrNull { identityKey != null && it.identityKey == identityKey }
         ?: matches.firstOrNull { it.fingerprint == fingerprint || it.fingerprint in fingerprints } ?: matches.firstOrNull()
