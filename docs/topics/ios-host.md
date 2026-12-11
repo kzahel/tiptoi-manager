@@ -79,9 +79,11 @@ device:
     and binds every handle to `(mountToken, st_dev, st_ino, name)`.
   - Primary atomic primitive: `renameatx_np(..., RENAME_EXCL)` (atomic
     no-replace; refuses `EEXIST` without fallback).
-  - Secondary atomic fallback when `RENAME_EXCL` returns `ENOTSUP` or `EINVAL`:
-    `linkat` + `unlinkat` (atomic `EEXIST` refusal; tried on any filesystem,
-    including APFS, if `RENAME_EXCL` returns `ENOTSUP`/`EINVAL`).
+  - Secondary fallback when `RENAME_EXCL` returns `ENOTSUP` or `EINVAL`:
+    `linkat` creates the destination atomically without replacing an existing
+    file (`EEXIST` refusal), and `unlinkat` removes the staged filename in a
+    separate operation (tried on any filesystem, including APFS, if
+    `RENAME_EXCL` returns `ENOTSUP`/`EINVAL`).
   - Coordinated fallback (`NSFileCoordinator` + `mutationLock` +
     `fstatat(ENOENT)` + case-insensitive directory scan + stage
     `(st_dev, st_ino)` recheck + `renameat`) **only** when both `RENAME_EXCL`

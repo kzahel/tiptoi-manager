@@ -246,9 +246,12 @@ final class PenLibraryAppTests: XCTestCase {
         }
 
         await fulfillment(of: [workerDone], timeout: 5.0)
-        // Drain main queue so all async UIKit lifecycle callbacks execute.
-        await Task.yield()
-        try? await Task.sleep(for: .milliseconds(50))
+        // Drain all queued main-queue UIKit lifecycle callbacks deterministically.
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async {
+                continuation.resume()
+            }
+        }
 
         let snap1 = recorded.snapshot()
         XCTAssertEqual(snap1.idleStates.last, false, "Final idle-timer state must converge monotonically to false")
@@ -258,7 +261,11 @@ final class PenLibraryAppTests: XCTestCase {
         // Rapid early-end before main queue runs beginBackgroundTask must never leak a task identifier.
         let handle = hooks.beginBackgroundExecution(name: "ephemeral") {}
         hooks.endBackgroundExecution(handle)
-        try? await Task.sleep(for: .milliseconds(50))
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async {
+                continuation.resume()
+            }
+        }
 
         let snap2 = recorded.snapshot()
         XCTAssertEqual(snap2.begun.count, snap2.ended.count)

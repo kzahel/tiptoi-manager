@@ -84,7 +84,7 @@ jobs:
               if Path(p).suffix.lower() not in {'.md', '.txt'}
           ] + [Path('ios/PenLibraryApp.xcodeproj/project.pbxproj')]
 
-          assign_re = re.compile(r'^\s*(?:DEVELOPMENT_TEAM|DevelopmentTeam)\s*[:=]\s*(.*?)\s*;?\s*$')
+          assign_re = re.compile(r'^\s*"?(?:DEVELOPMENT_TEAM|DevelopmentTeam)(?:\[[^\]]*\])?"?\s*[:=]\s*(.*?)\s*;?\s*$')
           violations = []
 
           for path in paths:
@@ -186,6 +186,25 @@ jobs:
           binary = app_dir / 'PenLibraryApp'
           assert binary.is_file(), f'Missing app binary: {binary}'
 
+          debug_dylibs = [str(p.relative_to(app_dir)) for p in app_dir.rglob('*.debug.dylib')]
+          assert not debug_dylibs, f'Release bundle must not contain debug dylibs: {debug_dylibs}'
+
+          macho_magic = {
+              b'\xfe\xed\xfa\xce', b'\xce\xfa\xed\xfe',
+              b'\xfe\xed\xfa\xcf', b'\xcf\xfa\xed\xfe',
+              b'\xca\xfe\xba\xbe', b'\xbe\xba\xfe\xca',
+              b'\xca\xfe\xba\xbf', b'\xbf\xba\xfe\xca',
+          }
+          macho_files = []
+          for p in sorted(app_dir.rglob('*')):
+              if not p.is_file() or p.is_symlink():
+                  continue
+              with p.open('rb') as f:
+                  head = f.read(4)
+              if head in macho_magic:
+                  macho_files.append(p)
+          assert binary in macho_files, f'Main binary {binary} was not detected as Mach-O'
+
           forbidden = [
               'DebugDiagnosticsView',
               '--synthetic-pen',
@@ -197,11 +216,16 @@ jobs:
           ]
           pattern = re.compile('|'.join(re.escape(tok) for tok in forbidden))
 
-          nm_proc = subprocess.run(['nm', '-a', str(binary)], capture_output=True, text=True, errors='ignore')
-          strings_out = subprocess.check_output(['strings', str(binary)], text=True, errors='ignore')
-          hits = sorted(set(pattern.findall(nm_proc.stdout) + pattern.findall(strings_out)))
-          assert not hits, f'Release binary contains DEBUG-only helper symbols/strings: {hits}'
+          hits = {}
+          for mf in macho_files:
+              nm_proc = subprocess.run(['nm', '-a', str(mf)], capture_output=True, text=True, errors='ignore')
+              assert nm_proc.returncode == 0, f'nm failed on {mf} (rc={nm_proc.returncode}): {nm_proc.stderr}'
+              strings_out = subprocess.check_output(['strings', str(mf)], text=True, errors='ignore')
+              found = sorted(set(pattern.findall(nm_proc.stdout) + pattern.findall(strings_out)))
+              if found:
+                  hits[str(mf.relative_to(app_dir))] = found
+          assert not hits, f'Release Mach-O files contain DEBUG-only helper symbols/strings: {hits}'
 
-          print(f'Verified Release bundle: version={short_version}, notices={notices.stat().st_size} bytes, 0 DEBUG symbols.')
+          print(f'Verified Release bundle: version={short_version}, notices={notices.stat().st_size} bytes, {len(macho_files)} Mach-O scanned, 0 DEBUG symbols.')
           PY
           rm -rf "$PWD/.build-ci-release"
