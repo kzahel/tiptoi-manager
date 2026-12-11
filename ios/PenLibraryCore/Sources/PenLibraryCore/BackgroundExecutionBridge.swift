@@ -59,10 +59,18 @@ public final class TransferLifecycleCoordinator: @unchecked Sendable {
         var expiredBeforeHandleStored = false
     }
 
+    private enum PendingAction {
+        case updateActive(running: Bool, generation: UInt64)
+        case endExpiredHandle(BackgroundTaskHandle)
+    }
+
     private let hooks: any TransferExecutionHooks
     private let taskName: String
     private let onGenerationExpiration: @Sendable (UInt64) -> Void
     private let state = LockedBox(State())
+    private let transitionCondition = NSCondition()
+    private var pendingActions: [PendingAction] = []
+    private var drainingThread: ObjectIdentifier? = nil
 
     public convenience init(
         hooks: any TransferExecutionHooks,
@@ -107,6 +115,10 @@ public final class TransferLifecycleCoordinator: @unchecked Sendable {
     /// Stale transitions for an older generation are ignored so an earlier idle transition can
     /// never disable keep-awake or end the background task of newer queued/active work.
     public func updateActive(_ running: Bool, generation: UInt64) {
+        enqueueAndDrain(.updateActive(running: running, generation: generation))
+    }
+
+    private func applyUpdateActive(_ running: Bool, generation: UInt64) {
         if running {
             let beginInfo: (shouldBegin: Bool, staleHandleToEnd: BackgroundTaskHandle) = state.withLock { s in
                 guard generation >= s.highestSeenGeneration else {
@@ -184,7 +196,44 @@ public final class TransferLifecycleCoordinator: @unchecked Sendable {
         guard result.matched else { return }
         onGenerationExpiration(generation)
         if result.handle.isValid {
-            hooks.endBackgroundExecution(result.handle)
+            enqueueAndDrain(.endExpiredHandle(result.handle))
+        }
+    }
+
+    /// Serializes all platform hook transitions and expiration `endBackgroundExecution` calls
+    /// in FIFO order across threads without deadlocking on same-thread reentrancy.
+    private func enqueueAndDrain(_ action: PendingAction) {
+        let currentThread = ObjectIdentifier(Thread.current)
+        transitionCondition.lock()
+        pendingActions.append(action)
+        if drainingThread == currentThread {
+            transitionCondition.unlock()
+            return
+        }
+        while drainingThread != nil {
+            transitionCondition.wait()
+        }
+        drainingThread = currentThread
+        transitionCondition.unlock()
+
+        defer {
+            transitionCondition.lock()
+            drainingThread = nil
+            transitionCondition.broadcast()
+            transitionCondition.unlock()
+        }
+
+        while true {
+            transitionCondition.lock()
+            let next: PendingAction? = pendingActions.isEmpty ? nil : pendingActions.removeFirst()
+            transitionCondition.unlock()
+            guard let item = next else { return }
+            switch item {
+            case let .updateActive(running, generation):
+                applyUpdateActive(running, generation: generation)
+            case let .endExpiredHandle(handle):
+                hooks.endBackgroundExecution(handle)
+            }
         }
     }
 }

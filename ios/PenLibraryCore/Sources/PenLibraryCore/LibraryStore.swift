@@ -126,7 +126,6 @@ public final class LibraryStore: @unchecked Sendable {
         }
         try cancel.checkCancelled()
         try atomicWriteFile(data: csvData, to: catalogFile)
-        try cancel.checkCancelled()
         updateCatalog(parsed)
 
         let unavailable = Set(languages.filter { !$0.liveSupported })

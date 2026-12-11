@@ -355,28 +355,80 @@ struct PosixPenVolumeTests {
         #expect(try Data(contentsOf: dir.appendingPathComponent("Alpha.gme")) == payload1)
         #expect(try apfsVolume.delete(docId: stage2.id) == true)
 
-        // 2. Simulated FAT32 ENOTSUP uses guarded fallback under mutationLock and records false.
-        let fat32Volume = PosixPenVolume(forceRenameExclErrno: ENOTSUP)
-        fat32Volume.mount(treeId: "pen", at: dir)
-        let stage3 = try fat32Volume.createTemp(treeId: "pen", name: ".tiptoi-manager-3.part")
-        try fat32Volume.writeSynced(docId: stage3.id) { try $0(payload2) }
-        #expect(try fat32Volume.rename(docId: stage3.id, newName: "Alpha.gme") == nil)
-        #expect(try fat32Volume.rename(docId: stage3.id, newName: "aLpHa.GME") == nil)
-        let renamed3 = try #require(try fat32Volume.rename(docId: stage3.id, newName: "Beta.gme"))
-        #expect(renamed3.name == "Beta.gme")
-        #expect(fat32Volume.readBackDiagnostics.renameUsedExclusivePrimitive == false)
-        #expect(try Data(contentsOf: dir.appendingPathComponent("Beta.gme")) == payload2)
-
-        // 3. Unexpected errno (e.g. EIO) throws immediately and NEVER falls back to moving the file.
-        let failingVolume = PosixPenVolume(forceRenameExclErrno: EIO)
-        failingVolume.mount(treeId: "pen", at: dir)
-        let stage4 = try failingVolume.createTemp(treeId: "pen", name: ".tiptoi-manager-4.part")
-        try failingVolume.writeSynced(docId: stage4.id) { try $0(payload2) }
-        #expect(throws: PosixVolumeError.posixFailure(operation: "renameatx_np", code: EIO)) {
-            _ = try failingVolume.rename(docId: stage4.id, newName: "Gamma.gme")
+        // 2. Simulated FAT32 ENOTSUP and EINVAL use guarded fallback under mutationLock and record false.
+        for fallbackErrno in [ENOTSUP, EINVAL] {
+            let fat32Volume = PosixPenVolume(forceRenameExclErrno: fallbackErrno)
+            fat32Volume.mount(treeId: "pen", at: dir)
+            let stage = try fat32Volume.createTemp(treeId: "pen", name: ".tiptoi-manager-\(fallbackErrno).part")
+            try fat32Volume.writeSynced(docId: stage.id) { try $0(payload2) }
+            #expect(try fat32Volume.rename(docId: stage.id, newName: "Alpha.gme") == nil)
+            #expect(try fat32Volume.rename(docId: stage.id, newName: "aLpHa.GME") == nil)
+            let targetName = "Beta-\(fallbackErrno).gme"
+            let renamed = try #require(try fat32Volume.rename(docId: stage.id, newName: targetName))
+            #expect(renamed.name == targetName)
+            #expect(fat32Volume.readBackDiagnostics.renameUsedExclusivePrimitive == false)
+            #expect(try Data(contentsOf: dir.appendingPathComponent(targetName)) == payload2)
         }
-        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("Gamma.gme").path))
-        #expect(try failingVolume.delete(docId: stage4.id) == true)
+
+        // 3. Disallowed/unexpected errnos (including EOPNOTSUPP and EIO) throw immediately and NEVER fall back.
+        for disallowedErrno in [EOPNOTSUPP, EIO] {
+            let failingVolume = PosixPenVolume(forceRenameExclErrno: disallowedErrno)
+            failingVolume.mount(treeId: "pen", at: dir)
+            let stage = try failingVolume.createTemp(treeId: "pen", name: ".tiptoi-manager-fail-\(disallowedErrno).part")
+            try failingVolume.writeSynced(docId: stage.id) { try $0(payload2) }
+            let targetName = "Gamma-\(disallowedErrno).gme"
+            #expect(throws: PosixVolumeError.posixFailure(operation: "renameatx_np", code: disallowedErrno)) {
+                _ = try failingVolume.rename(docId: stage.id, newName: targetName)
+            }
+            #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent(targetName).path))
+            #expect(try failingVolume.delete(docId: stage.id) == true)
+        }
+    }
+
+    @Test func renameVerifiesSourceIdentityAfterConflictScanAndBindsPostRenameInode() throws {
+        let dir = try makeTempDir("posix-rename-inode")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let payload1 = InMemoryPenVolume.gme(productId: 501, size: 1024)
+        let payload2 = InMemoryPenVolume.gme(productId: 502, size: 1024)
+
+        // 1. Source swapped AFTER conflict scan and BEFORE source stat -> refused (returns nil), destination untouched.
+        do {
+            let stageName = ".tiptoi-manager-swap-src.part"
+            let stageURL = dir.appendingPathComponent(stageName)
+            let volume = PosixPenVolume(onAfterConflictScanBeforeSourceStat: {
+                let replacement = dir.appendingPathComponent(".replacement-\(UUID().uuidString)")
+                try? payload2.write(to: replacement)
+                _ = Darwin.rename(replacement.path, stageURL.path)
+            })
+            volume.mount(treeId: "pen", at: dir)
+            let stage = try volume.createTemp(treeId: "pen", name: stageName)
+            try volume.writeSynced(docId: stage.id) { try $0(payload1) }
+
+            #expect(try volume.rename(docId: stage.id, newName: "SwappedSrc.gme") == nil)
+            #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("SwappedSrc.gme").path))
+        }
+
+        // 2. Destination replaced with a different inode BEFORE post-rename fstatat -> throws RenamedEntryUnavailable(fileIdentityChanged).
+        do {
+            let targetName = "SwappedDst.gme"
+            let targetURL = dir.appendingPathComponent(targetName)
+            let volume = PosixPenVolume(onBeforePostRenameStat: {
+                let replacement = dir.appendingPathComponent(".replacement-\(UUID().uuidString)")
+                try? payload2.write(to: replacement)
+                _ = Darwin.rename(replacement.path, targetURL.path)
+            })
+            volume.mount(treeId: "pen", at: dir)
+            let stage = try volume.createTemp(treeId: "pen", name: ".tiptoi-manager-swap-dst.part")
+            try volume.writeSynced(docId: stage.id) { try $0(payload1) }
+
+            do {
+                _ = try volume.rename(docId: stage.id, newName: targetName)
+                Issue.record("Expected RenamedEntryUnavailable(fileIdentityChanged) when destination inode changed")
+            } catch let unavailable as RenamedEntryUnavailable {
+                #expect(unavailable.underlying as? PosixVolumeError == .fileIdentityChanged(targetName))
+            }
+        }
     }
 
     @Test func noCacheSurfacesUnexpectedErrnoLikeEioInsteadOfSilentCachedFallback() throws {
@@ -385,29 +437,32 @@ struct PosixPenVolumeTests {
 
         let payload = InMemoryPenVolume.gme(productId: 88, size: 1024)
 
-        // Known unsupported codes (EINVAL, ENOTTY, EOPNOTSUPP) fall back cleanly.
-        for supportedFallback in [ENOTSUP, EOPNOTSUPP, EINVAL, ENOTTY] {
-            let vol = PosixPenVolume(forceNoCacheErrno: supportedFallback)
+        // Only ENOTSUP falls back cleanly to cached read-back.
+        do {
+            let vol = PosixPenVolume(forceNoCacheErrno: ENOTSUP)
             vol.mount(treeId: "pen", at: dir)
-            let stage = try vol.createTemp(treeId: "pen", name: ".tiptoi-manager-\(supportedFallback).part")
+            let stage = try vol.createTemp(treeId: "pen", name: ".tiptoi-manager-enotsup.part")
             try vol.writeSynced(docId: stage.id) { try $0(payload) }
             let reader = try #require(try vol.openRead(docId: stage.id, bypassCache: true))
             reader.close()
             #expect(reader.usedNoCache == false)
-            #expect(vol.readBackDiagnostics.lastNoCacheErrno == supportedFallback)
+            #expect(vol.readBackDiagnostics.lastNoCacheErrno == ENOTSUP)
             #expect(try vol.delete(docId: stage.id) == true)
         }
 
-        // Unexpected errno (EIO) must throw instead of silently downgrading to cached read-back!
-        let eioVol = PosixPenVolume(forceNoCacheErrno: EIO)
-        eioVol.mount(treeId: "pen", at: dir)
-        let stage = try eioVol.createTemp(treeId: "pen", name: ".tiptoi-manager-eio.part")
-        try eioVol.writeSynced(docId: stage.id) { try $0(payload) }
-        #expect(throws: PosixVolumeError.posixFailure(operation: "fcntl(F_NOCACHE)", code: EIO)) {
-            _ = try eioVol.openRead(docId: stage.id, bypassCache: true)
+        // Disallowed/unexpected errnos (EOPNOTSUPP, EINVAL, ENOTTY, EIO) must throw instead of silently downgrading!
+        for disallowedErrno in [EOPNOTSUPP, EINVAL, ENOTTY, EIO] {
+            let vol = PosixPenVolume(forceNoCacheErrno: disallowedErrno)
+            vol.mount(treeId: "pen", at: dir)
+            let stage = try vol.createTemp(treeId: "pen", name: ".tiptoi-manager-disallowed-\(disallowedErrno).part")
+            try vol.writeSynced(docId: stage.id) { try $0(payload) }
+            #expect(throws: PosixVolumeError.posixFailure(operation: "fcntl(F_NOCACHE)", code: disallowedErrno)) {
+                _ = try vol.openRead(docId: stage.id, bypassCache: true)
+            }
+            #expect(vol.readBackDiagnostics.lastReadUsedNoCache == false)
+            #expect(vol.readBackDiagnostics.lastNoCacheErrno == disallowedErrno)
+            #expect(try vol.delete(docId: stage.id) == true)
         }
-        #expect(eioVol.readBackDiagnostics.lastReadUsedNoCache == false)
-        #expect(eioVol.readBackDiagnostics.lastNoCacheErrno == EIO)
     }
 
     @Test func bookmarkStoreRoundTripsRealFoundationBookmarksAndBalancedScoping() throws {

@@ -1503,4 +1503,337 @@ struct TransferQueueTests {
             #expect(library.state.value.metadataNotice == nil)
         }
     }
+
+    @Test func reentrantPhoneCleanupDuringActiveRemovalIsRejectedWhileCrossThreadStillBlocks() throws {
+        let root = try makeTempDir("reentrant-cleanup-gate")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let volume = InMemoryPenVolume()
+        let pen = volume.makePen(serial: "REENT-A01")
+        pen.put(name: "Seasons.gme", bytes: InMemoryPenVolume.gme(productId: 459, size: 16 * 1024))
+        volume.attach(treeId: "pen", pen: pen)
+        let gate = StorageOperationGate()
+        let phone = PhoneStorageStore(directory: root, retention: .keep, operationGate: gate)
+        let core = PenStorageCore(volume: volume, localOps: StubLocalStorageOps(), operationGate: gate)
+        let snapshot = try core.scanPen(treeId: "pen")
+        let target = try #require(snapshot.files.first(where: { $0.name == "Seasons.gme" }))
+
+        let dummyDownload = phone.downloads.appendingPathComponent("Dummy.gme")
+        try Data([1, 2, 3, 4]).write(to: dummyDownload)
+        let dummyBackup = RemovalBackup(
+            directory: phone.backups.directory.appendingPathComponent("dummy"),
+            filename: "Seasons.gme",
+            size: target.size,
+            audioId: target.id,
+            sourceDate: target.modifiedAt,
+            fingerprint: snapshot.fingerprint,
+            sha256: "abc",
+            savedAt: 1,
+            identityKey: snapshot.identity.key
+        )
+
+        let crossThreadStarted = DispatchSemaphore(value: 0)
+        let crossThreadCompleted = DispatchSemaphore(value: 0)
+        let crossThreadRanEarly = LockedBox(false)
+        let reentrantChecked = LockedBox(false)
+        let removalFinished = LockedBox(false)
+
+        let backup = try core.removeFileWithVerifiedBackup(
+            snapshot: snapshot,
+            selected: target,
+            backupRoot: phone.backups.directory
+        ) { stage, _ in
+            guard stage == PenStorageStage.recheckingPenFile,
+                  reentrantChecked.withLock({ checked in
+                      if checked { return false }
+                      checked = true
+                      return true
+                  })
+            else { return }
+
+            // Same-thread reentrant cleanup/delete/clearAll MUST refuse with removalInProgress.
+            #expect(throws: PhoneStorageError.removalInProgress) {
+                try phone.clearAll()
+            }
+            #expect(throws: PhoneStorageError.removalInProgress) {
+                try phone.clearDownloads()
+            }
+            #expect(throws: PhoneStorageError.removalInProgress) {
+                try phone.deleteBackups(filename: "Seasons.gme")
+            }
+            #expect(throws: PhoneStorageError.removalInProgress) {
+                try phone.deleteTitleBackups(confirmed: dummyBackup, entry: nil)
+            }
+            #expect(throws: PhoneStorageError.removalInProgress) {
+                try phone.deleteDownload(dummyDownload)
+            }
+            #expect(FileManager.default.fileExists(atPath: dummyDownload.path))
+
+            // Cross-thread caller MUST block until removal completes.
+            DispatchQueue.global().async {
+                crossThreadStarted.signal()
+                try? phone.clearAll()
+                if !removalFinished.withLock({ $0 }) {
+                    crossThreadRanEarly.withLock { $0 = true }
+                }
+                crossThreadCompleted.signal()
+            }
+            crossThreadStarted.wait()
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        removalFinished.withLock { $0 = true }
+
+        #expect(reentrantChecked.withLock { $0 })
+        #expect(backup.filename == "Seasons.gme")
+        wait(crossThreadCompleted)
+        #expect(!crossThreadRanEarly.withLock { $0 })
+    }
+
+    @Test func synchronousSnapshotObserverCancelRecordsIdleAfterBusy() {
+        let worker = DispatchQueue(label: "test.sync-observer-cancel")
+        let gate = DispatchSemaphore(value: 0)
+        worker.async { gate.wait() }
+        defer { gate.signal() }
+
+        let hooks = RecordingExecutionHooks()
+        let activeEvents = LockedBox<[Bool]>([])
+        let queue = TransferQueue(
+            worker: worker,
+            executionHooks: hooks,
+            onActiveChanged: { busy, _ in
+                activeEvents.withLock { $0.append(busy) }
+            }
+        )
+
+        let canceledOnce = LockedBox(false)
+        let listenerId = queue.state.addListener { snapshot in
+            guard let queued = snapshot.queued.first else { return }
+            let shouldCancel = canceledOnce.withLock { done -> Bool in
+                if done { return false }
+                done = true
+                return true
+            }
+            if shouldCancel {
+                queue.cancel(id: queued.id)
+            }
+        }
+        defer { queue.state.removeListener(listenerId) }
+
+        _ = queue.enqueue(action: "Download", filename: "First.gme", title: "First") { _ in
+            "Done"
+        }
+
+        #expect(canceledOnce.withLock { $0 })
+        #expect(hooks.state.withLock { $0.keepAwakeEvents } == [true, false])
+        #expect(hooks.state.withLock { $0.begunTasks.count } == 1)
+        #expect(hooks.state.withLock { $0.endedTasks } == [1])
+        #expect(activeEvents.withLock { $0 } == [true, false])
+    }
+
+    @Test func expirationEndBackgroundExecutionIsSerializedWithNormalTransitions() {
+        final class ConcurrencyCheckingHooks: TransferExecutionHooks, @unchecked Sendable {
+            struct State {
+                var inFlight = 0
+                var maxConcurrent = 0
+                var nextHandle: UInt64 = 1
+                var ended: [UInt64] = []
+                var expiration: (@Sendable () -> Void)? = nil
+            }
+
+            let state = LockedBox(State())
+            let inKeepAwakeFalse = DispatchSemaphore(value: 0)
+            let releaseKeepAwakeFalse = DispatchSemaphore(value: 0)
+            let waitOnKeepAwakeFalse = LockedBox(false)
+
+            private func enter() {
+                state.withLock { s in
+                    s.inFlight += 1
+                    s.maxConcurrent = max(s.maxConcurrent, s.inFlight)
+                }
+            }
+
+            private func exit() {
+                state.withLock { s in
+                    s.inFlight -= 1
+                }
+            }
+
+            func setKeepAwake(_ enabled: Bool) {
+                enter()
+                defer { exit() }
+                if !enabled && waitOnKeepAwakeFalse.withLock({ $0 }) {
+                    inKeepAwakeFalse.signal()
+                    releaseKeepAwakeFalse.wait()
+                }
+            }
+
+            func beginBackgroundExecution(
+                name _: String,
+                expirationHandler: @escaping @Sendable () -> Void
+            ) -> BackgroundTaskHandle {
+                enter()
+                defer { exit() }
+                let id = state.withLock { s -> UInt64 in
+                    let h = s.nextHandle
+                    s.nextHandle += 1
+                    s.expiration = expirationHandler
+                    return h
+                }
+                return BackgroundTaskHandle(rawValue: id)
+            }
+
+            func endBackgroundExecution(_ handle: BackgroundTaskHandle) {
+                enter()
+                defer { exit() }
+                state.withLock { $0.ended.append(handle.rawValue) }
+            }
+        }
+
+        let hooks = ConcurrencyCheckingHooks()
+        let coordinator = TransferLifecycleCoordinator(hooks: hooks)
+        coordinator.updateActive(true, generation: 1)
+
+        // Hold normal idle transition inside setKeepAwake(false) while expiration runs concurrently.
+        hooks.waitOnKeepAwakeFalse.withLock { $0 = true }
+        let expDone = DispatchSemaphore(value: 0)
+        let idleDone = DispatchSemaphore(value: 0)
+
+        let expiration = hooks.state.withLock { $0.expiration }
+        DispatchQueue.global().async {
+            // Trigger expiration first so it owns handle 1 and routes endBackgroundExecution through the drain.
+            expiration?()
+            expDone.signal()
+        }
+        DispatchQueue.global().async {
+            coordinator.updateActive(false, generation: 1)
+            idleDone.signal()
+        }
+
+        // Release if idle transition hit the gate.
+        _ = hooks.inKeepAwakeFalse.wait(timeout: .now() + 0.1)
+        hooks.releaseKeepAwakeFalse.signal()
+
+        wait(expDone)
+        wait(idleDone)
+
+        #expect(hooks.state.withLock { $0.maxConcurrent } == 1)
+        #expect(hooks.state.withLock { $0.ended } == [1])
+    }
+
+    @Test func coverOverridesUpdatesStampBeforeQueuingRevisionNotification() throws {
+        let root = try makeTempDir("cover-override-stamp-order")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        struct PassThroughCodec: CoverPhotoCodec {
+            func encode(sourceURL: URL, maxDimension _: Int, quality _: Int) throws -> Data {
+                try Data(contentsOf: sourceURL)
+            }
+        }
+
+        let overrides = CoverOverrides(directory: root.appendingPathComponent("overrides"), codec: PassThroughCodec())
+
+        let staleObserved = LockedBox(false)
+        let listenerId = overrides.revision.addListener { rev in
+            guard rev > 0 else { return }
+            if let photo = overrides.overridePhoto(for: "Book.gme"), photo.generation < rev {
+                staleObserved.withLock { $0 = true }
+            }
+        }
+        defer { overrides.revision.removeListener(listenerId) }
+
+        let group = DispatchGroup()
+        for i in 0..<20 {
+            group.enter()
+            DispatchQueue.global().async {
+                defer { group.leave() }
+                _ = try? overrides.setOverride(filename: "Book.gme", data: Data(repeating: UInt8(i % 250 + 1), count: 32))
+            }
+        }
+        group.wait()
+
+        #expect(!staleObserved.withLock { $0 })
+        let finalPhoto = try #require(overrides.overridePhoto(for: "Book.gme"))
+        #expect(finalPhoto.generation == overrides.revision.value)
+    }
+
+    @Test func coverCacheDiskHitEvictsOversizedAndExcessLegacyFiles() throws {
+        let root = try makeTempDir("cover-cache-disk-hit-evict")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let transport = StubHttpTransport()
+        let cache = CoverCache(
+            directory: root,
+            transport: transport,
+            memoryBudgetBytes: 512,
+            diskBudgetBytes: 500,
+            validator: { $0.count >= 4 }
+        )
+
+        let hitUrl = "https://ravensburger.cloud/images/produktseiten/210/hit.jpg"
+        let olderUrl = "https://ravensburger.cloud/images/produktseiten/210/older.jpg"
+        let oversizedUrl = "https://ravensburger.cloud/images/produktseiten/210/oversized.jpg"
+
+        let hitData = Data(repeating: 0xAA, count: 300)
+        let olderData = Data(repeating: 0xBB, count: 300)
+        let oversizedData = Data(repeating: 0xCC, count: 900)
+
+        let hitFile = cache.fileURL(for: hitUrl)
+        let olderFile = cache.fileURL(for: olderUrl)
+        let oversizedFile = cache.fileURL(for: oversizedUrl)
+        try hitData.write(to: hitFile)
+        try olderData.write(to: olderFile)
+        try oversizedData.write(to: oversizedFile)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSinceNow: -3600)],
+            ofItemAtPath: olderFile.path
+        )
+
+        // Serving a disk hit must return cached bytes without network AND evict oversized + excess legacy files.
+        let served = try cache.imageData(for: hitUrl)
+        #expect(served == hitData)
+        #expect(transport.state.withLock { $0.conditionalRequests.isEmpty })
+        #expect(FileManager.default.fileExists(atPath: hitFile.path))
+        #expect(!FileManager.default.fileExists(atPath: oversizedFile.path))
+        #expect(!FileManager.default.fileExists(atPath: olderFile.path))
+    }
+
+    @Test func libraryStorePublishesCommittedCatalogToMemoryBeforePostWriteCancellation() throws {
+        let root = try makeTempDir("library-atomic-consistency")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let csv = "248,20250813,https://cdn.ravensburger.de/db/applications/Seasons.gme,Seasons,64\n"
+        let catalogJson = """
+        {"products":[{"id":"459","name":"Die Jahreszeiten","images":[],"gameFiles":[{"id":"459","fileName":"Seasons.gme"}]}]}
+        """
+
+        let transport = StubHttpTransport()
+        transport.setPayload(Data(csv.utf8), for: Catalog.url)
+        transport.setPayload(Data(catalogJson.utf8), for: PublisherUrls.catalog)
+
+        let metadata = BookMetadataStore(directory: root.appendingPathComponent("book-metadata"), transport: transport)
+        let library = LibraryStore(directory: root, metadata: metadata, transport: transport)
+
+        // Cancel immediately after catalog.csv is atomically committed to disk.
+        final class CancelAfterCatalogCommit: CancellationCheck, @unchecked Sendable {
+            private let catalogURL: URL
+            init(catalogURL: URL) { self.catalogURL = catalogURL }
+            var isCancelled: Bool { FileManager.default.fileExists(atPath: catalogURL.path) }
+            func checkCancelled() throws {
+                if isCancelled {
+                    throw TransferCancelledError()
+                }
+            }
+        }
+
+        let cancel = CancelAfterCatalogCommit(catalogURL: root.appendingPathComponent("catalog.csv"))
+        #expect(throws: TransferCancelledError()) {
+            _ = try library.refresh(languages: [.de], cancel: cancel)
+        }
+
+        // Disk and in-memory catalog MUST both reflect the committed CSV, while metadata refresh was skipped.
+        #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("catalog.csv").path))
+        #expect(library.catalog.count == 1)
+        #expect(library.catalog.first?.filename == "Seasons.gme")
+        #expect(transport.state.withLock { $0.conditionalRequests.isEmpty })
+    }
 }

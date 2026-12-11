@@ -1,17 +1,45 @@
 import Foundation
 
+public enum PhoneStorageError: Error, Equatable, Sendable, LocalizedError {
+    case removalInProgress
+
+    public var errorDescription: String? {
+        switch self {
+        case .removalInProgress:
+            return "Phone storage cleanup cannot run while a pen removal is in progress."
+        }
+    }
+}
+
 /// Shared recursive serialization gate coordinating phone storage mutations (cleanup, backup
 /// deletion, retention changes) with active transfer and verified-removal operations so
 /// `clearAll()` / `deleteBackups()` can never race and erase a newly verified backup before
 /// pen deletion and backup publication finish.
 public final class StorageOperationGate: @unchecked Sendable {
     private let lock = NSRecursiveLock()
+    private var activeRemovals = 0
 
     public init() {}
+
+    public var isRemovalInProgress: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return activeRemovals > 0
+    }
 
     public func withGate<R>(_ body: () throws -> R) rethrows -> R {
         lock.lock()
         defer { lock.unlock() }
+        return try body()
+    }
+
+    public func withRemovalGate<R>(_ body: () throws -> R) rethrows -> R {
+        lock.lock()
+        activeRemovals += 1
+        defer {
+            activeRemovals -= 1
+            lock.unlock()
+        }
         return try body()
     }
 }
@@ -152,21 +180,21 @@ public final class PhoneStorageStore: @unchecked Sendable {
 
     /// Deletes one downloaded regular file inside the managed downloads root.
     public func deleteDownload(_ fileURL: URL) throws {
-        try withLock {
+        try withCleanupLock {
             try phoneAudio.deleteDownload(fileURL)
             updateUsageLocked()
         }
     }
 
     public func deleteBackups(filename: String) throws {
-        try withLock {
+        try withCleanupLock {
             try phoneAudio.deleteBackups(filename: filename)
             updateUsageLocked()
         }
     }
 
     public func deleteTitleBackups(confirmed: RemovalBackup, entry: CatalogEntry?) throws {
-        try withLock {
+        try withCleanupLock {
             try phoneAudio.deleteTitleBackups(confirmed: confirmed, entry: entry)
             updateUsageLocked()
         }
@@ -174,7 +202,7 @@ public final class PhoneStorageStore: @unchecked Sendable {
 
     /// Clears downloaded and temporary audio while preserving verified pen-removal backups.
     public func clearDownloads() throws {
-        try withLock {
+        try withCleanupLock {
             try phoneAudio.clearDownloads()
             try phoneAudio.clearTemporary()
             updateUsageLocked()
@@ -183,7 +211,7 @@ public final class PhoneStorageStore: @unchecked Sendable {
 
     /// Clears downloads, temporary files, and all pen-removal backups.
     public func clearAll() throws {
-        try withLock {
+        try withCleanupLock {
             try phoneAudio.clearAll()
             updateUsageLocked()
         }
@@ -202,5 +230,14 @@ public final class PhoneStorageStore: @unchecked Sendable {
 
     private func withLock<R>(_ body: () throws -> R) rethrows -> R {
         try operationGate.withGate(body)
+    }
+
+    private func withCleanupLock<R>(_ body: () throws -> R) throws -> R {
+        try operationGate.withGate {
+            guard !operationGate.isRemovalInProgress else {
+                throw PhoneStorageError.removalInProgress
+            }
+            return try body()
+        }
     }
 }

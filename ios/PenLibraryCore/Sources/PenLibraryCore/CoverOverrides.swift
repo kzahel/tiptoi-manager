@@ -344,8 +344,11 @@ public final class CoverOverrides: @unchecked Sendable {
                 throw CoverOverridesError.saveFailed
             }
 
-            let nextStamp = enqueueRevisionLocked()
+            // Update the generation stamp BEFORE queuing the revision notification under ioLock
+            // so no concurrent drainer can publish the new revision while the old stamp is still visible.
+            let nextStamp = nextRevision + 1
             state.withLock { $0[fileKey] = nextStamp }
+            _ = enqueueRevisionLocked()
             return destination
         }()
         flushRevisions()

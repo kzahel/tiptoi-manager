@@ -412,7 +412,7 @@ public final class PenStorageCore: @unchecked Sendable {
         cancel: any CancellationCheck = NoopCancellationCheck.none,
         progress: (String, Int64) -> Void = { _, _ in }
     ) throws -> RemovalBackup {
-        try operationGate.withGate {
+        try operationGate.withRemovalGate {
             try removeFileWithVerifiedBackupGated(
                 snapshot: snapshot,
                 selected: selected,

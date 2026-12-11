@@ -536,8 +536,9 @@ public final class TransferQueue: @unchecked Sendable {
             queued: queueState.waiting.map(\.item),
             recent: queueState.recent
         )
-        state.publish(next)
 
+        // Enqueue the lifecycle transition BEFORE notifying snapshot observers so a synchronous
+        // observer canceling the first queued item always records idle AFTER busy.
         if !queueState.wasBusy && next.isBusy {
             queueState.lifecycleGeneration &+= 1
             queueState.wasBusy = true
@@ -554,6 +555,8 @@ public final class TransferQueue: @unchecked Sendable {
                 LifecycleTransition(generation: queueState.lifecycleGeneration, isBusy: next.isBusy, active: next.active)
             )
         }
+
+        state.publish(next)
     }
 
     /// Delivers queued lifecycle transitions strictly in FIFO generation order across all calling

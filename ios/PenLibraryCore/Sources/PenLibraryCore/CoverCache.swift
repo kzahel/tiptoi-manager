@@ -199,6 +199,7 @@ public final class CoverCache: @unchecked Sendable {
             return data
         }
         try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
+        evictDiskLocked(preserving: url)
         return data
     }
 

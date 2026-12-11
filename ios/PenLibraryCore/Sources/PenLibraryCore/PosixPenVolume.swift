@@ -163,16 +163,34 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
     private let mutationLock = NSLock()
     private let forceNoCacheErrno: Int32?
     private let forceRenameExclErrno: Int32?
+    private let onAfterConflictScanBeforeSourceStat: (@Sendable () -> Void)?
+    private let onBeforePostRenameStat: (@Sendable () -> Void)?
 
     /// - Parameters:
     ///   - forceNoCacheErrno: Test-only hook to simulate `fcntl(F_NOCACHE)` returning an errno (e.g. `ENOTSUP` or `EIO`).
     ///   - forceRenameExclErrno: Test-only hook to simulate `renameatx_np(RENAME_EXCL)` returning an errno (e.g. `ENOTSUP` or `EIO`).
-    public init(
+    public convenience init(
         forceNoCacheErrno: Int32? = nil,
         forceRenameExclErrno: Int32? = nil
     ) {
+        self.init(
+            forceNoCacheErrno: forceNoCacheErrno,
+            forceRenameExclErrno: forceRenameExclErrno,
+            onAfterConflictScanBeforeSourceStat: nil,
+            onBeforePostRenameStat: nil
+        )
+    }
+
+    internal init(
+        forceNoCacheErrno: Int32? = nil,
+        forceRenameExclErrno: Int32? = nil,
+        onAfterConflictScanBeforeSourceStat: (@Sendable () -> Void)? = nil,
+        onBeforePostRenameStat: (@Sendable () -> Void)? = nil
+    ) {
         self.forceNoCacheErrno = forceNoCacheErrno
         self.forceRenameExclErrno = forceRenameExclErrno
+        self.onAfterConflictScanBeforeSourceStat = onAfterConflictScanBeforeSourceStat
+        self.onBeforePostRenameStat = onBeforePostRenameStat
     }
 
     deinit {
@@ -471,18 +489,20 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
                 return nil
             }
 
-            // Re-verify source is still the exact regular file (st_dev, st_ino) that was verified.
+            // Scan for case-variant collisions across case-sensitive & FAT32 filesystems FIRST.
+            // Exact-name collisions proceed to renameatx_np(..., RENAME_EXCL) so the kernel refuses them atomically.
+            if try hasCaseInsensitiveVariant(in: dir.fd, named: newName, excludingExactNames: [record.name, newName]) {
+                return nil
+            }
+
+            onAfterConflictScanBeforeSourceStat?()
+
+            // Re-verify source is still the exact regular file (st_dev, st_ino) right before renameatx_np(RENAME_EXCL).
             var srcStat = stat()
             guard fstatat(dir.fd, record.name, &srcStat, AT_SYMLINK_NOFOLLOW) == 0,
                   (srcStat.st_mode & S_IFMT) == S_IFREG,
                   FileIdentity(srcStat) == record.identity
             else {
-                return nil
-            }
-
-            // Refuse case-variant collisions across case-sensitive & FAT32 filesystems before invoking renameatx_np.
-            // Exact-name collisions proceed to renameatx_np(..., RENAME_EXCL) so the kernel refuses them atomically.
-            if try hasCaseInsensitiveVariant(in: dir.fd, named: newName, excludingExactNames: [record.name, newName]) {
                 return nil
             }
 
@@ -503,7 +523,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
                 // Atomic kernel refusal: never fall back on EEXIST!
                 state.withLock { $0.renameUsedExclusivePrimitive = true }
                 return nil
-            } else if err == ENOTSUP || err == EINVAL || err == EOPNOTSUPP {
+            } else if err == ENOTSUP || err == EINVAL {
                 // Guarded FAT32/userfsd fallback strictly under mutationLock after verifying
                 // destination absence, case-insensitive absence, and stage (st_dev, st_ino) identity.
                 var dstStat = stat()
@@ -558,6 +578,8 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
             // Best-effort parent directory sync on pinned dirfd (ignore non-fatal EINVAL/ENOTSUP on FAT32).
             bestEffortSyncDirectory(dirfd: dir.fd)
 
+            onBeforePostRenameStat?()
+
             var finalStat = stat()
             guard fstatat(dir.fd, newName, &finalStat, AT_SYMLINK_NOFOLLOW) == 0,
                   (finalStat.st_mode & S_IFMT) == S_IFREG
@@ -566,6 +588,9 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
             }
 
             let newIdentity = FileIdentity(finalStat)
+            guard newIdentity == record.identity else {
+                throw RenamedEntryUnavailable(underlying: PosixVolumeError.fileIdentityChanged(newName))
+            }
             state.withLock { s in
                 if var updated = s.docs[docId] {
                     updated.name = newName
@@ -676,7 +701,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
     // MARK: - Helpers
 
     private static func isUnsupportedNoCacheErrno(_ code: Int32) -> Bool {
-        code == ENOTSUP || code == EOPNOTSUPP || code == EINVAL || code == ENOTTY
+        code == ENOTSUP
     }
 
     private static func openPinnedDirectory(at url: URL) -> (PinnedDirectory?, Int32?) {
