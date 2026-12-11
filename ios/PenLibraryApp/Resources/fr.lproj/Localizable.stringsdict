@@ -1,0 +1,585 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>catalog_feeds_unavailable_1_s_2_d</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>%2$ld catalogues de l’éditeur pas encore disponibles : %1$@.</string>
+			<key>one</key>
+			<string>Catalogue de l’éditeur pas encore disponible : %1$@.</string>
+			<key>other</key>
+			<string>%2$ld catalogues de l’éditeur pas encore disponibles : %1$@.</string>
+		</dict>
+	</dict>
+	<key>catalog_items</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>%1$ld éléments</string>
+			<key>one</key>
+			<string>%1$ld élément</string>
+			<key>other</key>
+			<string>%1$ld éléments</string>
+		</dict>
+	</dict>
+	<key>lib_editions</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>%1$ld éditions</string>
+			<key>one</key>
+			<string>%1$ld édition</string>
+			<key>other</key>
+			<string>%1$ld éditions</string>
+		</dict>
+	</dict>
+	<key>lib_result_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>%1$ld titres</string>
+			<key>one</key>
+			<string>%1$ld titre</string>
+			<key>other</key>
+			<string>%1$ld titres</string>
+		</dict>
+	</dict>
+	<key>more_backup_copies</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>%1$ld copies</string>
+			<key>one</key>
+			<string>%1$ld copie</string>
+			<key>other</key>
+			<string>%1$ld copies</string>
+		</dict>
+	</dict>
+	<key>msg_1_d_files_added_read_back_verified</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>%1$ld fichiers ajoutés · vérifiés par relecture</string>
+			<key>one</key>
+			<string>%1$ld fichier ajouté · vérifié par relecture</string>
+			<key>other</key>
+			<string>%1$ld fichiers ajoutés · vérifiés par relecture</string>
+		</dict>
+	</dict>
+	<key>msg_1_s_scanned_2_d_files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>%1$@ analysé. %2$ld fichiers.</string>
+			<key>one</key>
+			<string>%1$@ analysé. %2$ld fichier.</string>
+			<key>other</key>
+			<string>%1$@ analysé. %2$ld fichiers.</string>
+		</dict>
+	</dict>
+	<key>msg_catalog_refreshed_1_d_content_files_including_companion_files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>Catalogue actualisé. %1$ld fichiers de contenu, fichiers complémentaires inclus.</string>
+			<key>one</key>
+			<string>Catalogue actualisé. %1$ld fichier de contenu, fichier complémentaires inclus.</string>
+			<key>other</key>
+			<string>Catalogue actualisé. %1$ld fichiers de contenu, fichiers complémentaires inclus.</string>
+		</dict>
+	</dict>
+	<key>pen_files_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>%1$ld fichiers</string>
+			<key>one</key>
+			<string>%1$ld fichier</string>
+			<key>other</key>
+			<string>%1$ld fichiers</string>
+		</dict>
+	</dict>
+	<key>pen_install_waiting</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>Installer %1$ld titres en attente</string>
+			<key>one</key>
+			<string>Installer %1$ld titre en attente</string>
+			<key>other</key>
+			<string>Installer %1$ld titres en attente</string>
+		</dict>
+	</dict>
+	<key>pen_more_titles_fit</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>Encore ~%1$ld titres possibles</string>
+			<key>one</key>
+			<string>Encore ~%1$ld titre possible</string>
+			<key>other</key>
+			<string>Encore ~%1$ld titres possibles</string>
+		</dict>
+	</dict>
+	<key>pen_tap_ambiguous</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>Le stylet a demandé l’ID audio %1$ld, qui correspond à %2$ld fichiers. Choisissez le bon dans la bibliothèque : il n’est jamais installé automatiquement.</string>
+			<key>one</key>
+			<string>Le stylet a demandé l’ID audio %1$ld, qui correspond à %2$ld fichier. Choisissez le bon dans la bibliothèque : il n’est jamais installé automatiquement.</string>
+			<key>other</key>
+			<string>Le stylet a demandé l’ID audio %1$ld, qui correspond à %2$ld fichiers. Choisissez le bon dans la bibliothèque : il n’est jamais installé automatiquement.</string>
+		</dict>
+	</dict>
+	<key>pen_titles_installed</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>%1$ld titres installés</string>
+			<key>one</key>
+			<string>%1$ld titre installé</string>
+			<key>other</key>
+			<string>%1$ld titres installés</string>
+		</dict>
+	</dict>
+	<key>pen_waiting_conflicts</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>%2$@ · %1$ld conflits à vérifier</string>
+			<key>one</key>
+			<string>%2$@ · %1$ld conflit à vérifier</string>
+			<key>other</key>
+			<string>%2$@ · %1$ld conflits à vérifier</string>
+		</dict>
+	</dict>
+	<key>pen_waiting_headline</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>%1$ld titres en attente pour %2$@</string>
+			<key>one</key>
+			<string>%1$ld titre en attente pour %2$@</string>
+			<key>other</key>
+			<string>%1$ld titres en attente pour %2$@</string>
+		</dict>
+	</dict>
+	<key>pen_waiting_offline</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>%1$ld titres en attente de la prochaine connexion USB</string>
+			<key>one</key>
+			<string>%1$ld titre en attente de la prochaine connexion USB</string>
+			<key>other</key>
+			<string>%1$ld titres en attente de la prochaine connexion USB</string>
+		</dict>
+	</dict>
+	<key>saved_files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>%1$ld fichiers enregistrés</string>
+			<key>one</key>
+			<string>%1$ld fichier enregistré</string>
+			<key>other</key>
+			<string>%1$ld fichiers enregistrés</string>
+		</dict>
+	</dict>
+	<key>sync_additions_summary</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>%1$ld titres · %2$@</string>
+			<key>one</key>
+			<string>%1$ld titre · %2$@</string>
+			<key>other</key>
+			<string>%1$ld titres · %2$@</string>
+		</dict>
+	</dict>
+	<key>sync_already_installed</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>%1$ld titres sélectionnés sont déjà sur le stylet.</string>
+			<key>one</key>
+			<string>%1$ld titre sélectionné est déjà sur le stylet.</string>
+			<key>other</key>
+			<string>%1$ld titres sélectionnés sont déjà sur le stylet.</string>
+		</dict>
+	</dict>
+	<key>sync_button</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>Synchroniser %1$ld titres</string>
+			<key>one</key>
+			<string>Synchroniser %1$ld titre</string>
+			<key>other</key>
+			<string>Synchroniser %1$ld titres</string>
+		</dict>
+	</dict>
+	<key>sync_downloads_needed</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>%1$ld titres seront d’abord téléchargés.</string>
+			<key>one</key>
+			<string>%1$ld titre sera d’abord téléchargé.</string>
+			<key>other</key>
+			<string>%1$ld titres seront d’abord téléchargés.</string>
+		</dict>
+	</dict>
+	<key>sync_extra_safe</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>%1$ld fichiers du stylet ne font pas partie de cette sélection. La synchronisation ajoute seulement des titres : ils restent sur le stylet.</string>
+			<key>one</key>
+			<string>%1$ld fichier du stylet ne fait pas partie de cette sélection. La synchronisation ajoute seulement des titres : il reste sur le stylet.</string>
+			<key>other</key>
+			<string>%1$ld fichiers du stylet ne font pas partie de cette sélection. La synchronisation ajoute seulement des titres : ils restent sur le stylet.</string>
+		</dict>
+	</dict>
+	<key>ui_1_d_audio_files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>%1$ld fichiers audio</string>
+			<key>one</key>
+			<string>%1$ld fichier audio</string>
+			<key>other</key>
+			<string>%1$ld fichiers audio</string>
+		</dict>
+	</dict>
+	<key>ui_1_d_audio_files_review_changes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>%1$ld fichiers audio · vérifier les modifications</string>
+			<key>one</key>
+			<string>%1$ld fichier audio · vérifier les modifications</string>
+			<key>other</key>
+			<string>%1$ld fichiers audio · vérifier les modifications</string>
+		</dict>
+	</dict>
+	<key>ui_1_d_copies_2_s</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>%1$ld copies · %2$@</string>
+			<key>one</key>
+			<string>%1$ld copie · %2$@</string>
+			<key>other</key>
+			<string>%1$ld copies · %2$@</string>
+		</dict>
+	</dict>
+	<key>ui_1_d_files_2_s</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>%1$ld fichiers · %2$@</string>
+			<key>one</key>
+			<string>%1$ld fichier · %2$@</string>
+			<key>other</key>
+			<string>%1$ld fichiers · %2$@</string>
+		</dict>
+	</dict>
+	<key>ui_1_d_publisher_products_share_this_audio_the_pen_does_not_identify_yo</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>%1$ld produits de l’éditeur partagent ce fichier audio. Le stylet n’identifie pas votre édition imprimée.</string>
+			<key>one</key>
+			<string>%1$ld produit de l’éditeur partage ce fichier audio. Le stylet n’identifie pas votre édition imprimée.</string>
+			<key>other</key>
+			<string>%1$ld produits de l’éditeur partagent ce fichier audio. Le stylet n’identifie pas votre édition imprimée.</string>
+		</dict>
+	</dict>
+	<key>ui_1_s_2_d_backups_3_s_these_backups_cannot_be_restored_after_deletion</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>%1$@
+%2$ld sauvegardes · %3$@. Ces sauvegardes ne pourront plus être restaurées après suppression. Le stylet reste inchangé.</string>
+			<key>one</key>
+			<string>%1$@
+%2$ld sauvegarde · %3$@. Cette sauvegarde ne pourra plus être restaurée après suppression. Le stylet reste inchangé.</string>
+			<key>other</key>
+			<string>%1$@
+%2$ld sauvegardes · %3$@. Ces sauvegardes ne pourront plus être restaurées après suppression. Le stylet reste inchangé.</string>
+		</dict>
+	</dict>
+	<key>ui_connected_1_d_audio_files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>Connecté · %1$ld fichiers audio</string>
+			<key>one</key>
+			<string>Connecté · %1$ld fichier audio</string>
+			<key>other</key>
+			<string>Connecté · %1$ld fichiers audio</string>
+		</dict>
+	</dict>
+	<key>ui_last_seen_1_s_2_d_files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>Vu pour la dernière fois le %1$@ · %2$ld fichiers</string>
+			<key>one</key>
+			<string>Vu pour la dernière fois le %1$@ · %2$ld fichier</string>
+			<key>other</key>
+			<string>Vu pour la dernière fois le %1$@ · %2$ld fichiers</string>
+		</dict>
+	</dict>
+	<key>ui_pages</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>%1$ld pages</string>
+			<key>one</key>
+			<string>%1$ld page</string>
+			<key>other</key>
+			<string>%1$ld pages</string>
+		</dict>
+	</dict>
+	<key>ui_queued_transfers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>many</key>
+			<string>%1$ld transferts en attente</string>
+			<key>one</key>
+			<string>%1$ld transfert en attente</string>
+			<key>other</key>
+			<string>%1$ld transferts en attente</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

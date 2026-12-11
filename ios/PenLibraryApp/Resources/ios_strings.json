@@ -1,0 +1,365 @@
+{
+  "schemaVersion": 1,
+  "strings": {
+    "ios_connect_plug_body": {
+      "en": "Connect the pen directly with a USB data cable. On Lightning iPhones, use a powered Apple Lightning to USB 3 Camera Adapter with power attached. On USB-C iPhones and iPads, connect directly with a USB-C data cable or adapter.",
+      "de": "Verbinde den Stift direkt mit einem USB-Datenkabel. Verwende bei iPhones mit Lightning-Anschluss einen Apple Lightning auf USB 3 Kamera-Adapter mit angeschlossener Stromversorgung. Bei iPhones und iPads mit USB-C verbinde den Stift direkt per USB-C-Datenkabel oder Adapter.",
+      "fr": "Branchez le lecteur directement avec un câble USB de données. Sur les iPhone Lightning, utilisez un adaptateur Apple Lightning vers appareil photo USB 3 alimenté. Sur les iPhone et iPad USB-C, branchez-le avec un câble ou adaptateur USB-C de données.",
+      "it": "Collega il lettore direttamente con un cavo USB dati. Sugli iPhone Lightning usa un adattatore Apple da Lightning a fotocamera USB 3 con alimentazione collegata. Su iPhone e iPad USB-C collegalo direttamente con un cavo o adattatore USB-C dati."
+    },
+    "ios_connect_allow_title": {
+      "en": "Open your pen in Files",
+      "de": "Stift in „Dateien“ öffnen",
+      "fr": "Ouvrir votre lecteur dans Fichiers",
+      "it": "Apri il lettore in File"
+    },
+    "ios_connect_allow_one_liner": {
+      "en": "Tap Open Files picker, choose tiptoi under Locations, stay in its top-level folder, and tap Open.",
+      "de": "Tippe auf „Dateien-Auswahl öffnen“, wähle unter „Speicherorte“ den Eintrag „tiptoi“, bleibe im obersten Ordner und tippe auf „Öffnen“.",
+      "fr": "Touchez « Ouvrir le sélecteur Fichiers », choisissez « tiptoi » sous Emplacements, restez dans son dossier racine, puis touchez Ouvrir.",
+      "it": "Tocca «Apri selettore File», scegli «tiptoi» in Posizioni, resta nella cartella principale e tocca Apri."
+    },
+    "ios_connect_picker_button": {
+      "en": "Open Files picker",
+      "de": "Dateien-Auswahl öffnen",
+      "fr": "Ouvrir le sélecteur Fichiers",
+      "it": "Apri selettore File"
+    },
+    "ios_connect_diagram_locations": {
+      "en": "Locations",
+      "de": "Speicherorte",
+      "fr": "Emplacements",
+      "it": "Posizioni"
+    },
+    "ios_connect_diagram_open": {
+      "en": "Open",
+      "de": "Öffnen",
+      "fr": "Ouvrir",
+      "it": "Apri"
+    },
+    "ios_connect_diagram_callout": {
+      "en": "Tap Open here",
+      "de": "Hier auf „Öffnen“ tippen",
+      "fr": "Touchez Ouvrir ici",
+      "it": "Tocca Apri qui"
+    },
+    "ios_connect_diagram_description": {
+      "en": "Diagram of the iOS Files picker showing the tiptoi drive under Locations with the Open button highlighted.",
+      "de": "Darstellung der iOS-Dateien-Auswahl mit dem Laufwerk „tiptoi“ unter „Speicherorte“ und hervorgehobener Taste „Öffnen“.",
+      "fr": "Schéma du sélecteur Fichiers d’iOS montrant le lecteur tiptoi sous Emplacements avec le bouton Ouvrir mis en évidence.",
+      "it": "Schema del selettore File di iOS con l’unità tiptoi sotto Posizioni e il pulsante Apri evidenziato."
+    },
+    "ios_connect_cable_body": {
+      "en": "Use a USB cable that transfers data, not charging only, and plug the pen in directly without its charging station. On Lightning iPhones, passive adapters fail because of USB power limits — use a powered Lightning to USB 3 Camera Adapter with a charger connected. If iOS shows an iCloud sign-in prompt, tap Cancel; USB access works without iCloud.",
+      "de": "Verwende ein USB-Datenkabel (kein reines Ladekabel) und schließe den Stift direkt ohne Ladestation an. Bei Lightning-iPhones reichen passive Adapter wegen der Stromaufnahme nicht aus — verwende einen Lightning auf USB 3 Kamera-Adapter mit angeschlossenem Ladegerät. Falls iOS zur iCloud-Anmeldung auffordert, tippe auf „Abbrechen“; der USB-Zugriff funktioniert auch ohne iCloud.",
+      "fr": "Utilisez un câble USB de données (pas uniquement de charge) et branchez le lecteur directement sans sa station de charge. Sur iPhone Lightning, les adaptateurs passifs échouent à cause de l’alimentation USB — utilisez un adaptateur Lightning vers appareil photo USB 3 branché au secteur. Si iOS affiche une invite iCloud, touchez Annuler : l’accès USB fonctionne sans iCloud.",
+      "it": "Usa un cavo USB dati (non solo di ricarica) e collega il lettore direttamente senza la base di ricarica. Sugli iPhone Lightning gli adattatori passivi non bastano per l’alimentazione USB — usa un adattatore da Lightning a fotocamera USB 3 collegato all’alimentatore. Se iOS mostra la richiesta di accesso a iCloud, tocca Annulla: l’accesso USB funziona senza iCloud."
+    },
+    "ios_connect_remembered": {
+      "en": "Folder access is saved securely on this device. Pen Library will reconnect automatically next time you open the app or replug your pen.",
+      "de": "Der Ordnerzugriff wird sicher auf diesem Gerät gespeichert. Pen Library verbindet sich beim nächsten Öffnen oder erneuten Anstecken automatisch wieder.",
+      "fr": "L’accès au dossier est enregistré en toute sécurité sur cet appareil. Pen Library se reconnectera automatiquement à la prochaine ouverture ou reconnexion du lecteur.",
+      "it": "L’accesso alla cartella è salvato in modo sicuro su questo dispositivo. Pen Library si riconnetterà automaticamente alla prossima apertura o ricollegamento del lettore."
+    },
+    "ios_connect_step_open": {
+      "en": "Open in Files",
+      "de": "In „Dateien“ öffnen",
+      "fr": "Ouvrir dans Fichiers",
+      "it": "Apri in File"
+    },
+    "ios_reconnect_pen": {
+      "en": "Reconnect pen",
+      "de": "Stift neu verbinden",
+      "fr": "Reconnecter le lecteur",
+      "it": "Riconnetti lettore"
+    },
+    "ios_help_setup_1": {
+      "en": "Plug your tiptoi pen into your iPhone or iPad (on Lightning devices, use a powered Apple Lightning to USB 3 Camera Adapter; on USB-C devices, use a USB-C data cable or adapter).",
+      "de": "Schließe deinen tiptoi-Stift an iPhone oder iPad an (bei Lightning mit einem Apple Lightning auf USB 3 Kamera-Adapter samt Stromversorgung; bei USB-C mit einem USB-C-Datenkabel oder Adapter).",
+      "fr": "Branchez votre lecteur tiptoi sur votre iPhone ou iPad (sur Lightning, utilisez un adaptateur Apple Lightning vers appareil photo USB 3 alimenté ; sur USB-C, utilisez un câble ou adaptateur USB-C de données).",
+      "it": "Collega il lettore tiptoi a iPhone o iPad (su Lightning usa un adattatore Apple da Lightning a fotocamera USB 3 alimentato; su USB-C usa un cavo o adattatore USB-C dati)."
+    },
+    "ios_help_setup_2": {
+      "en": "Tap Open Files picker, select the tiptoi drive under Locations, and tap Open without entering a subfolder.",
+      "de": "Tippe auf „Dateien-Auswahl öffnen“, wähle unter „Speicherorte“ das Laufwerk „tiptoi“ aus und tippe auf „Öffnen“, ohne einen Unterordner zu öffnen.",
+      "fr": "Touchez Ouvrir le sélecteur Fichiers, sélectionnez le lecteur tiptoi sous Emplacements, puis touchez Ouvrir sans entrer dans un sous-dossier.",
+      "it": "Tocca Apri selettore File, seleziona l’unità tiptoi sotto Posizioni e tocca Apri senza aprire alcuna sottocartella."
+    },
+    "ios_help_setup_3": {
+      "en": "Browse the Library and tap Put on pen. Every file is written to a temporary name, read back from USB with SHA-256 verification, and never overwrites existing files.",
+      "de": "Durchstöbere die Bibliothek und tippe auf „Auf den Stift“. Jede Datei wird zuerst temporär geschrieben, per SHA-256 direkt vom Stift zurückgelesen und überschreibt niemals vorhandene Dateien.",
+      "fr": "Parcourez la bibliothèque et touchez Mettre sur le lecteur. Chaque fichier est écrit sous un nom temporaire, relu depuis le lecteur avec vérification SHA-256, sans jamais écraser un fichier existant.",
+      "it": "Sfoglia la libreria e tocca Metti sul lettore. Ogni file viene scritto con un nome temporaneo, riletto dal lettore con verifica SHA-256 e non sovrascrive mai i file esistenti."
+    },
+    "ios_help_licenses_title": {
+      "en": "Open-source licenses & notices",
+      "de": "Open-Source-Lizenzen & Hinweise",
+      "fr": "Licences open source et mentions",
+      "it": "Licenze open source e avvisi"
+    },
+    "ios_help_version_1_s": {
+      "en": "Version %1$s",
+      "de": "Version %1$s",
+      "fr": "Version %1$s",
+      "it": "Versione %1$s"
+    },
+    "ios_storage_clear_cache": {
+      "en": "Clear cover cache",
+      "de": "Cover-Cache leeren",
+      "fr": "Vider le cache des couvertures",
+      "it": "Svuota cache copertine"
+    },
+    "ios_storage_cache_cleared": {
+      "en": "Cover cache cleared.",
+      "de": "Cover-Cache geleert.",
+      "fr": "Cache des couvertures vidé.",
+      "it": "Cache delle copertine svuotata."
+    },
+    "ios_local_gme_import_offline": {
+      "en": "Save verified copy on phone",
+      "de": "Geprüfte Kopie auf dem Handy sichern",
+      "fr": "Enregistrer une copie vérifiée sur le téléphone",
+      "it": "Salva copia verificata sul telefono"
+    },
+    "ios_local_gme_saved_offline": {
+      "en": "Verified copy saved on this phone.",
+      "de": "Geprüfte Kopie auf diesem Handy gespeichert.",
+      "fr": "Copie vérifiée enregistrée sur ce téléphone.",
+      "it": "Copia verificata salvata su questo telefono."
+    },
+    "ios_local_gme_choose": {
+      "en": "Choose .gme file",
+      "de": ".gme-Datei wählen",
+      "fr": "Choisir un fichier .gme",
+      "it": "Scegli file .gme"
+    },
+    "ios_language_system": {
+      "en": "System language",
+      "de": "Systemsprache",
+      "fr": "Langue du système",
+      "it": "Lingua di sistema"
+    },
+    "ios_done": {
+      "en": "Done",
+      "de": "Fertig",
+      "fr": "Terminé",
+      "it": "Fine"
+    },
+    "ios_close": {
+      "en": "Close",
+      "de": "Schließen",
+      "fr": "Fermer",
+      "it": "Chiudi"
+    },
+    "ios_save": {
+      "en": "Save",
+      "de": "Speichern",
+      "fr": "Enregistrer",
+      "it": "Salva"
+    },
+    "ios_transfers_active": {
+      "en": "Active transfer",
+      "de": "Aktive Übertragung",
+      "fr": "Transfert en cours",
+      "it": "Trasferimento attivo"
+    },
+    "ios_transfers_waiting": {
+      "en": "Waiting",
+      "de": "Warteschlange",
+      "fr": "En attente",
+      "it": "In attesa"
+    },
+    "ios_transfers_recent": {
+      "en": "Recent outcomes",
+      "de": "Letzte Ergebnisse",
+      "fr": "Résultats récents",
+      "it": "Risultati recenti"
+    },
+    "ios_transfers_empty": {
+      "en": "No transfers yet.",
+      "de": "Noch keine Übertragungen.",
+      "fr": "Aucun transfert pour le moment.",
+      "it": "Nessun trasferimento al momento."
+    },
+    "ios_transfers_waiting_count_1_d": {
+      "en": "+%1$d waiting",
+      "de": "+%1$d wartend",
+      "fr": "+%1$d en attente",
+      "it": "+%1$d in attesa"
+    },
+    "ios_file_sha256": {
+      "en": "Verified SHA-256",
+      "de": "Geprüfte SHA-256",
+      "fr": "SHA-256 vérifié",
+      "it": "SHA-256 verificato"
+    },
+    "ios_pen_hero_subtitle_demo": {
+      "en": "Sample pen · read-only",
+      "de": "Beispielstift · schreibgeschützt",
+      "fr": "Lecteur d’exemple · lecture seule",
+      "it": "Lettore di esempio · sola lettura"
+    },
+    "ios_more_manage_storage": {
+      "en": "Manage phone storage & backups",
+      "de": "Handyspeicher & Sicherungen verwalten",
+      "fr": "Gérer le stockage et les sauvegardes",
+      "it": "Gestisci archivio e backup del telefono"
+    },
+    "ios_more_app_language": {
+      "en": "App language",
+      "de": "App-Sprache",
+      "fr": "Langue de l’app",
+      "it": "Lingua dell’app"
+    },
+    "ios_library_search_placeholder": {
+      "en": "Search titles, series, or audio ID",
+      "de": "Titel, Reihe oder Audio-ID suchen",
+      "fr": "Rechercher un titre, une série ou un ID audio",
+      "it": "Cerca titoli, serie o ID audio"
+    },
+    "ios_pen_search_placeholder": {
+      "en": "Search installed titles",
+      "de": "Installierte Titel suchen",
+      "fr": "Rechercher dans les titres installés",
+      "it": "Cerca tra i titoli installati"
+    },
+    "ios_rename_placeholder": {
+      "en": "Pen name",
+      "de": "Stiftname",
+      "fr": "Nom du lecteur",
+      "it": "Nome del lettore"
+    },
+    "ios_backup_restore_confirm_title_1_s": {
+      "en": "Restore to %1$s?",
+      "de": "Auf %1$s wiederherstellen?",
+      "fr": "Restaurer sur %1$s ?",
+      "it": "Ripristinare su %1$s?"
+    },
+    "ios_forget_pen_confirm_title_1_s": {
+      "en": "Forget %1$s?",
+      "de": "%1$s vergessen?",
+      "fr": "Oublier %1$s ?",
+      "it": "Dimenticare %1$s?"
+    },
+    "ios_clear_downloads_confirm_title": {
+      "en": "Delete phone downloads?",
+      "de": "Handy-Downloads löschen?",
+      "fr": "Supprimer les téléchargements du téléphone ?",
+      "it": "Eliminare i download sul telefono?"
+    },
+    "ios_clear_all_confirm_title": {
+      "en": "Delete all phone audio?",
+      "de": "Alle Audiodateien auf dem Handy löschen?",
+      "fr": "Supprimer tout l’audio du téléphone ?",
+      "it": "Eliminare tutto l’audio sul telefono?"
+    },
+    "ios_delete_backup_confirm_title": {
+      "en": "Delete backup?",
+      "de": "Sicherung löschen?",
+      "fr": "Supprimer la sauvegarde ?",
+      "it": "Eliminare il backup?"
+    },
+    "ios_cancel_transfer": {
+      "en": "Cancel",
+      "de": "Abbrechen",
+      "fr": "Annuler",
+      "it": "Annulla"
+    },
+    "ios_remove_from_pen_title_1_s": {
+      "en": "Remove from %1$s?",
+      "de": "Von %1$s entfernen?",
+      "fr": "Retirer de %1$s ?",
+      "it": "Rimuovere da %1$s?"
+    },
+    "ios_delete_button": {
+      "en": "Delete",
+      "de": "Löschen",
+      "fr": "Supprimer",
+      "it": "Elimina"
+    },
+    "ios_remove_button": {
+      "en": "Remove",
+      "de": "Entfernen",
+      "fr": "Retirer",
+      "it": "Rimuovi"
+    },
+    "ios_restore_button": {
+      "en": "Restore",
+      "de": "Wiederherstellen",
+      "fr": "Restaurer",
+      "it": "Ripristina"
+    },
+    "ios_load_catalog": {
+      "en": "Load catalog",
+      "de": "Katalog laden",
+      "fr": "Charger le catalogue",
+      "it": "Carica catalogo"
+    },
+    "ios_retry": {
+      "en": "Retry",
+      "de": "Erneut versuchen",
+      "fr": "Réessayer",
+      "it": "Riprova"
+    },
+    "ios_file_details": {
+      "en": "File details",
+      "de": "Dateidetails",
+      "fr": "Détails du fichier",
+      "it": "Dettagli file"
+    },
+    "ios_phone_copies": {
+      "en": "Phone copies",
+      "de": "Handykopien",
+      "fr": "Copies sur le téléphone",
+      "it": "Copie sul telefono"
+    },
+    "ios_connect_your_pen": {
+      "en": "Connect your pen",
+      "de": "Stift verbinden",
+      "fr": "Connecter votre lecteur",
+      "it": "Collega il tuo lettore"
+    },
+    "ios_audio_retention": {
+      "en": "Audio retention",
+      "de": "Audiospeicherung",
+      "fr": "Conservation audio",
+      "it": "Conservazione audio"
+    },
+    "ios_clear_downloads": {
+      "en": "Clear downloads",
+      "de": "Downloads leeren",
+      "fr": "Effacer les téléchargements",
+      "it": "Cancella download"
+    },
+    "ios_delete_all_phone_audio": {
+      "en": "Delete all phone audio",
+      "de": "Alle Audiodateien löschen",
+      "fr": "Supprimer tout l’audio du téléphone",
+      "it": "Elimina tutto l’audio"
+    },
+    "ios_pen_storage_title": {
+      "en": "Pen storage",
+      "de": "Stiftspeicher",
+      "fr": "Stockage du lecteur",
+      "it": "Memoria del lettore"
+    },
+    "ios_sync_review_title": {
+      "en": "Sync review",
+      "de": "Sync-Übersicht",
+      "fr": "Vérification de synchro",
+      "it": "Verifica sincronizzazione"
+    },
+    "ios_sort": {
+      "en": "Sort",
+      "de": "Sortieren",
+      "fr": "Trier",
+      "it": "Ordina"
+    },
+    "ios_refresh": {
+      "en": "Refresh",
+      "de": "Aktualisieren",
+      "fr": "Actualiser",
+      "it": "Aggiorna"
+    }
+  }
+}

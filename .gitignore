@@ -25,3 +25,8 @@ __pycache__/
 local.properties
 .idea/
 .DS_Store
+
+# iOS generated project & local signing overrides (never commit Apple Team IDs)
+ios/LocalSigning.xcconfig
+ios/*.xcodeproj/
+ios/*.xcworkspace/

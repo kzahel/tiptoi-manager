@@ -1,0 +1,6 @@
+// Base signing configuration — keep Apple Development Team IDs out of Git.
+// For local physical-device signing, create gitignored ios/LocalSigning.xcconfig containing:
+//   DEVELOPMENT_TEAM = YOUR_TEAM_ID
+CODE_SIGN_STYLE = Automatic
+DEVELOPMENT_TEAM =
+#include? "LocalSigning.xcconfig"

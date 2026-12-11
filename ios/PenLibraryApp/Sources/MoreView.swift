@@ -1,0 +1,449 @@
+import PenLibraryCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+public struct MoreView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.l10n) private var l10n
+    @Environment(\.colorScheme) private var colorScheme
+
+    @State private var confirmForgetProfile: IdentifiableBox<PenProfile>?
+
+    public init() {}
+
+    public var body: some View {
+        let palette = PenPalette.forScheme(colorScheme)
+        let state = model.sessionState
+        let profile = state.viewedProfile
+        let busy = model.transferSnapshot.isBusy
+
+        Form {
+            // Automatic loading (per viewed pen)
+            Section {
+                if let profile {
+                    Text(l10n.f("more_auto_for_1_s", model.displayName(for: profile)))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(palette.onSurfaceVariant)
+
+                    Toggle(l10n.s("more_auto_tapped"), isOn: Binding(
+                        get: { profile.autoInstallTapped },
+                        set: { model.setAutoInstallTapped(profileId: profile.id, enabled: $0) }
+                    ))
+                    .tint(palette.primary)
+                    .disabled(busy)
+                    .accessibilityIdentifier("more.autoTappedToggle")
+
+                    Toggle(l10n.s("more_auto_queued"), isOn: Binding(
+                        get: { profile.autoInstallQueued },
+                        set: { model.setAutoInstallQueued(profileId: profile.id, enabled: $0) }
+                    ))
+                    .tint(palette.primary)
+                    .disabled(busy)
+                    .accessibilityIdentifier("more.autoQueuedToggle")
+
+                    Text(l10n.s("more_auto_explainer"))
+                        .font(.caption)
+                        .foregroundStyle(palette.onSurfaceVariant)
+                } else {
+                    Text(l10n.s("more_auto_no_pen"))
+                        .font(.subheadline)
+                        .foregroundStyle(palette.onSurfaceVariant)
+                }
+            } header: {
+                Text(l10n.s("more_section_auto"))
+            }
+
+            // Catalog & Language & Appearance
+            Section {
+                Button {
+                    model.showCatalogLanguagesSheet = true
+                } label: {
+                    HStack {
+                        Text(l10n.s("lib_catalog_languages"))
+                            .foregroundStyle(palette.onSurface)
+                        Spacer()
+                        Text(
+                            CatalogLanguage.allCases
+                                .filter { model.catalogLanguages.contains($0) }
+                                .map { l10n.catalogLanguageName($0) }
+                                .joined(separator: ", ")
+                        )
+                        .foregroundStyle(palette.onSurfaceVariant)
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(palette.onSurfaceVariant)
+                    }
+                }
+                .accessibilityIdentifier("more.catalogLanguagesRow")
+
+                Button {
+                    model.showAppLanguageSheet = true
+                } label: {
+                    HStack {
+                        Text(l10n.s("ios_more_app_language"))
+                            .foregroundStyle(palette.onSurface)
+                        Spacer()
+                        Text(model.appLanguage.displayName(using: l10n))
+                            .foregroundStyle(palette.onSurfaceVariant)
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(palette.onSurfaceVariant)
+                    }
+                }
+                .accessibilityIdentifier("more.appLanguageRow")
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(l10n.s("more_appearance"))
+                        .font(.subheadline)
+                    Picker(l10n.s("more_appearance"), selection: Binding(
+                        get: { model.themePreference },
+                        set: { model.setThemePreference($0) }
+                    )) {
+                        Text(l10n.s("more_theme_system")).tag(ThemePreference.system)
+                        Text(l10n.s("more_theme_light")).tag(ThemePreference.light)
+                        Text(l10n.s("more_theme_dark")).tag(ThemePreference.dark)
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityIdentifier("more.themePicker")
+                }
+                .padding(.vertical, 4)
+            } header: {
+                Text(l10n.s("more_section_catalog"))
+            }
+
+            // Phone storage & backups
+            Section {
+                NavigationLink(value: MoreRoute.phoneStorage) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(l10n.s("ios_more_manage_storage"))
+                            .foregroundStyle(palette.onSurface)
+                        Text(l10n.f(
+                            "more_usage_1_s_2_s",
+                            l10n.formatBytes(model.phoneState.audioUsage.downloads),
+                            l10n.formatBytes(model.phoneState.audioUsage.backups)
+                        ))
+                        .font(.caption)
+                        .foregroundStyle(palette.onSurfaceVariant)
+                    }
+                }
+                .accessibilityIdentifier("more.phoneStorageRow")
+            } header: {
+                Text(l10n.s("more_section_storage"))
+            }
+
+            // Tools & support
+            Section {
+                Button {
+                    if state.demoMode {
+                        model.showDemoReadOnlyNotice()
+                    } else {
+                        model.showLocalGmeImporter = true
+                    }
+                } label: {
+                    HStack {
+                        Label(l10n.s("more_custom_gme"), systemImage: "doc.badge.plus")
+                        Spacer()
+                        if model.isInspectingLocalGme {
+                            ProgressView()
+                                .controlSize(.small)
+                        }
+                    }
+                }
+                .disabled(busy)
+                .accessibilityIdentifier("more.customGmeButton")
+
+                if let profile, !state.demoMode {
+                    let isConnected = state.pen?.identity.key == profile.identity.key
+                    VStack(alignment: .leading, spacing: 4) {
+                        Button(role: .destructive) {
+                            confirmForgetProfile = IdentifiableBox(id: profile.id, value: profile)
+                        } label: {
+                            Label(l10n.s("more_forget_pen"), systemImage: "trash")
+                        }
+                        .disabled(isConnected || busy)
+                        .accessibilityIdentifier("more.forgetPenButton")
+
+                        Text(isConnected ? l10n.s("more_forget_needs_disconnect") : l10n.s("more_forget_note"))
+                            .font(.caption)
+                            .foregroundStyle(palette.onSurfaceVariant)
+                    }
+                }
+
+                Toggle(isOn: Binding(
+                    get: { state.demoMode },
+                    set: { model.setDemoMode($0) }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(l10n.s("more_demo_mode"))
+                        Text(l10n.s("more_demo_note"))
+                            .font(.caption)
+                            .foregroundStyle(palette.onSurfaceVariant)
+                    }
+                }
+                .tint(palette.primary)
+                .accessibilityIdentifier("more.demoToggle")
+
+                NavigationLink(value: MoreRoute.helpAbout) {
+                    Label(l10n.s("label_help_about"), systemImage: "questionmark.circle")
+                }
+                .accessibilityIdentifier("more.helpAboutRow")
+            } header: {
+                Text(l10n.s("more_section_tools"))
+            }
+
+            #if DEBUG
+            Section("Debug") {
+                NavigationLink(value: MoreRoute.debugDiagnostics) {
+                    Label("Diagnostics & Synthetic Pen", systemImage: "wrench.and.screwdriver")
+                }
+                .accessibilityIdentifier("more.debugDiagnosticsRow")
+            }
+            #endif
+        }
+        .scrollContentBackground(.hidden)
+        .background(palette.background)
+        .navigationTitle(l10n.s("app_tab_more"))
+        .sheet(isPresented: Binding(
+            get: { model.showAppLanguageSheet },
+            set: { model.showAppLanguageSheet = $0 }
+        )) {
+            AppLanguageSheet()
+        }
+        .sheet(item: $confirmForgetProfile) { box in
+            let profile = box.value
+            DestructiveConfirmSheet(
+                title: l10n.f("ios_forget_pen_confirm_title_1_s", model.displayName(for: profile)),
+                message: l10n.s("more_forget_note"),
+                confirmLabel: l10n.s("more_forget_pen"),
+                confirmIdentifier: "more.confirmForgetPen"
+            ) {
+                model.forgetPen(profileId: profile.id)
+            }
+        }
+        .fileImporter(
+            isPresented: Binding(
+                get: { model.showLocalGmeImporter },
+                set: { model.showLocalGmeImporter = $0 }
+            ),
+            allowedContentTypes: [.data],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                if let url = urls.first {
+                    model.inspectLocalGme(url: url)
+                }
+            case .failure(let error):
+                model.showBanner(error.localizedDescription, isError: true)
+            }
+        }
+        .sheet(item: Binding(
+            get: { model.inspectedLocalGme },
+            set: { if $0 == nil { model.dismissInspectedLocalGme() } }
+        )) { inspected in
+            LocalGmeImportSheet(inspected: inspected)
+        }
+    }
+}
+
+// MARK: - App Language Sheet (Live switch without restart)
+
+private struct AppLanguageSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.l10n) private var l10n
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text(l10n.s("more_language_sheet_body"))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Section {
+                    ForEach(AppLanguage.allCases) { lang in
+                        Button {
+                            model.appLanguage = lang
+                            dismiss()
+                        } label: {
+                            HStack {
+                                Text(lang.displayName(using: l10n))
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                if model.appLanguage == lang {
+                                    Image(systemName: "checkmark")
+                                        .foregroundStyle(.tint)
+                                }
+                            }
+                        }
+                        .accessibilityIdentifier("appLanguage.option.\(lang.rawValue)")
+                    }
+                }
+            }
+            .navigationTitle(l10n.s("ios_more_app_language"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(l10n.s("ios_done")) { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
+// MARK: - Custom .gme Import Sheet
+
+private struct LocalGmeImportSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.l10n) private var l10n
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dismiss) private var dismiss
+
+    let inspected: InspectedLocalGme
+
+    var body: some View {
+        let palette = PenPalette.forScheme(colorScheme)
+        let verdict = model.verdictForLocalGme(inspected)
+
+        NavigationStack {
+            List {
+                Section {
+                    row(l10n.s("more_local_destination"), inspected.filename)
+                    if let gme = inspected.gme {
+                        row(l10n.s("lib_audio_id"), "\(gme.id)")
+                        row(l10n.s("more_local_size"), l10n.formatBytes(gme.size))
+                        row(l10n.s("ios_file_sha256"), String(gme.sha256.prefix(16)) + "…")
+                    }
+                }
+
+                Section {
+                    switch verdict {
+                    case .readyToInstall:
+                        Label(l10n.s("more_local_not_overwrite_ok"), systemImage: "checkmark.shield.fill")
+                            .foregroundStyle(palette.success)
+                        Text(l10n.s("more_local_verify_note"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    case .penOfflineCanSaveCopy:
+                        Text(l10n.s("more_custom_gme_needs_pen"))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    case .demoReadOnly:
+                        Text(l10n.s("ui_demo_readonly"))
+                            .foregroundStyle(palette.secondary)
+                    case .invalidFile(let msg):
+                        Text(msg)
+                            .foregroundStyle(palette.error)
+                    case .badFilename:
+                        Text(l10n.s("more_local_bad_name"))
+                            .foregroundStyle(palette.error)
+                    case .unsupportedProductId:
+                        Text(l10n.s("error_unsupported_custom_product_id"))
+                            .foregroundStyle(palette.error)
+                    case .duplicateProductId(let id, let existing):
+                        Text(l10n.f("error_custom_product_in_use", id, existing))
+                            .foregroundStyle(palette.error)
+                    case .filenameAlreadyOnPen:
+                        Text(l10n.s("more_local_exists"))
+                            .foregroundStyle(palette.error)
+                    case .insufficientSpace:
+                        Text(l10n.s("more_local_no_space"))
+                            .foregroundStyle(palette.error)
+                    }
+                }
+
+                Section {
+                    if verdict == .readyToInstall {
+                        Button {
+                            model.installInspectedLocalGme(inspected)
+                            dismiss()
+                        } label: {
+                            Text(l10n.s("ui_install_gme"))
+                                .fontWeight(.semibold)
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(palette.primary)
+                        .accessibilityIdentifier("localGme.installButton")
+                    } else if verdict == .penOfflineCanSaveCopy {
+                        Button {
+                            model.saveInspectedLocalGmeOffline(inspected)
+                            dismiss()
+                        } label: {
+                            Text(l10n.s("ios_local_gme_import_offline"))
+                                .fontWeight(.semibold)
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(palette.primary)
+                        .accessibilityIdentifier("localGme.saveOfflineButton")
+                    }
+                }
+            }
+            .navigationTitle(l10n.s("more_local_title"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(l10n.s("ios_cancel_transfer")) {
+                        model.dismissInspectedLocalGme()
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+
+    private func row(_ label: String, _ value: String) -> some View {
+        HStack {
+            Text(label).foregroundStyle(.secondary)
+            Spacer()
+            Text(value).multilineTextAlignment(.trailing)
+        }
+        .font(.subheadline)
+    }
+}
+
+#if DEBUG
+public struct DebugDiagnosticsView: View {
+    @Environment(AppModel.self) private var model
+
+    public init() {}
+
+    public var body: some View {
+        let diag = model.posixVolume.readBackDiagnostics
+        let stats = model.usageStats.snapshot
+        List {
+            Section("Synthetic POSIX Pen (All Safety Invariants Active)") {
+                Button("Mount Synthetic Pen") {
+                    model.mountSyntheticDebugPen()
+                }
+                .accessibilityIdentifier("debug.mountSyntheticPen")
+
+                Button("Unmount Synthetic Pen", role: .destructive) {
+                    model.unmountSyntheticDebugPen()
+                }
+                .accessibilityIdentifier("debug.unmountSyntheticPen")
+            }
+
+            Section("POSIX F_NOCACHE & Rename Diagnostics") {
+                LabeledContent("F_NOCACHE attempts", value: "\(diag.noCacheAttempts)")
+                LabeledContent("F_NOCACHE successes", value: "\(diag.noCacheSuccesses)")
+                LabeledContent("Last used F_NOCACHE", value: diag.lastReadUsedNoCache.map(String.init) ?? "n/a")
+                LabeledContent("RENAME_EXCL used", value: diag.renameUsedExclusivePrimitive.map(String.init) ?? "n/a")
+            }
+
+            Section("Local On-Device Stats") {
+                LabeledContent("Launches", value: "\(stats.launchCount)")
+                LabeledContent("Pen connections", value: "\(stats.penConnectionCount)")
+                LabeledContent("Installs OK", value: "\(stats.installSuccessCount)")
+                LabeledContent("Removals OK", value: "\(stats.removeSuccessCount)")
+                LabeledContent("Saved bookmarks", value: "\(model.bookmarks.all.count)")
+            }
+        }
+        .navigationTitle("Debug Diagnostics")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+#endif
