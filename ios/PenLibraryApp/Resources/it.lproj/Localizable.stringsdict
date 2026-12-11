@@ -13,11 +13,11 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>ld</string>
 			<key>many</key>
-			<string>%2$ld cataloghi dell’editore non ancora disponibili: %1$@.</string>
+			<string>Impossibile aggiornare %2$ld cataloghi dell’editore: %1$@.</string>
 			<key>one</key>
-			<string>Catalogo dell’editore non ancora disponibile: %1$@.</string>
+			<string>Impossibile aggiornare il catalogo dell’editore: %1$@.</string>
 			<key>other</key>
-			<string>%2$ld cataloghi dell’editore non ancora disponibili: %1$@.</string>
+			<string>Impossibile aggiornare %2$ld cataloghi dell’editore: %1$@.</string>
 		</dict>
 	</dict>
 	<key>catalog_items</key>

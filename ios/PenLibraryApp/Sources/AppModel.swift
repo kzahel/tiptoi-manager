@@ -14,10 +14,12 @@ public enum AppTab: String, CaseIterable, Hashable, Sendable {
 public struct TitleRoute: Hashable, Sendable {
     public let filename: String
     public let audioId: Int?
+    let catalogEntry: CatalogEntry?
 
-    public init(filename: String, audioId: Int?) {
+    public init(filename: String, audioId: Int?, catalogEntry: CatalogEntry? = nil) {
         self.filename = filename
         self.audioId = audioId
+        self.catalogEntry = catalogEntry
     }
 }
 
@@ -68,12 +70,18 @@ public struct LibraryRowItem: Identifiable, Hashable, Sendable {
     public let isTransferring: Bool
     public let isProtected: Bool
 
-    public var id: String {
-        "\(filename.lowercased())|\(audioId.map(String.init) ?? "none")"
+    public enum ID: Hashable, Sendable {
+        case catalog(CatalogEntry)
+        case file(filename: String, audioId: Int?)
+    }
+
+    public var id: ID {
+        if let catalogEntry { return .catalog(catalogEntry) }
+        return .file(filename: filename.lowercased(), audioId: audioId)
     }
 
     public var route: TitleRoute {
-        TitleRoute(filename: filename, audioId: audioId)
+        TitleRoute(filename: filename, audioId: audioId, catalogEntry: catalogEntry)
     }
 }
 
@@ -427,7 +435,7 @@ public final class AppModel {
         started = true
 
         try? session.load()
-        library.load()
+        library.load(languages: session.catalogLanguages.value)
         phone.load()
         bookmarks.load()
         usageStats.load()
@@ -512,7 +520,7 @@ public final class AppModel {
                     registryRef.adoptMounted(treeId: treeId, url: resolved.url, access: resolved.access)
                     _ = try sessionRef.record(snapshot: snapshot, select: true, mountToken: mountToken)
                     statsRef.recordPenConnected(knownPenCount: sessionRef.knownProfiles.count)
-                    let autoPicks = sessionRef.claimAutoInstallsIfReady(catalog: libraryRef.catalog)
+                    let autoPicks = sessionRef.claimAutoInstallsIfReady(catalog: libraryRef.cachedCatalog)
                     Task { @MainActor [weak self] in
                         guard let self else { return }
                         self.isScanningPen = false
@@ -654,7 +662,7 @@ public final class AppModel {
                     if !hadConnection {
                         statsRef.recordPenConnected(knownPenCount: sessionRef.knownProfiles.count)
                     }
-                    let autoPicks = sessionRef.claimAutoInstallsIfReady(catalog: libraryRef.catalog)
+                    let autoPicks = sessionRef.claimAutoInstallsIfReady(catalog: libraryRef.cachedCatalog)
                     Task { @MainActor [weak self] in
                         guard let self else { return }
                         self.isScanningPen = false
@@ -753,8 +761,15 @@ public final class AppModel {
     }
 
     public func setCatalogLanguages(_ languages: Set<CatalogLanguage>) {
-        let safe = languages.isEmpty ? CatalogLanguage.defaultSet : languages
+        let safe = CatalogLanguage.onlySelectable(languages)
+        guard safe != catalogLanguages else { return }
         session.setCatalogLanguages(safe)
+        library.setActiveLanguages(safe)
+        guard !sessionState.demoMode else { return }
+        let libraryRef = library
+        bgQueue.async {
+            _ = try? libraryRef.refreshIfStale()
+        }
     }
 
     public func setAudioRetention(_ retention: AudioRetention) {
@@ -840,26 +855,27 @@ public final class AppModel {
         }
         guard !isRefreshingCatalog else { return }
         isRefreshingCatalog = true
-        let languages = catalogLanguages
         let libraryRef = library
         let statsRef = usageStats
         bgQueue.async { [weak self] in
             do {
-                let unavailable = try libraryRef.refresh(languages: languages)
-                statsRef.recordCatalogRefresh(success: true)
+                let selected = libraryRef.state.value.activeLanguages
+                let unavailable = try libraryRef.refresh()
+                let allFailed = selected.isSubset(of: unavailable)
+                statsRef.recordCatalogRefresh(success: !allFailed)
                 let count = libraryRef.catalog.count
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     self.isRefreshingCatalog = false
-                    if !unavailable.isEmpty {
-                        let names = CatalogLanguage.allCases
-                            .filter { unavailable.contains($0) }
-                            .map { self.l10n.catalogLanguageName($0) }
-                            .joined(separator: ", ")
-                        self.showBanner(self.l10n.plural("catalog_feeds_unavailable_1_s_2_d", names, unavailable.count))
+                    let refreshed = self.l10n.plural("msg_catalog_refreshed_1_d_content_files_including_companion_files", count)
+                    let message: String
+                    if unavailable.isEmpty {
+                        message = refreshed
                     } else {
-                        self.showBanner(self.l10n.plural("msg_catalog_refreshed_1_d_content_files_including_companion_files", count))
+                        let failure = self.l10n.catalogUnavailableMessage(unavailable)
+                        message = allFailed ? failure : self.l10n.f("ui_two_sentences", refreshed, failure)
                     }
+                    self.showBanner(message, isError: allFailed)
                 }
             } catch {
                 statsRef.recordCatalogRefresh(success: false)
@@ -1609,7 +1625,14 @@ public final class AppModel {
         let state = sessionState
         let profile = state.viewedProfile
         let livePen = state.viewedPen
-        let entry = route.audioId.flatMap { library.catalogEntry(filename: route.filename, id: $0) }
+        let entry: CatalogEntry?
+        if let requested = route.catalogEntry {
+            let current = library.state.value
+            entry = current.catalog.first { $0 == requested }
+                ?? (current.demoMode ? nil : current.cachedCatalog.first { $0 == requested })
+        } else {
+            entry = route.audioId.flatMap { library.catalogEntry(filename: route.filename, id: $0) }
+        }
         let canonicalFilename = entry?.filename ?? route.filename
         let resolvedAudioId = route.audioId
 
@@ -1656,7 +1679,6 @@ public final class AppModel {
         let profile = sessionState.viewedProfile
         let penFiles = sessionState.viewedPen?.files.map { $0.toSavedPenFile() } ?? profile?.files ?? []
         let targets = profile.map { session.targets(for: $0) } ?? []
-        let liveSelected = catalogLanguages.contains(where: \.liveSupported)
 
         var items: [LibraryRowItem] = []
         var coveredKeys = Set<String>()
@@ -1665,35 +1687,33 @@ public final class AppModel {
             "\(filename.lowercased())|\(id.map(String.init) ?? "none")"
         }
 
-        if liveSelected || sessionState.demoMode {
-            for entry in libraryState.catalog {
-                let matchedPenFile = penFiles.first { $0.id == entry.id && entry.matchesFile(name: $0.name, audioId: $0.id) }
-                let backup = phone.backup(filename: entry.filename, audioId: entry.id, entry: entry, profile: profile, demoMode: sessionState.demoMode)
-                let book = displayBook(filename: entry.filename, audioId: entry.id)
-                let cover = displayCoverBook(filename: entry.filename, audioId: entry.id)
-                let kind = classifyProductKind(book: book ?? cover, filename: entry.filename, audioId: entry.id, inCatalog: true)
-                let isQueued = matchedPenFile == nil && targets.contains { sameSelection($0, entry) }
-                let transferring = activeTransfer(filename: entry.filename, audioId: entry.id) != nil
-                items.append(LibraryRowItem(
-                    filename: entry.filename,
-                    audioId: entry.id,
-                    title: book?.title ?? entry.title,
-                    series: book?.series,
-                    size: entry.size,
-                    productKind: kind,
-                    catalogEntry: entry,
-                    penFile: matchedPenFile,
-                    backup: backup,
-                    coverBook: cover,
-                    isOnPen: matchedPenFile != nil,
-                    isQueued: isQueued,
-                    isTransferring: transferring,
-                    isProtected: !BookActions.removable(filename: entry.filename, id: entry.id)
-                ))
-                coveredKeys.insert(makeKey(entry.filename, entry.id))
-                if let matchedPenFile {
-                    coveredKeys.insert(makeKey(matchedPenFile.name, matchedPenFile.id))
-                }
+        for entry in libraryState.catalog {
+            let matchedPenFile = penFiles.first { $0.id == entry.id && entry.matchesFile(name: $0.name, audioId: $0.id) }
+            let backup = phone.backup(filename: entry.filename, audioId: entry.id, entry: entry, profile: profile, demoMode: sessionState.demoMode)
+            let book = displayBook(filename: entry.filename, audioId: entry.id)
+            let cover = displayCoverBook(filename: entry.filename, audioId: entry.id)
+            let kind = classifyProductKind(book: book ?? cover, filename: entry.filename, audioId: entry.id, inCatalog: true)
+            let isQueued = matchedPenFile == nil && targets.contains { sameSelection($0, entry) }
+            let transferring = activeTransfer(filename: entry.filename, audioId: entry.id) != nil
+            items.append(LibraryRowItem(
+                filename: entry.filename,
+                audioId: entry.id,
+                title: book?.title ?? entry.title,
+                series: book?.series,
+                size: entry.size,
+                productKind: kind,
+                catalogEntry: entry,
+                penFile: matchedPenFile,
+                backup: backup,
+                coverBook: cover,
+                isOnPen: matchedPenFile != nil,
+                isQueued: isQueued,
+                isTransferring: transferring,
+                isProtected: !BookActions.removable(filename: entry.filename, id: entry.id)
+            ))
+            coveredKeys.insert(makeKey(entry.filename, entry.id))
+            if let matchedPenFile {
+                coveredKeys.insert(makeKey(matchedPenFile.name, matchedPenFile.id))
             }
         }
 
@@ -1794,7 +1814,8 @@ public final class AppModel {
     }
 
     public func resolvedTapRequests() -> [ResolvedTapRequest] {
-        session.resolvedTapRequests(catalog: libraryState.catalog)
+        let current = library.state.value
+        return session.resolvedTapRequests(catalog: current.demoMode ? current.catalog : current.cachedCatalog)
     }
 
     // MARK: - Notices

@@ -14,6 +14,8 @@
 "catalog_language_de" = "Tedesco";
 "catalog_language_fr" = "Francese";
 "catalog_language_it" = "Italiano";
+"catalog_language_nl" = "Olandese";
+"catalog_language_ru" = "Russo";
 "connect_allow_access" = "Consenti l’accesso";
 "connect_allow_body" = "Android aprirà l’unità USB. Resta nella cartella principale e conferma l’accesso. Non aprire libri o sottocartelle.";
 "connect_allow_title" = "Consenti l’accesso alla penna";
@@ -138,7 +140,7 @@
 "error_unsupported_pen_profile_format" = "Formato del profilo della penna non supportato.";
 "error_unsupported_product_id" = "ID prodotto non supportato.";
 "error_use_a_name_with_1_40_characters" = "Usa un nome da 1 a 40 caratteri.";
-"help_privacy_body" = "Nessun account, nessuna analisi e nessun server dell’app. Nomi delle penne, elenchi, selezioni, download e copie di backup sono salvati solo su questo telefono. L’app comunica direttamente con i server pubblici di Ravensburger per caricare catalogo, copertine e audio.";
+"help_privacy_body" = "Nessun account né analisi dell’utilizzo. Nomi delle penne, elenchi, selezioni, download e copie di backup sono salvati solo su questo telefono. L’app scarica il catalogo pubblico da tiptoi.graehlarts.com. Copertine e file audio provengono direttamente da Ravensburger.";
 "help_privacy_title" = "I tuoi dati restano su questo telefono";
 "help_setup_title" = "Configurazione";
 "ios_audio_retention" = "Conservazione audio";

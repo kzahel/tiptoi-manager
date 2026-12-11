@@ -1600,7 +1600,7 @@ public final class BookTransferCoordinator: @unchecked Sendable {
                 destination: source,
                 expectedSize: entry.size,
                 maxBytes: entry.size,
-                allowUrl: Catalog.allowedUrl,
+                allowUrl: Catalog.allowedGmeUrl,
                 cancel: task.cancellation,
                 progress: { bytes in report("Downloading temporary copy", bytes) }
             )

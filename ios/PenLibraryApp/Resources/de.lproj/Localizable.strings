@@ -14,6 +14,8 @@
 "catalog_language_de" = "Deutsch";
 "catalog_language_fr" = "Französisch";
 "catalog_language_it" = "Italienisch";
+"catalog_language_nl" = "Niederländisch";
+"catalog_language_ru" = "Russisch";
 "connect_allow_access" = "Zugriff erlauben";
 "connect_allow_body" = "Android öffnet das USB-Laufwerk. Bleib im obersten Ordner und bestätige den Zugriff. Öffne kein Buch und keinen Unterordner.";
 "connect_allow_title" = "Zugriff auf deinen Stift erlauben";
@@ -138,7 +140,7 @@
 "error_unsupported_pen_profile_format" = "Nicht unterstütztes Stiftprofilformat.";
 "error_unsupported_product_id" = "Nicht unterstützte Produkt-ID.";
 "error_use_a_name_with_1_40_characters" = "Verwende einen Namen mit 1–40 Zeichen.";
-"help_privacy_body" = "Kein Konto, keine Analyse und kein App-Server. Stiftnamen, Inventare, Auswahlen, Downloads und Sicherungen werden nur auf diesem Smartphone gespeichert. Die App verbindet sich direkt mit den öffentlichen Servern von Ravensburger, um Katalog, Cover und Audio zu laden.";
+"help_privacy_body" = "Kein Konto und keine Nutzungsanalyse. Stiftnamen, Inventare, Auswahlen, Downloads und Sicherungen werden nur auf diesem Smartphone gespeichert. Die App lädt den öffentlichen Katalog von tiptoi.graehlarts.com. Cover und Audiodateien kommen direkt von Ravensburger.";
 "help_privacy_title" = "Deine Daten bleiben auf diesem Smartphone";
 "help_setup_title" = "Einrichtung";
 "ios_audio_retention" = "Audiospeicherung";

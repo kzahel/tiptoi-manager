@@ -13,27 +13,25 @@ public enum ThemePreference: String, CaseIterable, Equatable, Hashable, Codable,
     }
 }
 
-/// Publisher catalog feeds, independent of the app UI language. Only `de_DE` is anonymously
-/// available today (`liveSupported`); FR/IT feeds need a publisher-supported source first.
+/// Hosted catalog feeds, independent of the app UI language.
 public enum CatalogLanguage: String, CaseIterable, Equatable, Hashable, Codable, Sendable {
     case de = "DE"
     case fr = "FR"
     case it = "IT"
+    case nl = "NL"
+    case ru = "RU"
 
     public var code: String {
         switch self {
         case .de: return "de_DE"
         case .fr: return "fr_FR"
         case .it: return "it_IT"
+        case .nl: return "nl_NL"
+        case .ru: return "ru_RU"
         }
     }
 
-    public var liveSupported: Bool {
-        switch self {
-        case .de: return true
-        case .fr, .it: return false
-        }
-    }
+    public var liveSupported: Bool { true }
 
     public static let defaultSet: Set<CatalogLanguage> = [.de]
 
@@ -75,8 +73,11 @@ private func isSupportFile(filename: String, audioId: Int?) -> Bool {
 }
 
 private let audioCategories: Set<String> = ["hörbücher", "hörbuch", "lieder", "hörspiele"]
-private let gameCategories: Set<String> = ["spiele", "spielwelten", "spielfiguren", "puzzle"]
-private let bookCategories: Set<String> = ["bücher", "adventskalender"]
+private let gameCategories: Set<String> = [
+    "spiele", "spielwelten", "spielfiguren", "puzzle", "jeux", "figurines", "puzzles",
+    "spellen", "speelfiguren", "puzzels", "giochi", "animali", "игры", "пазлы",
+]
+private let bookCategories: Set<String> = ["bücher", "adventskalender", "livres", "boeken", "libri", "книги"]
 
 private enum ProductKindPatterns {
     static let strongAudioClue: NSRegularExpression = try! NSRegularExpression(

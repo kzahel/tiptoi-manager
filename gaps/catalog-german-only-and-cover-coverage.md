@@ -1,8 +1,9 @@
 # Regional catalogs and cover coverage
 
-The iOS MVP uses the German station CSV and anonymous `de_DE` metadata
-endpoint. Android supports five hosted catalogs. The Compose UI supports EN/DE/FR/IT. Unmatched titles
-show fallback art unless the user adds a local cover photo.
+Android and iOS support five hosted catalogs. The German station CSV and
+anonymous `de_DE` metadata endpoint remain the German fallback. The Compose
+UI supports EN/DE/FR/IT. Unmatched titles show fallback art unless the user
+adds a local cover photo.
 
 **German covers restored (2026-12-04).** German metadata now comes from
 `https://api.tiptoi.ravensburger.com/api/v2/catalog/de_DE` without OAuth, so
@@ -95,8 +96,8 @@ ID, and filenames preserve distinct downloads within shared-ID groups.
 
 The [D21](../docs/decisions.md) service in [`services/catalog/`](../services/catalog/README.md)
 serves last-good v1 JSON for these locales at `tiptoi.graehlarts.com`. Android
-now uses all five hosted feeds, with the original German endpoints as the
-fallback. iOS integration and device-level verification of the hosted feeds
-remain open. Unmatched titles use fallback artwork.
+and iOS use all five hosted feeds, with the original German endpoints as the
+fallback. Device-level verification of the hosted feeds remains open.
+Unmatched titles use fallback artwork.
 
 Found 2026-12-04 while reviewing Play country installs (DE/CH/AT/FR) and library cover coverage.

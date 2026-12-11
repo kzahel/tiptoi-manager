@@ -10,9 +10,8 @@ public enum BookMetadataError: Error, Equatable, Sendable {
     case unexpectedAddress
 }
 
-/// A publisher `gameFiles` entry. `catalogFileId` is an opaque backend record ID on
-/// `api.tiptoi.ravensburger.com`, not the pen's GME audio product ID; `tiptoi2.csv` and
-/// GME headers remain authoritative for audio IDs. Metadata joins on `filename` only.
+/// A publisher file reference. `catalogFileId` identifies a backend record.
+/// Metadata joins on `filename`; download records and GME headers supply pen audio IDs.
 public struct AudioReference: Equatable, Hashable, Codable, Sendable {
     public let filename: String
     public let catalogFileId: String?
@@ -51,9 +50,10 @@ public struct BookInfo: Equatable, Hashable, Codable, Sendable {
     public let coverUrl: String?
     public let audioFiles: [AudioReference]
     public let categories: [String]
+    public let shopUrl: String?
 
     public var publisherUrl: String {
-        "https://www.ravensburger.de/de-DE/pdp/\(article)"
+        shopUrl ?? "https://www.ravensburger.de/de-DE/pdp/\(article)"
     }
 
     public init(
@@ -67,7 +67,8 @@ public struct BookInfo: Equatable, Hashable, Codable, Sendable {
         thumbUrl: String?,
         coverUrl: String?,
         audioFiles: [AudioReference],
-        categories: [String] = []
+        categories: [String] = [],
+        shopUrl: String? = nil
     ) {
         self.article = article
         self.title = title
@@ -80,7 +81,16 @@ public struct BookInfo: Equatable, Hashable, Codable, Sendable {
         self.coverUrl = coverUrl
         self.audioFiles = audioFiles
         self.categories = categories
+        self.shopUrl = shopUrl
     }
+}
+
+public struct CatalogV1Payload: Equatable, Sendable {
+    public let locale: String
+    public let updatedAt: String?
+    public let sourceUpdatedAt: String?
+    public let entries: [CatalogEntry]
+    public let books: [BookInfo]
 }
 
 public struct PublisherDetails: Equatable, Hashable, Codable, Sendable {
@@ -99,48 +109,69 @@ public struct PublisherDetails: Equatable, Hashable, Codable, Sendable {
 
 public enum PublisherUrls {
     private static let catalogHost = "api.tiptoi.ravensburger.com"
-    private static let catalogPath = "/api/v2/catalog/"
+    private static let catalogPath = "/api/v2/catalog/de_DE"
+    private static let indexHost = "tiptoi.graehlarts.com"
+    private static let indexPath = "/v1/catalog/"
+    private static let pagePrefixes = [
+        "www.ravensburger.de": "/de-DE/pdp/",
+        "www.ravensburger.fr": "/fr-FR/pdp/",
+        "www.ravensburger.it": "/it-IT/pdp/",
+        "www.ravensburger.nl": "/nl-NL/pdp/",
+    ]
 
-    /// Anonymous German catalog used by the official tiptoi Manager 5.3; no OAuth is required.
-    public static let catalog = "https://\(catalogHost)\(catalogPath)de_DE"
+    /// Anonymous German fallback.
+    public static let catalog = "https://\(catalogHost)\(catalogPath)"
 
-    /// Endpoint for one catalog language, or `nil` while that regional feed has no anonymous,
-    /// publisher-supported source (`CatalogLanguage.liveSupported`).
     public static func catalogUrl(for language: CatalogLanguage) -> String? {
-        language.liveSupported ? "https://\(catalogHost)\(catalogPath)\(language.code)" : nil
+        language == .de ? catalog : nil
     }
 
-    /// Strict allowlist: exactly a live language's catalog address, without query or credentials.
     public static func catalog(_ value: String) -> Bool {
         guard let components = strictHttpsComponents(value) else { return false }
-        guard components.host?.rawScalarEqual(catalogHost) == true,
-              components.percentEncodedQuery == nil
+        return components.host == catalogHost &&
+            components.percentEncodedQuery == nil && components.percentEncodedPath == catalogPath
+    }
+
+    public static func catalogIndexUrl(for language: CatalogLanguage) -> String {
+        "https://\(indexHost)\(indexPath)\(language.code).json"
+    }
+
+    public static func catalogIndex(_ value: String) -> Bool {
+        guard let components = strictHttpsComponents(value),
+              components.host == indexHost, components.percentEncodedQuery == nil
         else { return false }
-        let rawPath = components.percentEncodedPath
-        return CatalogLanguage.allCases.contains { $0.liveSupported && rawPath.rawScalarEqual(catalogPath + $0.code) }
+        return CatalogLanguage.allCases.contains {
+            $0.liveSupported && components.percentEncodedPath == indexPath + $0.code + ".json"
+        }
     }
 
     public static func image(_ value: String) -> Bool {
-        guard let components = strictHttpsComponents(value) else { return false }
-        guard let host = components.host,
-              host.rawScalarEqual("cdn.ravensburger.de") || host.rawScalarEqual("ravensburger.cloud")
-        else {
-            return false
-        }
-        return components.path.hasRawPrefix("/images/")
+        guard let components = strictHttpsComponents(value),
+              components.host == "cdn.ravensburger.de" || components.host == "ravensburger.cloud"
+        else { return false }
+        return components.percentEncodedPath.hasRawPrefix("/images/") && components.hasSafePublisherPath
     }
 
     public static func page(_ value: String) -> Bool {
-        guard let components = strictHttpsComponents(value) else { return false }
-        guard components.host?.rawScalarEqual("www.ravensburger.de") == true else { return false }
-        let path = components.path
-        if path.hasRawPrefix("/de-DE/pdp/") { return true }
-        return Self.productHtmlRegex.firstMatch(in: path, options: [], range: NSRange(path.startIndex..., in: path)) != nil
+        guard let components = strictHttpsComponents(value),
+              let host = components.host, let prefix = pagePrefixes[host], components.hasSafePublisherPath
+        else { return false }
+        let path = components.percentEncodedPath
+        if path.hasRawPrefix(prefix) && path != prefix { return true }
+        return host == "www.ravensburger.de" &&
+            productHtmlRegex.firstMatch(in: path, range: NSRange(path.startIndex..., in: path)) != nil
     }
 
     public static func validHttpDate(_ value: String) -> Bool {
-        guard (1...64).contains(value.count) else { return false }
-        return value.unicodeScalars.allSatisfy { $0.value >= 32 && $0.value <= 126 }
+        validHeader(value, maxLength: 64)
+    }
+
+    public static func validEtag(_ value: String) -> Bool {
+        validHeader(value, maxLength: 128)
+    }
+
+    private static func validHeader(_ value: String, maxLength: Int) -> Bool {
+        (1...maxLength).contains(value.utf8.count) && value.utf8.allSatisfy { (32...126).contains($0) }
     }
 
     private static let productHtmlRegex: NSRegularExpression = {
@@ -149,6 +180,106 @@ public enum PublisherUrls {
 }
 
 public enum BookMetadataParser {
+    public static func parseCatalogV1(_ json: String, expectedLocale: String? = nil) throws -> CatalogV1Payload {
+        guard let root = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
+              strictJsonInt(root["schemaVersion"]) == 1,
+              let locale = root["locale"] as? String, !locale.unicodeScalars.allSatisfy(isKotlinWhitespace),
+              expectedLocale.map({ locale.rawScalarEqual($0) }) ?? true,
+              let files = root["files"] as? [Any], let products = root["products"] as? [Any]
+        else { throw BookMetadataError.invalidJSON }
+        guard (1...10_000).contains(files.count) else {
+            throw BookMetadataError.unexpectedCatalogSize(files.count)
+        }
+        guard products.count <= 10_000 else {
+            throw BookMetadataError.unexpectedCatalogSize(products.count)
+        }
+
+        var seen = Set<CatalogFileKey>()
+        let entries = files.compactMap { ($0 as? [String: Any]).flatMap(parseV1File) }
+            .filter { seen.insert($0.fileKey).inserted }
+            .map { (entry: $0, title: $0.title.rootLowercased(), filename: $0.filename.rootLowercased()) }
+            .sorted { lhs, rhs in
+                for (a, b) in [(lhs.title, rhs.title), (lhs.filename, rhs.filename), (lhs.entry.filename, rhs.entry.filename)] {
+                    if !a.rawScalarEqual(b) { return a.utf16LessThan(b) }
+                }
+                if lhs.entry.id != rhs.entry.id { return lhs.entry.id < rhs.entry.id }
+                if !lhs.entry.version.rawScalarEqual(rhs.entry.version) {
+                    return lhs.entry.version.utf16LessThan(rhs.entry.version)
+                }
+                return lhs.entry.url.utf16LessThan(rhs.entry.url)
+            }
+            .map(\.entry)
+        guard !entries.isEmpty else { throw BookMetadataError.emptyParsedCatalog }
+        return CatalogV1Payload(
+            locale: locale,
+            updatedAt: root["updatedAt"] as? String,
+            sourceUpdatedAt: root["sourceUpdatedAt"] as? String,
+            entries: entries,
+            books: products.compactMap { ($0 as? [String: Any]).flatMap(parseV1Product) }
+        )
+    }
+
+    private static func parseV1File(_ file: [String: Any]) -> CatalogEntry? {
+        guard let id = strictJsonInt(file["audioId"]), (1...999).contains(id) || id == 14999,
+              let size = strictJsonInt64(file["sizeBytes"]), (28...2_000_000_000).contains(size),
+              let filename = file["filename"] as? String, Catalog.safeFilename(filename),
+              let url = file["url"] as? String, Catalog.allowedGmeUrl(url),
+              let version = file["version"] as? String
+        else { return nil }
+        return CatalogEntry(id: id, version: version, url: url, filename: filename, size: size)
+    }
+
+    private static func parseV1Product(_ product: [String: Any]) -> BookInfo? {
+        guard let article = product["article"] as? String, isValidArticle(article) else { return nil }
+        let title = plainText(fromHTML: product["title"] as? String)
+        guard !title.unicodeScalars.allSatisfy(isKotlinWhitespace) else { return nil }
+
+        var seenFiles = Set<RawStringKey>()
+        let files = (product["files"] as? [Any] ?? []).compactMap { rawFile -> AudioReference? in
+            guard let file = rawFile as? [String: Any],
+                  let filename = file["filename"] as? String, Catalog.safeFilename(filename),
+                  seenFiles.insert(RawStringKey(filename.rootLowercased())).inserted
+            else { return nil }
+            let fileId = (file["catalogFileId"] as? String).flatMap {
+                $0.utf16.count <= 64 && !$0.unicodeScalars.allSatisfy(isKotlinWhitespace) ? $0 : nil
+            }
+            return AudioReference(filename: filename, catalogFileId: fileId)
+        }
+        guard !files.isEmpty else { return nil }
+
+        var categories: [String] = []
+        var seenCategories = Set<RawStringKey>()
+        for rawCategory in product["categories"] as? [Any] ?? [] {
+            let category = plainText(fromHTML: rawCategory as? String)
+            if !category.unicodeScalars.allSatisfy(isKotlinWhitespace), category.utf16.count <= 64,
+               seenCategories.insert(RawStringKey(category)).inserted {
+                categories.append(category)
+                if categories.count == 16 { break }
+            }
+        }
+        func age(_ key: String) -> Int? {
+            strictJsonInt(product[key]).flatMap { (1...Int(Int32.max)).contains($0) ? $0 : nil }
+        }
+        func image(_ key: String) -> String? {
+            (product[key] as? String).flatMap { PublisherUrls.image($0) ? $0 : nil }
+        }
+        let series = plainText(fromHTML: product["series"] as? String)
+        return BookInfo(
+            article: article,
+            title: title,
+            series: series.unicodeScalars.allSatisfy(isKotlinWhitespace) ? nil : series,
+            description: plainText(fromHTML: product["description"] as? String),
+            shortDescription: plainText(fromHTML: product["shortDescription"] as? String),
+            ageFrom: age("ageFrom"),
+            ageTo: age("ageTo"),
+            thumbUrl: image("thumbUrl"),
+            coverUrl: image("coverUrl"),
+            audioFiles: files,
+            categories: categories,
+            shopUrl: (product["shopUrl"] as? String).flatMap { PublisherUrls.page($0) ? $0 : nil }
+        )
+    }
+
     public static func parseCatalog(_ json: String) throws -> [BookInfo] {
         guard let data = json.data(using: .utf8),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -579,11 +710,13 @@ public struct PublisherResponse: Equatable, Sendable {
     public let notModified: Bool
     public let body: Data
     public let lastModified: String?
+    public let etag: String?
 
-    public init(notModified: Bool, body: Data, lastModified: String?) {
+    public init(notModified: Bool, body: Data, lastModified: String?, etag: String? = nil) {
         self.notModified = notModified
         self.body = body
         self.lastModified = lastModified
+        self.etag = etag
     }
 }
 
@@ -597,8 +730,7 @@ public struct CatalogRefresh: Equatable, Sendable {
     }
 }
 
-/// Disk-cached publisher metadata store per `CatalogLanguage`, honoring `If-Modified-Since`
-/// validators bound to the exact cached file SHA-256.
+/// Publisher metadata across cached locales, with a separate disk cache for the direct German fallback.
 public final class BookMetadataStore: @unchecked Sendable {
     public static let catalogLimit = 20_000_000
     public static let pageLimit = 3_000_000
@@ -618,6 +750,7 @@ public final class BookMetadataStore: @unchecked Sendable {
     private let cancellableFetcher: CancellableCatalogFetcher
     private let pageFetcher: PageFetcher
     private let refreshLock = NSLock()
+    private var germanFallback: [BookInfo] = []
     private let state = LockedBox(State())
 
     public init(
@@ -683,17 +816,16 @@ public final class BookMetadataStore: @unchecked Sendable {
     }
 
     public func loadCached() {
+        loadCached(publishGerman: true)
+    }
+
+    func loadCached(publishGerman: Bool) {
         refreshLock.lock()
         defer { refreshLock.unlock() }
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        for language in CatalogLanguage.allCases {
-            let file = catalogFile(for: language)
-            if FileManager.default.fileExists(atPath: file.path),
-               let text = try? String(contentsOf: file, encoding: .utf8),
-               let parsed = try? BookMetadataParser.parseCatalog(text) {
-                publish(language: language, parsed: parsed)
-            }
-        }
+        germanFallback = (try? String(contentsOf: catalogFile, encoding: .utf8))
+            .flatMap { try? BookMetadataParser.parseCatalog($0) } ?? []
+        if publishGerman { publish(language: .de, parsed: germanFallback) }
         if let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
             for file in files {
                 let name = file.lastPathComponent
@@ -731,31 +863,9 @@ public final class BookMetadataStore: @unchecked Sendable {
         cancel: any CancellationCheck = NoopCancellationCheck.none
     ) throws -> CatalogRefresh {
         try cancel.checkCancelled()
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let selected = CatalogLanguage.allCases.filter { languages.contains($0) }
-        var refreshed: Set<CatalogLanguage> = []
-        var firstError: Error?
-
-        for language in selected {
-            try cancel.checkCancelled()
-            guard let url = PublisherUrls.catalogUrl(for: language) else { continue }
-            do {
-                try refresh(language: language, url: url, cancel: cancel)
-                refreshed.insert(language)
-            } catch is TransferCancelledError {
-                throw TransferCancelledError()
-            } catch HttpTransportError.cancelled {
-                throw TransferCancelledError()
-            } catch {
-                if firstError == nil { firstError = error }
-            }
-        }
-        try cancel.checkCancelled()
-        if let firstError {
-            throw firstError
-        }
-        let unavailable = Set(selected.filter { PublisherUrls.catalogUrl(for: $0) == nil })
-        return CatalogRefresh(refreshed: refreshed, unavailable: unavailable)
+        let selected = languages.contains(.de)
+        if selected { _ = try refreshGerman(cancel: cancel, publishGerman: true) }
+        return CatalogRefresh(refreshed: selected ? [.de] : [], unavailable: languages.subtracting([.de]))
     }
 
     public func forFile(filename: String, audioId _: Int? = nil) -> [BookInfo] {
@@ -768,6 +878,16 @@ public final class BookMetadataStore: @unchecked Sendable {
 
     public func page(article: String) -> PublisherDetails? {
         state.withLock { $0.pages[article] }
+    }
+
+    public func page(for book: BookInfo) -> PublisherDetails? {
+        page(article: pageKey(for: book))
+    }
+
+    public func pageKey(for book: BookInfo) -> String {
+        let url = book.publisherUrl
+        let germanPdp = "https://www.ravensburger.de/de-DE/pdp/\(book.article)"
+        return url == germanPdp ? book.article : GmeFormat.sha256Hex("\(book.article)|\(url)")
     }
 
     public func pageFresh(article: String, now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> Bool {
@@ -803,44 +923,35 @@ public final class BookMetadataStore: @unchecked Sendable {
             "fetchedAt": details.fetchedAt,
         ]
         let data = try JSONSerialization.data(withJSONObject: json)
-        try atomicWriteFile(data: data, to: directory.appendingPathComponent("page-\(book.article).json"))
-        state.withLock { $0.pages[book.article] = details }
+        let key = pageKey(for: book)
+        try atomicWriteFile(data: data, to: directory.appendingPathComponent("page-\(key).json"))
+        state.withLock { $0.pages[key] = details }
         return details
     }
 
-    private func catalogFile(for language: CatalogLanguage) -> URL {
-        let name = language == .de ? "catalog.json" : "catalog-\(language.code).json"
-        return directory.appendingPathComponent(name)
+    private var catalogFile: URL { directory.appendingPathComponent("catalog.json") }
+    private var catalogMetaFile: URL { directory.appendingPathComponent("catalog-meta.json") }
+
+    func clearPageAttempts() {
+        state.withLock { $0.attemptedPages.removeAll() }
     }
 
-    private func catalogMetaFile(for language: CatalogLanguage) -> URL {
-        let name = language == .de ? "catalog-meta.json" : "catalog-meta-\(language.code).json"
-        return directory.appendingPathComponent(name)
-    }
-
-    private func publish(language: CatalogLanguage, parsed: [BookInfo]) {
+    func publish(language: CatalogLanguage, parsed: [BookInfo]) {
         state.withLock { s in
             s.byLanguage[language] = parsed
             s.books = CatalogLanguage.allCases.flatMap { s.byLanguage[$0] ?? [] }
         }
     }
 
-    private func refresh(language: CatalogLanguage, url: String, cancel: any CancellationCheck) throws {
+    func refreshGerman(cancel: any CancellationCheck, publishGerman: Bool = false) throws -> [BookInfo] {
         refreshLock.lock()
         defer { refreshLock.unlock() }
         try cancel.checkCancelled()
-        guard PublisherUrls.catalog(url) else {
-            throw BookMetadataError.unexpectedAddress
-        }
-        let file = catalogFile(for: language)
-        let metaFile = catalogMetaFile(for: language)
-
-        let hasLoaded = state.withLock { !($0.byLanguage[language] ?? []).isEmpty }
-        var since: String? = nil
-        if hasLoaded,
-           FileManager.default.fileExists(atPath: file.path),
-           let diskBytes = try? Data(contentsOf: file) {
-            since = cachedLastModified(metaFile: metaFile, url: url, catalogSha256: GmeFormat.sha256Hex(diskBytes))
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = PublisherUrls.catalog
+        var since: String?
+        if !germanFallback.isEmpty, let diskBytes = try? Data(contentsOf: catalogFile) {
+            since = cachedLastModified(metaFile: catalogMetaFile, url: url, catalogSha256: GmeFormat.sha256Hex(diskBytes))
         }
 
         let response = try cancellableFetcher(url, since, cancel)
@@ -849,13 +960,21 @@ public final class BookMetadataStore: @unchecked Sendable {
             guard since != nil else {
                 throw BookMetadataError.unexpectedNotModified
             }
-            state.withLock { $0.attemptedPages.removeAll() }
-            return
+        } else {
+            germanFallback = try saveGerman(body: response.body, url: url, lastModified: response.lastModified, cancel: cancel)
         }
-        guard response.body.count <= Self.catalogLimit else {
+        if publishGerman {
+            publish(language: .de, parsed: germanFallback)
+            clearPageAttempts()
+        }
+        return germanFallback
+    }
+
+    private func saveGerman(body: Data, url: String, lastModified: String?, cancel: any CancellationCheck) throws -> [BookInfo] {
+        guard body.count <= Self.catalogLimit else {
             throw BookMetadataError.responseTooLarge
         }
-        guard let bodyText = String(data: response.body, encoding: .utf8) else {
+        guard let bodyText = String(data: body, encoding: .utf8) else {
             throw BookMetadataError.invalidJSON
         }
         let parsed = try BookMetadataParser.parseCatalog(bodyText)
@@ -863,20 +982,19 @@ public final class BookMetadataStore: @unchecked Sendable {
             throw BookMetadataError.emptyParsedCatalog
         }
         try cancel.checkCancelled()
-        try removeRegularFileIfPresent(at: metaFile)
-        try atomicWriteFile(data: response.body, to: file)
-        if let lastModified = response.lastModified, PublisherUrls.validHttpDate(lastModified) {
+        try removeRegularFileIfPresent(at: catalogMetaFile)
+        try atomicWriteFile(data: body, to: catalogFile)
+        if let lastModified, PublisherUrls.validHttpDate(lastModified) {
             let meta: [String: Any] = [
                 "url": url,
                 "lastModified": lastModified,
-                "sha256": GmeFormat.sha256Hex(response.body),
+                "sha256": GmeFormat.sha256Hex(body),
             ]
             if let metaData = try? JSONSerialization.data(withJSONObject: meta) {
-                try atomicWriteFile(data: metaData, to: metaFile)
+                try atomicWriteFile(data: metaData, to: catalogMetaFile)
             }
         }
-        publish(language: language, parsed: parsed)
-        state.withLock { $0.attemptedPages.removeAll() }
+        return parsed
     }
 
     private func cachedLastModified(metaFile: URL, url: String, catalogSha256: String) -> String? {

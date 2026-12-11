@@ -84,8 +84,8 @@ usage means **stability and effortless basic flows come first**.
   prompts ([gap](../gaps/missing-book-tap-detection-unproven.md)).
 - **Non-German catalogs & cover coverage.** The D21 service publishes
   last-good DE/FR/IT/NL/RU snapshots with verified audio IDs and byte sizes
-  for the exact download URLs. Android uses the hosted catalogs, and iOS
-  still needs integration. The publisher's cover metadata has gaps.
+  for the exact download URLs. Android and iOS use the hosted catalogs.
+  Device-level verification and gaps in publisher cover metadata remain open.
   [Catalog gap and audit](../gaps/catalog-german-only-and-cover-coverage.md)
 - **Hardware matrix:** Earlier releases exercised USB storage with a
   fourth-generation pen on Pixel 7a and Pixel 9. M3 physical acceptance,

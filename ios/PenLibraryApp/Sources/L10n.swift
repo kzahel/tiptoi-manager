@@ -142,7 +142,17 @@ public struct L10n: @unchecked Sendable {
         case .de: return s("catalog_language_de")
         case .fr: return s("catalog_language_fr")
         case .it: return s("catalog_language_it")
+        case .nl: return s("catalog_language_nl")
+        case .ru: return s("catalog_language_ru")
         }
+    }
+
+    public func catalogUnavailableMessage(_ languages: Set<CatalogLanguage>) -> String {
+        let names = CatalogLanguage.allCases
+            .filter { languages.contains($0) }
+            .map(catalogLanguageName)
+            .joined(separator: ", ")
+        return plural("catalog_feeds_unavailable_1_s_2_d", names, languages.count)
     }
 
     public func themeLabel(_ pref: ThemePreference) -> String {

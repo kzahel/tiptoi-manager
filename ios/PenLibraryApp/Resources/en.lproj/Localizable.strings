@@ -14,6 +14,8 @@
 "catalog_language_de" = "German";
 "catalog_language_fr" = "French";
 "catalog_language_it" = "Italian";
+"catalog_language_nl" = "Dutch";
+"catalog_language_ru" = "Russian";
 "connect_allow_access" = "Allow access";
 "connect_allow_body" = "Android will open the USB drive. Stay in its top-level folder, then confirm access. Don’t open a book or subfolder.";
 "connect_allow_title" = "Allow access to your pen";
@@ -138,7 +140,7 @@
 "error_unsupported_pen_profile_format" = "Unsupported pen-profile format.";
 "error_unsupported_product_id" = "Unsupported product ID.";
 "error_use_a_name_with_1_40_characters" = "Use a name with 1–40 characters.";
-"help_privacy_body" = "No account, no analytics and no app server. Pen names, inventories, selections, downloads and backups are stored only on this phone. The app talks directly to Ravensburger’s public servers to load the catalog, covers and audio.";
+"help_privacy_body" = "No account or analytics. Pen names, inventories, selections, downloads and backups are stored only on this phone. The app fetches the public catalog from tiptoi.graehlarts.com. Covers and audio come directly from Ravensburger.";
 "help_privacy_title" = "Your data stays on this phone";
 "help_setup_title" = "Setup";
 "ios_audio_retention" = "Audio retention";

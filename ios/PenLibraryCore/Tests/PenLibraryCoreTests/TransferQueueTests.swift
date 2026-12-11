@@ -774,7 +774,7 @@ struct TransferQueueTests {
         let goodBytes = InMemoryPenVolume.gme(productId: 44, size: 1024)
         var badBytes = goodBytes
         badBytes[30] = badBytes[30] &+ 1
-        let entry = CatalogEntry(id: 44, version: "1", url: "https://cdn.ravensburger.de/db/applications/Good.gme", filename: "Good.gme", size: Int64(goodBytes.count))
+        let entry = CatalogEntry(id: 44, version: "1", url: "https://files.tiptoi.ravensburger.cloud/applications/Good.gme", filename: "Good.gme", size: Int64(goodBytes.count))
 
         try MockURLProtocol.withMockHandler({ request in
             let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
@@ -943,6 +943,239 @@ struct TransferQueueTests {
 
         #expect(try overrides.removeOverride(filename: "my_custom.gme") == true)
         #expect(!overrides.hasOverride(for: "my_custom.gme"))
+    }
+
+    private func hostedCatalog(_ language: CatalogLanguage, filename: String) -> Data {
+        Data("""
+        {
+          "schemaVersion": 1, "locale": "\(language.code)",
+          "files": [
+            {"audioId": 248, "filename": "\(filename)", "version": "1",
+              "url": "https://files.tiptoi.ravensburger.cloud/applications/\(filename)", "sizeBytes": 64}
+          ],
+          "products": [
+            {"article": "49230", "title": "\(language.code)", "files": [{"filename": "\(filename)"}]}
+          ]
+        }
+        """.utf8)
+    }
+
+    @Test func hostedCatalogCachesOfflineAndRevalidatesAtTwentyFourHours() throws {
+        let root = try makeTempDir("hosted-catalog-ttl")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let now = LockedBox<Int64>(1_700_000_000_000)
+        let initialTime = now.withLock { $0 }
+        let ttl: Int64 = 24 * 60 * 60 * 1000
+        let bytes = hostedCatalog(.fr, filename: "Saisons.gme")
+        let url = PublisherUrls.catalogIndexUrl(for: .fr)
+        let etag = "W/\"catalog-1\""
+        let lastModified = "Fri, 04 Dec 2026 13:56:22 GMT"
+        let file = root.appendingPathComponent("catalog-v1-fr_FR.json")
+        let validatorFile = root.appendingPathComponent("catalog-v1-meta-fr_FR.json")
+
+        try MockURLProtocol.withMockHandler({ request in
+            let unchanged = request.value(forHTTPHeaderField: "If-None-Match") == etag
+            let headers = unchanged ? [:] : ["ETag": etag, "Last-Modified": lastModified]
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: unchanged ? 304 : 200, httpVersion: "HTTP/1.1", headerFields: headers
+            )!
+            return (response, unchanged ? Data() : bytes)
+        }) { config in
+            let transport: any HttpTransport = SecureHttpTransport(configuration: config)
+            func makeLibrary() -> LibraryStore {
+                LibraryStore(
+                    directory: root,
+                    metadata: BookMetadataStore(directory: root.appendingPathComponent("book-metadata"), transport: transport),
+                    transport: transport,
+                    nowMs: { now.withLock { $0 } }
+                )
+            }
+            func validator() throws -> [String: Any] {
+                try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: validatorFile)) as? [String: Any])
+            }
+
+            let first = makeLibrary()
+            first.load(languages: [.fr])
+            #expect(MockURLProtocol.observedRequests.isEmpty)
+            #expect(try first.refreshIfStale().isEmpty)
+            let initial = try #require(first.catalog.first)
+            #expect(initial.filename == "Saisons.gme")
+            #expect(first.entryLanguage(initial) == .fr)
+            #expect(first.book(filename: initial.filename, id: initial.id)?.title == "fr_FR")
+            #expect(try Data(contentsOf: file) == bytes)
+            let saved = try validator()
+            #expect(saved["url"] as? String == url)
+            #expect(saved["etag"] as? String == etag)
+            #expect(saved["lastModified"] as? String == lastModified)
+            #expect(saved["sha256"] as? String == GmeFormat.sha256Hex(bytes))
+            #expect(saved["checkedAtMs"] as? Int64 == initialTime)
+            #expect(MockURLProtocol.observedRequests.count == 1)
+            #expect(MockURLProtocol.observedRequests[0].value(forHTTPHeaderField: "If-None-Match") == nil)
+
+            let restarted = makeLibrary()
+            restarted.load(languages: [.fr])
+            #expect(restarted.catalog == [initial])
+            #expect(restarted.book(filename: initial.filename, id: initial.id)?.title == "fr_FR")
+            #expect(MockURLProtocol.observedRequests.count == 1)
+
+            now.withLock { $0 = initialTime + ttl - 1 }
+            #expect(try restarted.refreshIfStale().isEmpty)
+            #expect(MockURLProtocol.observedRequests.count == 1)
+            now.withLock { $0 = initialTime + ttl + 1 }
+            #expect(try restarted.refreshIfStale().isEmpty)
+            #expect(MockURLProtocol.observedRequests.count == 2)
+            #expect(try validator()["checkedAtMs"] as? Int64 == initialTime + ttl + 1)
+            #expect(try Data(contentsOf: file) == bytes)
+
+            now.withLock { $0 = initialTime + ttl + 2 }
+            #expect(try restarted.refresh(languages: [.fr], force: true).isEmpty)
+            #expect(MockURLProtocol.observedRequests.count == 3)
+            #expect(try validator()["checkedAtMs"] as? Int64 == initialTime + ttl + 2)
+            #expect(try Data(contentsOf: file) == bytes)
+            for request in MockURLProtocol.observedRequests.dropFirst() {
+                #expect(request.url?.absoluteString == url)
+                #expect(request.value(forHTTPHeaderField: "If-None-Match") == etag)
+                #expect(request.value(forHTTPHeaderField: "If-Modified-Since") == lastModified)
+            }
+
+            // A changed payload on disk invalidates both validators for a forced request.
+            try Data("changed bytes".utf8).write(to: file)
+            #expect(try restarted.refresh(force: true).isEmpty)
+            #expect(MockURLProtocol.observedRequests.count == 4)
+            #expect(MockURLProtocol.observedRequests.last?.value(forHTTPHeaderField: "If-None-Match") == nil)
+            #expect(MockURLProtocol.observedRequests.last?.value(forHTTPHeaderField: "If-Modified-Since") == nil)
+            #expect(try Data(contentsOf: file) == bytes)
+        }
+    }
+
+    @Test func etagAloneAllows304AndInvalidTagsAreIgnored() throws {
+        let url = PublisherUrls.catalogIndexUrl(for: .nl)
+        let etag = "\"catalog-nl\""
+        try MockURLProtocol.withMockHandler({ request in
+            let response = HTTPURLResponse(url: request.url!, statusCode: 304, httpVersion: "HTTP/1.1", headerFields: ["ETag": etag])!
+            return (response, Data())
+        }) { config in
+            let transport: any HttpTransport = SecureHttpTransport(configuration: config)
+            let response = try transport.conditionalGet(url: url, maxBytes: 1024, ifNoneMatch: etag)
+            #expect(response.notModified)
+            #expect(response.body.isEmpty)
+            #expect(response.etag == etag)
+            #expect(MockURLProtocol.observedRequests.last?.value(forHTTPHeaderField: "If-None-Match") == etag)
+
+            #expect(throws: HttpTransportError.unexpectedStatusCode(304)) {
+                _ = try transport.conditionalGet(url: url, maxBytes: 1024, ifNoneMatch: "tag\r\nInjected: yes")
+            }
+            #expect(MockURLProtocol.observedRequests.last?.value(forHTTPHeaderField: "If-None-Match") == nil)
+        }
+        #expect(PublisherUrls.validEtag(String(repeating: "a", count: 128)))
+        #expect(!PublisherUrls.validEtag(String(repeating: "a", count: 129)))
+        #expect(!PublisherUrls.validEtag("é"))
+        #expect(!PublisherUrls.validEtag(""))
+    }
+
+    @Test func germanFallbackPreservesHostedCacheOnFailureAndReplacesItOnSuccess() throws {
+        let root = try makeTempDir("hosted-catalog-german-fallback")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let hostedUrl = PublisherUrls.catalogIndexUrl(for: .de)
+        let hosted = hostedCatalog(.de, filename: "Hosted.gme")
+        let hostedFile = root.appendingPathComponent("catalog-v1-de_DE.json")
+        let csv = Data("248,1,https://cdn.ravensburger.de/db/applications/Seasons.gme,Seasons,64\n".utf8)
+        let direct = Data("""
+        {"products":[{"id":"49230","name":"Jahreszeiten","gameFiles":[{"fileName":"Seasons.gme"}]}]}
+        """.utf8)
+
+        let transport = StubHttpTransport()
+        transport.setPayload(hosted, for: hostedUrl)
+        let metadataDirectory = root.appendingPathComponent("book-metadata")
+        let library = LibraryStore(
+            directory: root, metadata: BookMetadataStore(directory: metadataDirectory, transport: transport),
+            transport: transport
+        )
+        #expect(try library.refresh().isEmpty)
+        #expect(library.catalog.map(\.filename) == ["Hosted.gme"])
+
+        _ = transport.state.withLock { $0.payloads.removeValue(forKey: hostedUrl) }
+        transport.setPayload(csv, for: Catalog.url)
+        #expect(try library.refresh() == [.de])
+        #expect(library.state.value.unavailableCatalogs == [.de])
+        #expect(library.catalog.map(\.filename) == ["Hosted.gme"])
+        #expect(library.book(filename: "Hosted.gme", id: 248)?.title == "de_DE")
+        #expect(try Data(contentsOf: hostedFile) == hosted)
+
+        transport.setPayload(direct, for: PublisherUrls.catalog)
+        #expect(try library.refresh().isEmpty)
+        #expect(library.state.value.unavailableCatalogs.isEmpty)
+        #expect(library.catalog.map(\.filename) == ["Seasons.gme"])
+        #expect(library.book(filename: "Seasons.gme", id: 248)?.title == "Jahreszeiten")
+        #expect(!FileManager.default.fileExists(atPath: hostedFile.path))
+        #expect(try Data(contentsOf: root.appendingPathComponent("catalog.csv")) == csv)
+        #expect(try Data(contentsOf: metadataDirectory.appendingPathComponent("catalog.json")) == direct)
+        #expect(transport.state.withLock { $0.downloadRequests } == [Catalog.url, Catalog.url])
+        #expect(transport.state.withLock { $0.conditionalRequests.map(\.url) } ==
+            [hostedUrl, hostedUrl, PublisherUrls.catalog, hostedUrl, PublisherUrls.catalog])
+
+        let offline = StubHttpTransport()
+        let restarted = LibraryStore(
+            directory: root, metadata: BookMetadataStore(directory: metadataDirectory, transport: offline),
+            transport: offline
+        )
+        restarted.load()
+        #expect(restarted.catalog == library.catalog)
+        #expect(restarted.book(filename: "Seasons.gme", id: 248)?.title == "Jahreszeiten")
+        #expect(try restarted.refreshIfStale().isEmpty)
+        #expect(offline.state.withLock { $0.conditionalRequests.isEmpty && $0.downloadRequests.isEmpty })
+    }
+
+    @Test func hostedCatalogRejectsRedirectToAnotherLocale() throws {
+        let root = try makeTempDir("hosted-catalog-redirect")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let french = PublisherUrls.catalogIndexUrl(for: .fr)
+        let dutch = PublisherUrls.catalogIndexUrl(for: .nl)
+        try MockURLProtocol.withMockHandler({ request in
+            let response = HTTPURLResponse(
+                url: request.url!, statusCode: 302, httpVersion: "HTTP/1.1", headerFields: ["Location": dutch]
+            )!
+            return (response, Data())
+        }) { config in
+            let transport = SecureHttpTransport(configuration: config)
+            let library = LibraryStore(
+                directory: root,
+                metadata: BookMetadataStore(directory: root.appendingPathComponent("book-metadata"), transport: transport),
+                transport: transport
+            )
+            let unavailable = try library.refresh(languages: [.fr])
+            #expect(unavailable == [.fr])
+            #expect(library.catalog.isEmpty)
+            #expect(MockURLProtocol.observedRequests.compactMap { $0.url?.absoluteString } == [french])
+        }
+    }
+
+    @Test func inactiveLocaleStillParticipatesInPenMatchingAndTapAmbiguity() throws {
+        let root = try makeTempDir("hosted-catalog-cross-locale")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let transport = StubHttpTransport()
+        transport.setPayload(hostedCatalog(.fr, filename: "Saisons.gme"), for: PublisherUrls.catalogIndexUrl(for: .fr))
+        transport.setPayload(hostedCatalog(.nl, filename: "Seizoenen.gme"), for: PublisherUrls.catalogIndexUrl(for: .nl))
+        let library = LibraryStore(
+            directory: root, metadata: BookMetadataStore(directory: root.appendingPathComponent("book-metadata"), transport: transport),
+            transport: transport
+        )
+
+        #expect(try library.refreshIfStale(languages: [.fr, .nl]).isEmpty)
+        #expect(library.catalog.map(\.filename) == ["Saisons.gme", "Seizoenen.gme"])
+        #expect(library.catalog.compactMap(library.entryLanguage) == [.fr, .nl])
+        library.setActiveLanguages([.nl])
+        #expect(library.state.value.activeLanguages == [.nl])
+        let dutch = try #require(library.catalog.first)
+        #expect(library.catalog == [dutch])
+        #expect(library.entryLanguage(dutch) == .nl)
+        let french = try #require(library.catalogEntry(filename: "SAISONS.GME", id: 248))
+        #expect(library.catalogEntry(filename: french.filename, id: 249) == nil)
+        #expect(library.book(filename: french.filename, id: 248)?.title == "fr_FR")
+        #expect(resolveTapRequests(audioIds: [248], catalog: library.cachedCatalog, installedFiles: []) ==
+            [.ambiguous(audioId: 248, candidates: [french, dutch])])
+        #expect(try library.refreshIfStale().isEmpty)
+        #expect(transport.state.withLock { $0.conditionalRequests.count } == 2)
     }
 
     @Test func libraryStoreRefreshesCsvAndCatalogAndEnforcesPageFreshness() throws {
@@ -1468,10 +1701,10 @@ struct TransferQueueTests {
             }
             #expect(library.catalog.isEmpty)
             #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("catalog.csv").path))
-            #expect(inner.state.withLock { $0.conditionalRequests.isEmpty })
+            #expect(inner.state.withLock { $0.conditionalRequests.map(\.url) } == [PublisherUrls.catalogIndexUrl(for: .de)])
         }
 
-        // 2. Cancel propagated into metadata.refresh throws TransferCancelledError instead of swallowing into metadataNotice.
+        // 2. Cancellation during fallback metadata fetch propagates without marking the catalog unavailable.
         do {
             let root = try makeTempDir("library-cancel-meta")
             defer { try? FileManager.default.removeItem(at: root) }
@@ -1500,7 +1733,9 @@ struct TransferQueueTests {
                 _ = try library.refresh(languages: [.de], cancel: token)
             }
             #expect(metadata.books.isEmpty)
-            #expect(library.state.value.metadataNotice == nil)
+            #expect(library.state.value.unavailableCatalogs.isEmpty)
+            #expect(library.catalog.isEmpty)
+            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("catalog.csv").path))
         }
     }
 
@@ -1830,11 +2065,12 @@ struct TransferQueueTests {
             _ = try library.refresh(languages: [.de], cancel: cancel)
         }
 
-        // Disk and in-memory catalog MUST both reflect the committed CSV, while metadata refresh was skipped.
+        // Both fallback sources were committed before the cancellation check.
         #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent("catalog.csv").path))
-        #expect(library.catalog.count == 1)
-        #expect(library.catalog.first?.filename == "Seasons.gme")
-        #expect(transport.state.withLock { $0.conditionalRequests.isEmpty })
+        #expect(library.catalog.map(\.filename) == ["Seasons.gme"])
+        #expect(library.book(filename: "Seasons.gme", id: 248)?.title == "Die Jahreszeiten")
+        #expect(transport.state.withLock { $0.conditionalRequests.map(\.url) } ==
+            [PublisherUrls.catalogIndexUrl(for: .de), PublisherUrls.catalog])
     }
 
     @Test func staleConnectionEpochRefusedOnWriteConfirmations() throws {

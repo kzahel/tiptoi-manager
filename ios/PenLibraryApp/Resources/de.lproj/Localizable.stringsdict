@@ -13,9 +13,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>ld</string>
 			<key>one</key>
-			<string>Verlagskatalog noch nicht verfügbar: %1$@.</string>
+			<string>Verlagskatalog konnte nicht aktualisiert werden: %1$@.</string>
 			<key>other</key>
-			<string>%2$ld Verlagskataloge noch nicht verfügbar: %1$@.</string>
+			<string>%2$ld Verlagskataloge konnten nicht aktualisiert werden: %1$@.</string>
 		</dict>
 	</dict>
 	<key>catalog_items</key>

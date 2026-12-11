@@ -13,9 +13,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>ld</string>
 			<key>one</key>
-			<string>Publisher catalog not available yet: %1$@.</string>
+			<string>Couldn’t refresh the publisher catalog: %1$@.</string>
 			<key>other</key>
-			<string>%2$ld publisher catalogs not available yet: %1$@.</string>
+			<string>Couldn’t refresh %2$ld publisher catalogs: %1$@.</string>
 		</dict>
 	</dict>
 	<key>catalog_items</key>

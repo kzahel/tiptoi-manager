@@ -46,9 +46,9 @@ publish the populated locale list, public book metadata and download records.
 The service supports gzip and weak ETags. It accepts no user or pen uploads
 and serves no audio or cover bytes. See the [v1 catalog contract](topics/book-metadata.md#read-only-catalog-service-d21).
 
-Android loads DE, FR, IT, NL and RU from v1. On a German hosted refresh failure,
-it tries the German CSV and anonymous German catalog directly from Ravensburger.
-The iOS MVP uses the direct German source.
+Android and iOS load DE, FR, IT, NL and RU from v1. On a German hosted refresh
+failure, both apps try the German CSV and anonymous German catalog directly
+from Ravensburger.
 
 ## Hard Invariants (Must Not Regress)
 

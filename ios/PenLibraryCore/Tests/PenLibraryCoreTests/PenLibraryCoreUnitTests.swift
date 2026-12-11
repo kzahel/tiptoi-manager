@@ -532,7 +532,12 @@ struct PenLibraryCoreUnitTests {
         #expect(CatalogLanguage.parseSet(nil) == [.de])
         #expect(CatalogLanguage.parseSet("it_IT, fr_fr") == [.fr, .it])
         #expect(CatalogLanguage.serializeSet([.it, .de, .fr]) == "de_DE,fr_FR,it_IT")
-        #expect(CatalogLanguage.onlySelectable([.fr, .it]) == [.de])
+        let all = Set(CatalogLanguage.allCases)
+        #expect(CatalogLanguage.allCases.map(\.code) == ["de_DE", "fr_FR", "it_IT", "nl_NL", "ru_RU"])
+        #expect(CatalogLanguage.parseSet(CatalogLanguage.serializeSet(all)) == all)
+        #expect(CatalogLanguage.parseSet("nl_NL,RU") == [.nl, .ru])
+        #expect(CatalogLanguage.onlySelectable(all) == all)
+        #expect(CatalogLanguage.onlySelectable([.fr, .it]) == [.fr, .it])
 
         // Product kind classification prefers categories and keeps demo titles as BOOK.
         for demoEntry in DemoLibrary.entries {
@@ -679,6 +684,23 @@ struct PenLibraryCoreUnitTests {
     }
 
     // MARK: - Review Finding Regressions (Blocking 1–6 & Minor 1–3)
+
+    @Test func regionalProductCategories() {
+        let categories: [(ProductKind, [String])] = [
+            (.book, ["Bücher", "Adventskalender", "Livres", "Boeken", "Libri", "КНИГИ"]),
+            (.game, ["Spiele", "Spielwelten", "Spielfiguren", "Puzzle", "Jeux", "Figurines", "Puzzles",
+                     "Spellen", "Speelfiguren", "Puzzels", "Giochi", "Animali", "Игры", "Пазлы"]),
+        ]
+        for (kind, labels) in categories {
+            for label in labels {
+                let book = BookInfo(
+                    article: "1", title: "Example", series: nil, description: "", shortDescription: "",
+                    ageFrom: nil, ageTo: nil, thumbUrl: nil, coverUrl: nil, audioFiles: [], categories: [label]
+                )
+                #expect(classifyProductKind(book: book, filename: "Example.gme", audioId: 1, inCatalog: true) == kind)
+            }
+        }
+    }
 
     @Test func atomicWriteHandlesConcurrentWritersAndRejectsDirectoriesAndSymlinks() async throws {
         let dir = try makeTempDir()

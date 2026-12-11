@@ -1,9 +1,8 @@
 # Publisher metadata and covers
 
-Android loads five locales from the D21 public catalog index. The German
+Android and iOS load five locales from the D21 public catalog index. The German
 station CSV and anonymous publisher catalog ([D17](../decisions.md)) remain
-the German fallback and the iOS MVP's catalog source until iOS gains D21
-support.
+the German fallback.
 
 When provided, product category labels take priority over title, series and
 filename clues in the M3 product-kind decision. Older metadata without
@@ -55,7 +54,7 @@ pages; their audio remains usable. A multi-edition match is labeled explicitly.
 
 ## Network and local caches
 
-On Android, startup loads cached catalogs from disk. Browse shows cached
+On Android and iOS, startup loads cached catalogs from disk. Browse shows cached
 entries for the active language selection. Pen-file metadata and tap-ID
 resolution use every cached locale, including inactive ones. An audio ID
 shared by several candidate files remains ambiguous.
@@ -69,7 +68,7 @@ shared by several candidate files remains ambiguous.
   cache is fresh for 24 hours after its last successful check. Explicit
   refresh checks every selected locale and sends validators for intact cache
   files. HTTP 304 advances the check time and keeps the payload bytes.
-- If the hosted German request or payload fails, Android tries both
+- If the hosted German request or payload fails, both apps try
   `https://cdn.ravensburger.de/db/tiptoi2.csv` and the anonymous
   `https://api.tiptoi.ravensburger.com/api/v2/catalog/de_DE`. A successful
   fallback saves `catalog.csv` and `book-metadata/catalog.json` before

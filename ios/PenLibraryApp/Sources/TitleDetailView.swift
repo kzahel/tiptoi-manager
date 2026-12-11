@@ -19,7 +19,7 @@ public struct TitleDetailView: View {
         let isDemo: Bool
     }
 
-    @State private var selectedEditionArticle: String?
+    @State private var selectedEdition: BookInfo?
     @State private var showEditionsSheet = false
     @State private var showCoverPhotoSheet = false
     @State private var showFileDetailsSheet = false
@@ -30,6 +30,11 @@ public struct TitleDetailView: View {
         self.route = route
     }
 
+    private func editionsForDisplay(filename: String, audioId: Int?) -> [BookInfo] {
+        var seen = Set<BookInfo>()
+        return model.displayBooks(filename: filename, audioId: audioId).filter { seen.insert($0).inserted }
+    }
+
     public var body: some View {
         let palette = PenPalette.forScheme(colorScheme)
         let state = model.sessionState
@@ -38,11 +43,10 @@ public struct TitleDetailView: View {
         let entry = resolved.entry
         let canonicalFilename = resolved.canonicalFilename
         let resolvedAudioId = resolved.resolvedAudioId
-        let editions = model.displayBooks(filename: canonicalFilename, audioId: resolvedAudioId)
+        let editions = editionsForDisplay(filename: canonicalFilename, audioId: resolvedAudioId)
         let selectedBook: BookInfo? = {
-            if let article = selectedEditionArticle,
-               let picked = editions.first(where: { $0.article == article }) {
-                return picked
+            if let selectedEdition, editions.contains(selectedEdition) {
+                return selectedEdition
             }
             return model.displayBook(filename: canonicalFilename, audioId: resolvedAudioId) ?? editions.first
         }()
@@ -210,8 +214,8 @@ public struct TitleDetailView: View {
         .sheet(isPresented: $showEditionsSheet) {
             EditionSwitcherSheet(
                 editions: editions,
-                selectedArticle: selectedBook?.article,
-                onSelect: { selectedEditionArticle = $0 }
+                selectedBook: selectedBook,
+                onSelect: { selectedEdition = $0 }
             )
         }
         .sheet(isPresented: $showCoverPhotoSheet) {
@@ -551,8 +555,8 @@ private struct EditionSwitcherSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     let editions: [BookInfo]
-    let selectedArticle: String?
-    let onSelect: (String) -> Void
+    let selectedBook: BookInfo?
+    let onSelect: (BookInfo) -> Void
 
     var body: some View {
         NavigationStack {
@@ -563,9 +567,9 @@ private struct EditionSwitcherSheet: View {
                         .foregroundStyle(.secondary)
                 }
                 Section {
-                    ForEach(editions, id: \.article) { book in
+                    ForEach(editions, id: \.self) { book in
                         Button {
-                            onSelect(book.article)
+                            onSelect(book)
                             dismiss()
                         } label: {
                             HStack {
@@ -577,7 +581,7 @@ private struct EditionSwitcherSheet: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                if book.article == selectedArticle {
+                                if book == selectedBook {
                                     Image(systemName: "checkmark")
                                         .foregroundStyle(.tint)
                                 }
@@ -703,9 +707,9 @@ private struct FileDetailsSheet: View {
                 }
 
                 if !editions.isEmpty {
-                    ForEach(editions, id: \.article) { book in
-                        let details = model.metadataStore.page(article: book.article)
-                        let pending = model.libraryState.pendingPublisherPages.contains(book.article)
+                    ForEach(editions, id: \.self) { book in
+                        let details = model.metadataStore.page(for: book)
+                        let pending = model.libraryState.pendingPublisherPages.contains(model.metadataStore.pageKey(for: book))
                         Section(book.title) {
                             detailRow(l10n.s("lib_publisher_article"), book.article)
                             detailRow(

@@ -57,6 +57,16 @@ public protocol HttpTransport: Sendable {
         cancel: any CancellationCheck
     ) throws -> PublisherResponse
 
+    func conditionalGet(
+        url: String,
+        maxBytes: Int,
+        allowUrl: @escaping @Sendable (String) -> Bool,
+        ifModifiedSince: String?,
+        ifNoneMatch: String?,
+        authorization: String?,
+        cancel: any CancellationCheck
+    ) throws -> PublisherResponse
+
     func downloadToFile(
         url: String,
         destination: URL,
@@ -69,6 +79,21 @@ public protocol HttpTransport: Sendable {
 }
 
 public extension HttpTransport {
+    func conditionalGet(
+        url: String,
+        maxBytes: Int,
+        allowUrl: @escaping @Sendable (String) -> Bool,
+        ifModifiedSince: String?,
+        ifNoneMatch _: String?,
+        authorization: String?,
+        cancel: any CancellationCheck
+    ) throws -> PublisherResponse {
+        try conditionalGet(
+            url: url, maxBytes: maxBytes, allowUrl: allowUrl,
+            ifModifiedSince: ifModifiedSince, authorization: authorization, cancel: cancel
+        )
+    }
+
     func get(
         url: String,
         maxBytes: Int,
@@ -90,6 +115,7 @@ public extension HttpTransport {
         maxBytes: Int,
         allowUrl: @escaping @Sendable (String) -> Bool = Content.isAllowedUrl,
         ifModifiedSince: String? = nil,
+        ifNoneMatch: String? = nil,
         cancel: any CancellationCheck = NoopCancellationCheck.none
     ) throws -> PublisherResponse {
         try conditionalGet(
@@ -97,6 +123,7 @@ public extension HttpTransport {
             maxBytes: maxBytes,
             allowUrl: allowUrl,
             ifModifiedSince: ifModifiedSince,
+            ifNoneMatch: ifNoneMatch,
             authorization: nil,
             cancel: cancel
         )
@@ -149,7 +176,7 @@ public extension HttpTransport {
             destination: staged,
             expectedSize: entry.size,
             maxBytes: entry.size,
-            allowUrl: Catalog.allowedUrl,
+            allowUrl: Catalog.allowedGmeUrl,
             cancel: cancel,
             progress: downloadProgress
         )
@@ -241,17 +268,36 @@ public final class SecureHttpTransport: HttpTransport, @unchecked Sendable {
         authorization: String?,
         cancel: any CancellationCheck
     ) throws -> PublisherResponse {
+        try conditionalGet(
+            url: url, maxBytes: maxBytes, allowUrl: allowUrl, ifModifiedSince: ifModifiedSince,
+            ifNoneMatch: nil, authorization: authorization, cancel: cancel
+        )
+    }
+
+    public func conditionalGet(
+        url: String,
+        maxBytes: Int,
+        allowUrl: @escaping @Sendable (String) -> Bool,
+        ifModifiedSince: String?,
+        ifNoneMatch: String?,
+        authorization: String?,
+        cancel: any CancellationCheck
+    ) throws -> PublisherResponse {
         try cancel.checkCancelled()
         guard Content.isAllowedUrl(url), allowUrl(url), let parsedURL = URL(string: url) else {
             throw HttpTransportError.disallowedUrl(url)
         }
         let validSince = ifModifiedSince.flatMap { PublisherUrls.validHttpDate($0) ? $0 : nil }
+        let validEtag = ifNoneMatch.flatMap { PublisherUrls.validEtag($0) ? $0 : nil }
         var request = URLRequest(url: parsedURL)
         request.httpMethod = "GET"
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
         if let validSince {
             request.setValue(validSince, forHTTPHeaderField: "If-Modified-Since")
+        }
+        if let validEtag {
+            request.setValue(validEtag, forHTTPHeaderField: "If-None-Match")
         }
         if let authorization {
             request.setValue(authorization, forHTTPHeaderField: "Authorization")
@@ -262,7 +308,7 @@ public final class SecureHttpTransport: HttpTransport, @unchecked Sendable {
             request: request,
             allowUrl: allowUrl,
             hadAuthorization: authorization != nil,
-            allowNotModified: validSince != nil,
+            allowNotModified: validSince != nil || validEtag != nil,
             expectedSize: nil,
             maxBytes: Int64(maxBytes),
             sink: collector,
@@ -270,10 +316,13 @@ public final class SecureHttpTransport: HttpTransport, @unchecked Sendable {
             progress: { _ in }
         )
 
-        if outcome.statusCode == 304 && validSince != nil {
-            return PublisherResponse(notModified: true, body: Data(), lastModified: outcome.lastModified)
-        }
-        return PublisherResponse(notModified: false, body: collector.data, lastModified: outcome.lastModified)
+        let notModified = outcome.statusCode == 304
+        return PublisherResponse(
+            notModified: notModified,
+            body: notModified ? Data() : collector.data,
+            lastModified: outcome.lastModified,
+            etag: outcome.etag
+        )
     }
 
     public func downloadToFile(
@@ -326,6 +375,7 @@ public final class SecureHttpTransport: HttpTransport, @unchecked Sendable {
     private struct ResponseOutcome: Sendable {
         let statusCode: Int
         let lastModified: String?
+        let etag: String?
         let bytesReceived: Int64
     }
 
@@ -483,6 +533,7 @@ public final class SecureHttpTransport: HttpTransport, @unchecked Sendable {
             var redirectCount = 0
             var statusCode: Int? = nil
             var lastModified: String? = nil
+            var etag: String? = nil
             var bytesReceived: Int64 = 0
             var recordedError: (any Error)? = nil
             var result: Result<ResponseOutcome, any Error>? = nil
@@ -598,6 +649,7 @@ public final class SecureHttpTransport: HttpTransport, @unchecked Sendable {
             state.withLock { s in
                 s.statusCode = code
                 s.lastModified = validLastMod
+                s.etag = http.value(forHTTPHeaderField: "ETag").flatMap { PublisherUrls.validEtag($0) ? $0 : nil }
             }
 
             if code == 304 && allowNotModified {
@@ -654,6 +706,7 @@ public final class SecureHttpTransport: HttpTransport, @unchecked Sendable {
                     s.result = .success(ResponseOutcome(
                         statusCode: code,
                         lastModified: s.lastModified,
+                        etag: s.etag,
                         bytesReceived: s.bytesReceived
                     ))
                 } else {

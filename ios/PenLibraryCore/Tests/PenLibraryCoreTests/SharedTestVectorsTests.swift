@@ -314,6 +314,28 @@ struct SharedTestVectorsTests {
             _ = try BookMetadataParser.parseCatalog(emptyJson)
         }
 
+        let v1 = try #require(root["catalogV1"] as? [String: Any])
+        let expectedLocale = try #require(v1["expectedLocale"] as? String)
+        let v1Data = try JSONSerialization.data(withJSONObject: try #require(v1["payload"] as? [String: Any]))
+        let hosted = try BookMetadataParser.parseCatalogV1(String(decoding: v1Data, as: UTF8.self), expectedLocale: expectedLocale)
+        #expect(hosted.locale == expectedLocale)
+        let fields = try #require(v1["payload"] as? [String: Any])
+        #expect(hosted.updatedAt == fields["updatedAt"] as? String)
+        #expect(hosted.sourceUpdatedAt == fields["sourceUpdatedAt"] as? String)
+        let v1Files = try #require(v1["expectedFiles"] as? [[String: Any]])
+        #expect(try v1Files.map(parseEntry) == hosted.entries)
+        let v1Books = try #require(v1["expectedBooks"] as? [[String: Any]])
+        #expect(try JSONDecoder().decode([BookInfo].self, from: JSONSerialization.data(withJSONObject: v1Books)) == hosted.books)
+        #expect(hosted.books.map(\.publisherUrl) == v1Books.compactMap { $0["publisherUrl"] as? String })
+        for invalid in try #require(v1["invalid"] as? [[String: Any]]) {
+            let name = try #require(invalid["name"] as? String)
+            let locale = try #require(invalid["expectedLocale"] as? String)
+            let data = try JSONSerialization.data(withJSONObject: try #require(invalid["payload"] as? [String: Any]))
+            #expect(throws: BookMetadataError.self, Comment(rawValue: name)) {
+                _ = try BookMetadataParser.parseCatalogV1(String(decoding: data, as: UTF8.self), expectedLocale: locale)
+            }
+        }
+
         let isbnCases = try #require(root["isbn"] as? [[String: Any]])
         for c in isbnCases {
             let val = try #require(c["value"] as? String)
@@ -322,21 +344,23 @@ struct SharedTestVectorsTests {
         }
 
         let allow = try #require(root["urlAllowlists"] as? [String: Any])
-        for c in try #require(allow["catalogDownload"] as? [[String: Any]]) {
-            let url = try #require(c["url"] as? String)
-            #expect(Catalog.allowedUrl(url) == (c["allowed"] as? Bool), Comment(rawValue: url))
-        }
-        for c in try #require(allow["publisherCatalog"] as? [[String: Any]]) {
-            let url = try #require(c["url"] as? String)
-            #expect(PublisherUrls.catalog(url) == (c["allowed"] as? Bool), Comment(rawValue: url))
-        }
-        for c in try #require(allow["publisherImage"] as? [[String: Any]]) {
-            let url = try #require(c["url"] as? String)
-            #expect(PublisherUrls.image(url) == (c["allowed"] as? Bool), Comment(rawValue: url))
-        }
-        for c in try #require(allow["publisherPage"] as? [[String: Any]]) {
-            let url = try #require(c["url"] as? String)
-            #expect(PublisherUrls.page(url) == (c["allowed"] as? Bool), Comment(rawValue: url))
+        let validators: [(String, (String) -> Bool)] = [
+            ("catalogDownload", Catalog.allowedUrl),
+            ("hostedCatalog", PublisherUrls.catalogIndex),
+            ("gmeDownload", Catalog.allowedGmeUrl),
+            ("publisherCatalog", PublisherUrls.catalog),
+            ("publisherImage", PublisherUrls.image),
+            ("publisherPage", PublisherUrls.page),
+        ]
+        for (key, validator) in validators {
+            for c in try #require(allow[key] as? [[String: Any]]) {
+                let url = try #require(c["url"] as? String)
+                let allowed = try #require(c["allowed"] as? Bool)
+                #expect(validator(url) == allowed, Comment(rawValue: "\(key): \(url)"))
+                if allowed {
+                    #expect(Content.isAllowedUrl(url), Comment(rawValue: url))
+                }
+            }
         }
 
         let unicode = try #require(root["unicodeParity"] as? [String: Any])

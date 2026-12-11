@@ -19,7 +19,7 @@ public struct LibraryView: View {
         let palette = PenPalette.forScheme(colorScheme)
         let built = model.buildLibraryRows()
         let rows = built.rows
-        let liveSelected = model.catalogLanguages.contains(where: \.liveSupported)
+        let unavailable = model.libraryState.unavailableCatalogs.intersection(model.catalogLanguages)
 
         VStack(spacing: 0) {
             // Fixed search + filter header
@@ -74,19 +74,13 @@ public struct LibraryView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    if let notice = model.libraryState.metadataNotice, !model.sessionState.demoMode {
+                    if !unavailable.isEmpty && !model.sessionState.demoMode {
                         HStack(spacing: 10) {
                             Image(systemName: "exclamationmark.triangle.fill")
                                 .foregroundStyle(palette.onSecondaryContainer)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(l10n.s("lib_metadata_notice_title"))
-                                    .font(.caption.weight(.bold))
-                                    .foregroundStyle(palette.onSecondaryContainer)
-                                Text(notice)
-                                    .font(.caption2)
-                                    .foregroundStyle(palette.onSecondaryContainer)
-                                    .lineLimit(2)
-                            }
+                            Text(l10n.catalogUnavailableMessage(unavailable))
+                                .font(.caption)
+                                .foregroundStyle(palette.onSecondaryContainer)
                             Spacer()
                             Button(l10n.s("ios_retry")) {
                                 model.refreshCatalog()
@@ -96,15 +90,6 @@ public struct LibraryView: View {
                         }
                         .padding(12)
                         .background(palette.secondaryContainer, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    }
-
-                    if !liveSelected && !model.sessionState.demoMode {
-                        Text(l10n.s("lib_live_hidden_notice"))
-                            .font(.footnote)
-                            .foregroundStyle(palette.onSurfaceVariant)
-                            .padding(12)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(palette.surfaceContainerLow, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
 
                     if model.libraryState.catalog.isEmpty && rows.isEmpty && !model.sessionState.demoMode {
@@ -264,7 +249,7 @@ public struct LibraryView: View {
                         .lineLimit(2)
                         .multilineTextAlignment(.leading)
 
-                    Text("\(l10n.productKindLabel(item.productKind)) · \(l10n.formatBytes(item.size))")
+                    Text(catalogRowLabel(for: item))
                         .font(.caption2)
                         .foregroundStyle(palette.onSurfaceVariant)
                         .lineLimit(1)
@@ -302,13 +287,9 @@ public struct LibraryView: View {
                             .foregroundStyle(palette.onSurface)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
-                        HStack(spacing: 6) {
-                            Text(l10n.productKindLabel(item.productKind))
-                            Text("·")
-                            Text(l10n.formatBytes(item.size))
-                        }
-                        .font(.caption)
-                        .foregroundStyle(palette.onSurfaceVariant)
+                        Text(catalogRowLabel(for: item))
+                            .font(.caption)
+                            .foregroundStyle(palette.onSurfaceVariant)
                         statusBadge(for: item)
                     }
                     Spacer(minLength: 4)
@@ -323,6 +304,15 @@ public struct LibraryView: View {
         }
         .padding(10)
         .background(palette.surfaceContainerLow, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private func catalogRowLabel(for item: LibraryRowItem) -> String {
+        var parts = [l10n.productKindLabel(item.productKind), l10n.formatBytes(item.size)]
+        if model.catalogLanguages.count > 1, let entry = item.catalogEntry,
+           let language = model.libraryState.entryLanguages[entry] {
+            parts.insert(language.rawValue, at: 0)
+        }
+        return parts.joined(separator: " · ")
     }
 
     @ViewBuilder
@@ -409,16 +399,15 @@ public struct CatalogLanguagesSheet: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(l10n.f("lib_language_row_1_s_2_s", l10n.catalogLanguageName(lang), lang.rawValue))
                                         .foregroundStyle(palette.onSurface)
-                                    Text(lang.liveSupported ? l10n.s("lib_feed_live") : l10n.s("lib_feed_pending"))
+                                    Text(l10n.s("lib_feed_live"))
                                         .font(.caption)
-                                        .foregroundStyle(lang.liveSupported ? palette.success : palette.onSurfaceVariant)
+                                        .foregroundStyle(palette.success)
                                 }
                                 Spacer()
                                 Image(systemName: isOn ? "checkmark.square.fill" : "square")
-                                    .foregroundStyle(lang.liveSupported ? palette.primary : palette.outline)
+                                    .foregroundStyle(palette.primary)
                             }
                         }
-                        .disabled(!lang.liveSupported)
                         .accessibilityIdentifier("catalogLang.row.\(lang.rawValue)")
                     }
                 }
@@ -450,7 +439,6 @@ public struct CatalogLanguagesSheet: View {
     }
 
     private func toggle(_ lang: CatalogLanguage) {
-        guard lang.liveSupported else { return }
         if selected.contains(lang) {
             if selected.count <= 1 {
                 warning = l10n.s("lib_last_language")

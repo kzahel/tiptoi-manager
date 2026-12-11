@@ -142,25 +142,49 @@ public func hasInstallSpace(free: Int64?, size: Int64, requiredReserve: Int64? =
 }
 
 public enum Content {
-    /// Strict Ravensburger HTTPS allowlist across all supported endpoints:
-    /// audio CDN (`cdn.ravensburger.de`), anonymous publisher catalog
-    /// (`api.tiptoi.ravensburger.com/api/v2/catalog/de_DE`), publisher cover images
-    /// (`cdn.ravensburger.de/images/...`, `ravensburger.cloud/images/...`), and
-    /// German publisher product pages (`www.ravensburger.de/de-DE/pdp/...` or `/<digits>/product.html`).
+    /// Publisher download hosts, direct and hosted catalog endpoints, and publisher images and pages.
     public static func isAllowedUrl(_ value: String) -> Bool {
         Catalog.allowedUrl(value) ||
             PublisherUrls.catalog(value) ||
+            PublisherUrls.catalogIndex(value) ||
             PublisherUrls.image(value) ||
             PublisherUrls.page(value)
+    }
+}
+
+struct CatalogFileKey: Hashable {
+    let id: Int
+    let filename: RawStringKey
+    let version: RawStringKey
+    let url: RawStringKey
+}
+
+extension CatalogEntry {
+    var fileKey: CatalogFileKey {
+        CatalogFileKey(id: id, filename: RawStringKey(filename), version: RawStringKey(version), url: RawStringKey(url))
     }
 }
 
 public enum Catalog {
     public static let url = "https://cdn.ravensburger.de/db/tiptoi2.csv"
 
+    private static let gmePaths = [
+        "cdn.ravensburger.de": "/db/applications/",
+        "files.tiptoi.ravensburger.cloud": "/applications/",
+    ]
+
     public static func allowedUrl(_ value: String) -> Bool {
-        guard let components = strictHttpsComponents(value) else { return false }
-        return components.host?.rawScalarEqual("cdn.ravensburger.de") == true
+        guard let host = strictHttpsComponents(value)?.host else { return false }
+        return gmePaths[host] != nil
+    }
+
+    public static func allowedGmeUrl(_ value: String) -> Bool {
+        guard let components = strictHttpsComponents(value),
+              let host = components.host, let prefix = gmePaths[host],
+              components.percentEncodedQuery == nil, components.hasSafePublisherPath
+        else { return false }
+        let path = components.percentEncodedPath
+        return path.hasRawPrefix(prefix) && path.hasAsciiCaseInsensitiveSuffix(".gme")
     }
 
     /// RFC 4180-style CSV parser preserving quoted commas, escaped quotes, and embedded newlines.
@@ -215,38 +239,21 @@ public enum Catalog {
         return try parse(text)
     }
 
-    private struct CatalogRowKey: Hashable {
-        let id: Int
-        let filename: RawStringKey
-        let version: RawStringKey
-        let url: RawStringKey
-    }
-
     public static func parse(_ text: String) throws -> [CatalogEntry] {
         let parsedRows = try rows(text)
         var entries: [CatalogEntry] = []
-        var seen = Set<CatalogRowKey>()
+        var seen = Set<CatalogFileKey>()
 
         for row in parsedRows {
             guard row.count == 5 else { continue }
             guard let id = Int(row[0]), let size = Int64(row[4]) else { continue }
             guard ((1...999).contains(id) || id == 14999), (28...2_000_000_000).contains(size) else { continue }
-            guard allowedUrl(row[2]),
-                  let components = strictHttpsComponents(row[2])
-            else { continue }
-            let path = components.path
-            guard path.hasRawPrefix("/db/applications/"), path.hasAsciiCaseInsensitiveSuffix(".gme") else { continue }
+            guard allowedGmeUrl(row[2]) else { continue }
             let rawFilename = row[3]
             let filename = rawFilename.hasAsciiCaseInsensitiveSuffix(".gme") ? rawFilename : "\(rawFilename).gme"
             guard safeFilename(filename) else { continue }
             let entry = CatalogEntry(id: id, version: row[1], url: row[2], filename: filename, size: size)
-            let dedupKey = CatalogRowKey(
-                id: entry.id,
-                filename: RawStringKey(entry.filename),
-                version: RawStringKey(entry.version),
-                url: RawStringKey(entry.url)
-            )
-            if seen.insert(dedupKey).inserted {
+            if seen.insert(entry.fileKey).inserted {
                 entries.append(entry)
             }
         }
@@ -342,6 +349,8 @@ func strictHttpsComponents(_ value: String) -> URLComponents? {
     let authorityEnd = scalars[authorityStart...].firstIndex(where: { $0 == "/" || $0 == "?" || $0 == "#" }) ?? scalars.endIndex
     let authority = scalars[authorityStart..<authorityEnd]
     guard !authority.isEmpty else { return nil }
+    let rawPath = scalars[authorityEnd...].prefix { $0 != "?" && $0 != "#" }
+    guard !rawPath.contains("["), !rawPath.contains("]") else { return nil }
     // Reject userInfo, percent-encoding, and any non-ASCII (e.g. fullwidth hostnames before IDNA normalization).
     for scalar in authority {
         if scalar.value >= 0x80 || scalar == "@" || scalar == "%" {
@@ -353,11 +362,7 @@ func strictHttpsComponents(_ value: String) -> URLComponents? {
     if let colon = authority.firstIndex(of: ":") {
         let hostSlice = authority[..<colon]
         let portSlice = authority[authority.index(after: colon)...]
-        guard !hostSlice.isEmpty, !portSlice.isEmpty else { return nil }
-        guard portSlice.allSatisfy({ $0.value >= 0x30 && $0.value <= 0x39 }) else { return nil }
-        guard let parsedPort = Int(String(portSlice)), (1...65_535).contains(parsedPort), parsedPort == 443 else {
-            return nil
-        }
+        guard !hostSlice.isEmpty, portSlice.elementsEqual("443".unicodeScalars) else { return nil }
         rawAuthorityHost = String(hostSlice)
     } else {
         rawAuthorityHost = String(authority)
@@ -378,6 +383,40 @@ func strictHttpsComponents(_ value: String) -> URLComponents? {
           rawAuthorityHost.rawScalarEqual(host)
     else { return nil }
     return components
+}
+
+extension URLComponents {
+    var hasSafePublisherPath: Bool {
+        let rawPath = percentEncodedPath
+        let lowerPath = rawPath.lowercased()
+        guard !lowerPath.contains("%2f"), !lowerPath.contains("%5c") else { return false }
+        let decoded = rawPath.removingPercentEncoding ?? decodePublisherPath(rawPath)
+        let segments = decoded.unicodeScalars.split(separator: "/")
+        return !segments.contains { $0.elementsEqual(".".unicodeScalars) || $0.elementsEqual("..".unicodeScalars) } &&
+            !decoded.unicodeScalars.contains { $0 == "\\" || $0.value < 32 || (127...159).contains($0.value) }
+    }
+}
+
+/// Java URI decodes invalid UTF-8 with replacement characters. Still check the full decoded path,
+/// since an invalid byte must not mask an encoded control character or dot segment elsewhere.
+private func decodePublisherPath(_ rawPath: String) -> String {
+    let source = rawPath.utf8
+    var bytes: [UInt8] = []
+    var index = source.startIndex
+    while index < source.endIndex {
+        if source[index] == 37 {
+            let start = source.index(after: index)
+            let end = source.index(start, offsetBy: 2, limitedBy: source.endIndex) ?? source.endIndex
+            if let byte = UInt8(String(decoding: source[start..<end], as: UTF8.self), radix: 16) {
+                bytes.append(byte)
+                index = end
+                continue
+            }
+        }
+        bytes.append(source[index])
+        source.formIndex(after: &index)
+    }
+    return String(decoding: bytes, as: UTF8.self)
 }
 
 /// Matches Kotlin `Char.isWhitespace()` (`Character.isWhitespace(c) || Character.isSpaceChar(c)`):
