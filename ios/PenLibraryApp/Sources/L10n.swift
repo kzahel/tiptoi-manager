@@ -286,7 +286,7 @@ public struct L10n: @unchecked Sendable {
         case .failed:
             return transferError(item) ?? s("msg_operation_failed_reconnect_and_try_again")
         case .canceled:
-            return s("ios_cancel_transfer")
+            return s("ui_transfer_canceled")
         case .completed, .queued, .running:
             return transferStage(item)
         }
@@ -339,7 +339,7 @@ public struct L10n: @unchecked Sendable {
         case .restoredVerified:
             return s("msg_restored_and_read_back_verified_phone_backup_retained")
         case .canceled:
-            return s("ios_cancel_transfer")
+            return s("ui_transfer_canceled")
         }
     }
 }

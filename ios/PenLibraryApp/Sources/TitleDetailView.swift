@@ -199,7 +199,7 @@ public struct TitleDetailView: View {
                 }
             }
             .padding(16)
-            .padding(.bottom, model.transferSnapshot.isBusy ? 72 : 20)
+            .padding(.bottom, model.transferSnapshot.isBusy ? 108 : 20)
         }
         .background(palette.background)
         .navigationTitle(l10n.s("label_book_details"))
@@ -383,6 +383,7 @@ public struct TitleDetailView: View {
                     } label: {
                         Label(l10n.s("lib_restore_offline"), systemImage: "arrow.counterclockwise.circle.fill")
                             .fontWeight(.semibold)
+                            .foregroundStyle(palette.onPrimary)
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
@@ -403,6 +404,7 @@ public struct TitleDetailView: View {
                     } label: {
                         Label(l10n.f("lib_put_on_pen_1_s", l10n.formatBytes(entry.size)), systemImage: "arrow.down.to.line")
                             .fontWeight(.semibold)
+                            .foregroundStyle(palette.onPrimary)
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
@@ -448,6 +450,7 @@ public struct TitleDetailView: View {
                     } label: {
                         Label(l10n.s("lib_queue_for_next_connect"), systemImage: "clock.badge.plus")
                             .fontWeight(.semibold)
+                            .foregroundStyle(model.sessionState.viewedProfile != nil ? palette.onPrimary : palette.onSurfaceVariant)
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)

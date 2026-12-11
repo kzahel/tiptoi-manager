@@ -1,12 +1,12 @@
 # Architecture
 
-Status: **contract** for `v0.3.0`, with **target** seams marked
-explicitly for later slices. Updated: **2026-12-05**.
+Status: **contract** for Android `v0.3.0` and iOS MVP `v0.4.0`, with **target** seams marked
+explicitly for later slices. Updated: **2026-12-11**.
 
-Pen Library is an offline-first, account-free Android USB manager for tiptoi
-pens (`io.github.kzahel.tiptoimanager`, `.debug` for previews). All state—pen
-profiles, inventories, selections, cached catalogs, covers, downloads, and
-pen-removal backups—lives locally on the phone.
+Pen Library is an offline-first, account-free USB manager for tiptoi pens on
+Android and iOS (`io.github.kzahel.tiptoimanager`, `.debug` for Android
+previews). All state—pen profiles, inventories, selections, cached catalogs,
+covers, downloads, and pen-removal backups—lives locally on the phone.
 
 ## Android Structure
 
@@ -24,6 +24,16 @@ in one package plus the Compose `ui` subpackage:
 | **Transfers** | `BookTransfers.kt`, `TransferQueue.kt`, `TransferCancellation.kt`, `TransferService.kt` | FIFO content transfers on one worker, cooperative cancellation through network and storage, in-memory outcomes, and an Android data-sync foreground service. |
 | **Compose UI** | `ui/Theme.kt`, `ui/StateBridge.kt`, `ui/Routes.kt`, `ui/Components.kt`, `ui/Icons.kt`, `ui/BookCover.kt`, `ui/PenScreenModel.kt`, `ui/PenWidgets.kt`, `ui/PenCopy.kt`, `ui/ConnectWizardScreen.kt`, `ui/PenHomeScreen.kt`, `ui/PenStorageScreen.kt`, `ui/LibraryScreenModel.kt`, `ui/LibraryCopy.kt`, `ui/LibraryScreen.kt`, `ui/CatalogLanguagesSheet.kt`, `ui/TitleDetailScreen.kt`, `ui/TitleDetailSheets.kt`, `ui/SyncReviewModel.kt`, `ui/SyncReviewScreen.kt`, `ui/MoreScreenModel.kt`, `ui/MoreScreen.kt`, `ui/HelpAboutScreen.kt`, `ui/MoreCopy.kt`, `ui/PenLibraryApp.kt` | Pen Library Material 3 light/dark theme, `ObservableState` → Compose `State` bridge, typed routes, headless `AppNavigator` and its saved-state codec, shared bottom sheets, covers, transfer pill/sheet and 3-tab scaffold; the Pen, Library, Sync Review, More and Help & about screens rendered from Compose-free models; and `PenLibraryApp` with its activity-scoped `AppController`, which wires every route to `ManagerApp`. |
 | **Activity** | `MainActivity.kt` | Thin `ComponentActivity` host: `setContent { PenLibraryTheme { PenLibraryApp } }`, ActivityResult launchers (USB folder grant, local `.gme`, cover photo, notification permission), the transfer-notification intent, connection probe and wizard USB polling, keep-screen-on and edge-to-edge system bars. No `View` trees or platform dialogs. |
+
+## iOS Structure
+
+Swift sources mirror the same domain contracts and safety invariants under `ios/`
+([D20](decisions.md), [iOS host](topics/ios-host.md)):
+
+| Layer | Location | Responsibility |
+| --- | --- | --- |
+| **Pure core & storage (`PenLibraryCore`)** | `ios/PenLibraryCore/Sources/PenLibraryCore/` | Swift Package implementing `.tiptoi.log` read-only parsing/salted serial hashing (`TiptoiLog.swift`), GME header & trailing checksum validation (`GmeFormat.swift`), CSV & anonymous `de_DE` catalog/metadata (`Content.swift`, `BookMetadata.swift`, `LibraryStore.swift`), bounded cover cache & local overrides (`CoverCache.swift`, `CoverOverrides.swift`), headless decisions (`UiDecisions.swift`), POSIX/security-scoped volume & safety core (`PosixPenVolume.swift`, `PenStorageCore.swift`, `BookmarkStore.swift`), profile/session/phone stores, `TransferQueue`, `BookTransferCoordinator`, and `LocalUsageStats`. Locked to Android via `shared/test-vectors/`. |
+| **SwiftUI MVP (`PenLibraryApp`)** | `ios/PenLibraryApp/Sources/` (`ios/project.yml`) | `xcodegen`-generated iOS 17+ SwiftUI 3-tab app (`Pen`, `Library`, `More`), `@Observable` `AppModel` coordinator, `UIKitExecutionHooks` (`isIdleTimerDisabled` + `beginBackgroundTask`), real `UIDocumentPickerViewController` + `.fileImporter` bridges, Light/Dark `PenPalette`, live EN/DE/FR/IT `L10n` synced via `scripts/ios_i18n.py`, and bundled offline `THIRD_PARTY_NOTICES.md`. |
 
 ## Hard Invariants (Must Not Regress)
 

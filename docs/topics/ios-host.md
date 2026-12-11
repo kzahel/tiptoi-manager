@@ -1,10 +1,14 @@
 # iOS host & USB storage
 
-Status: **M4 Slice 1 complete (2026-12-09)** — physical USB mounting,
-`UIDocumentPickerViewController` grant, hidden `.tiptoi.log` & `.gme` scanning,
-capacity queries, verified 1 MiB staged write/rename/cleanup, security-scoped
-bookmark persistence across both app cold relaunch and physical unplug/replug,
-and idle-timer/background-task APIs all passed on real hardware.
+Status: **M4 Slices 1, 2, and 3.1–3.4 complete (2026-12-11)** — physical USB
+hardware spike passed (2026-12-09), native Swift core (`PenLibraryCore`) +
+SwiftUI MVP (`PenLibraryApp`) implemented with shared test vectors, and
+non-pen physical iPhone SE (iOS 27.2.1) verification passed including real
+Files picker, zero-tap bookmark reconnect, APFS `F_NOCACHE` + `RENAME_EXCL`,
+live anonymous catalog, EN/DE/FR/IT, Light/Dark, and Liquid Glass UI fixes.
+**Remaining:** end-to-end `PenLibraryApp` verification with an attached physical
+tiptoi pen (external FAT32/`userfsd` rename fallback + physical audio playback)
+and TestFlight / App Store release provenance.
 
 Related: [`../milestones/m4-ios-spike-and-app.md`](../milestones/m4-ios-spike-and-app.md),
 [`../acceptance.md`](../acceptance.md), [`../architecture.md`](../architecture.md).
@@ -51,6 +55,53 @@ device:
 - **Free-space API:** Use `URLResourceKey.volumeAvailableCapacityKey` (cross-checked with `statfs`), never `volumeAvailableCapacityForImportantUsageKey` (returns `0` on `userfsd` external FAT32 drives).
 - **Read-back cache bypass:** `Data(contentsOf:options: .uncached)` does not prevent kernel/userfsd buffer cache hits right after a staged write on external USB storage. Use POSIX `open` + `fcntl(fd, F_NOCACHE, 1)` when streaming SHA-256 read-back verification.
 - **UI automation on iOS 27:** Liquid Glass navigation/toolbar chrome causes XCTest semantic hit-testing to flag list cells and SwiftUI controls inside `NavigationStack` / `UIDocumentPickerViewController` as `[covered]`. Keep real-device test scripts able to fall back to frame-derived coordinate taps.
+
+## Slice 3 architecture & verification (2026-12-11)
+
+- **Modules & build:**
+  - `ios/PenLibraryCore`: pure Swift Package implementing `.tiptoi.log` parsing
+    and salted serial hashing, GME header/checksum validation, Ravensburger CSV
+    and anonymous `de_DE` metadata/cover caching, `PosixPenVolume` /
+    `PenStorageCore`, `PenProfilesStore`, `PenSessionStore`, `PhoneStorageStore`,
+    `BookmarkStore`, `TransferQueue`, `BookTransferCoordinator`, and
+    `LocalUsageStats`, locked to Android via shared JSON test vectors in
+    `shared/test-vectors/`.
+  - `ios/PenLibraryApp`: SwiftUI 3-tab app (`Pen`, `Library`, `More`, version
+    `0.4.0`) generated from `ios/project.yml` via `xcodegen`, with EN/DE/FR/IT
+    live language switching synchronized by `scripts/ios_i18n.py`.
+  - **Signing hygiene:** `ios/BaseSigning.xcconfig` keeps `DEVELOPMENT_TEAM`
+    empty in Git and optionally includes gitignored `ios/LocalSigning.xcconfig`
+    (or accepts `DEVELOPMENT_TEAM=<team>` via `xcodebuild` CLI flags). Never
+    commit Apple Team IDs, signing certificates, or device UDIDs.
+- **Non-overwriting rename contract in `PosixPenVolume`:**
+  - Pins the volume root directory descriptor (`open(root, O_RDONLY | O_DIRECTORY)`)
+    and binds every handle to `(mountToken, st_dev, st_ino, name)`.
+  - Uses `renameatx_np(..., RENAME_EXCL)` as the atomic primary primitive
+    (required on APFS/HFS+/local POSIX filesystems, which fail closed on
+    `ENOTSUP`/`EINVAL`).
+  - Only on external FAT32/`userfsd` filesystems (`msdos`, `exfat`, `userfs`,
+    `lifs`) where `RENAME_EXCL` and `linkat` are unsupported, falls back under
+    `mutationLock` + `NSFileCoordinator` after `fstatat(ENOENT)`,
+    case-insensitive directory scan, and stage `(st_dev, st_ino)` recheck.
+- **iOS 27 SE (`375×667 pt`) verification notes:**
+  - Verified on physical iPhone SE (iOS 27.2.1) without a physical pen attached
+    (synthetic disposable folder in `Documents/` picked via real
+    `UIDocumentPickerViewController`; see
+    [`../acceptance.md`](../acceptance.md#m4-slice-34--physical-iphone-se-verification-without-physical-pen--2026-12-11)).
+  - Liquid Glass floating tab bars sit taller than pre-iOS-26 bars; docked
+    overlays (`StatusBannerView` and `FloatingTransferPill`) apply `92 pt`
+    bottom clearance on iOS 26+.
+  - `BookCoverView` wraps image overlays in `Color.clear.overlay { ... }.clipped()`
+    so landscape Ravensburger game/puzzle boxes never blow out grid columns or
+    adjacent list rows.
+  - Compact-height sheets (`AppLanguageSheet`, `CatalogLanguagesSheet`,
+    `DestructiveConfirmSheet`) provide `.large` (and `.fraction(0.72)` for the
+    5-option language sheet) so nothing clips on SE screens.
+- **Remaining physical-pen checks:** Run `PenLibraryApp` end-to-end against a
+  physical 4th-gen tiptoi pen over powered Lightning-to-USB-3 (and optionally
+  USB-C iPhone/iPad) to confirm external FAT32/`userfsd` rename fallback,
+  `F_NOCACHE` USB 2.0 transfer speed, unplug + real audio playback, and
+  second-pen multi-pen flows.
 
 ## Hardware invariants carried from Android
 

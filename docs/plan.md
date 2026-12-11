@@ -1,6 +1,6 @@
 # Pen Library Plan
 
-Updated: **2026-12-09**. Active and queued plans live in
+Updated: **2026-12-11**. Active and queued plans live in
 [`milestones/`](milestones/), finished plans in
 [`milestones/archive/`](milestones/archive/), architecture and invariants in
 [`architecture.md`](architecture.md), subsystem contracts in
@@ -15,7 +15,7 @@ and open defects/limitations in [`../gaps/`](../gaps/README.md).
 | **M1 Hardening, Storage Seam & Virtual USB Testing** | **Landed** (Slices 1–4 merged; 82 JVM tests, Android 35 virtual-USB SAF CI suite, foreground `TransferQueue`, FR/IT & cover audit) | [archive](milestones/archive/m1-hardening-and-virtual-usb.md) · [architecture](architecture.md) · [acceptance](acceptance.md) |
 | **M2 Interactive UX/UI Mocks & Design Baseline** | **Baseline approved** (2026-12-05) and implemented by M3 — 3-tab navigation, guided connect, covers, dark mode, progressive multi-pen | [m2](milestones/m2-ux-mocks-and-baseline.md) · [navigation](topics/navigation.md) |
 | **M3 Modern Compose UI, Library Covers & DE/FR/IT/EN** | **Implemented** (Slices 1–6 on `main`, Slice 7 in the working tree, 2026-12-05). 181 JVM and 118 Android JUnit tests passed. **Open** — physical Pixel + 4th-gen pen read/write/playback through Compose, household single-pen re-test, and usable FR/IT publisher feeds. | [m3](milestones/m3-compose-ui-covers-and-i18n.md) · [acceptance](acceptance.md#m3-final-compose-audit--2026-12-05) · [metadata](topics/book-metadata.md) |
-| **M4 iOS Hardware Spike & App** | **Slices 1 & 2 complete (2026-12-09)** — physical iPhone SE + powered Lightning-to-USB-3 adapter passed all USB/picker/dotfile/write/zero-tap unplug-replug bookmark checks; decided native Swift core + shared test vectors ([D20](decisions.md)); Slice 3 iOS MVP next | [m4](milestones/m4-ios-spike-and-app.md) · [ios-host](topics/ios-host.md) · [acceptance](acceptance.md) |
+| **M4 iOS Hardware Spike & App** | **Slices 1, 2 & 3.1–3.4 complete (2026-12-11)** — `PenLibraryCore` + SwiftUI MVP `PenLibraryApp` (EN/DE/FR/IT, Light/Dark) verified on iOS Simulator and physical iPhone SE (iOS 27.2.1) without pen (real Files picker, zero-tap bookmark reconnect, APFS `F_NOCACHE`/`RENAME_EXCL`, live DE catalog, backup/restore, cancel). **Open** — physical-pen E2E + audio playback and TestFlight / App Store provenance | [m4](milestones/m4-ios-spike-and-app.md) · [ios-host](topics/ios-host.md) · [acceptance](acceptance.md) |
 | **Growth & Support Prompts** | **Queued soon** — gentle Play review, partner/friend share, and optional support prompts gated on real-pen install success (`LocalUsageStats` on-device counters landed) | [backlog](milestones/backlog.md#next-up-near-term) · [architecture](architecture.md) |
 | **Backlog** | **Deferred** — Guest/party quick-load, missing-book tap auto-load, custom print-out kits, `libaums` fallback | [backlog](milestones/backlog.md) · [custom books](topics/custom-books.md) |
 

@@ -125,7 +125,7 @@ public struct PhoneStorageView: View {
                                 .foregroundStyle(palette.onSurfaceVariant)
                             HStack(spacing: 10) {
                                 if canRestore {
-                                    Button(l10n.s("ios_restore_button")) {
+                                    Button {
                                         if let target = model.capturePenTarget() {
                                             pendingRestoreBackup = PendingBackupRestore(
                                                 id: backup.directory.path,
@@ -134,6 +134,10 @@ public struct PhoneStorageView: View {
                                                 target: target
                                             )
                                         }
+                                    } label: {
+                                        Text(l10n.s("ios_restore_button"))
+                                            .fontWeight(.semibold)
+                                            .foregroundStyle(palette.onPrimary)
                                     }
                                     .buttonStyle(.borderedProminent)
                                     .tint(palette.primary)

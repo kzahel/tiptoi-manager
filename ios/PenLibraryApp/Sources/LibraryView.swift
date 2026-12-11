@@ -137,7 +137,7 @@ public struct LibraryView: View {
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.bottom, model.transferSnapshot.isBusy ? 80 : 20)
+                .padding(.bottom, model.transferSnapshot.isBusy ? 108 : 20)
             }
         }
         .background(palette.background)
@@ -220,9 +220,11 @@ public struct LibraryView: View {
             } label: {
                 if model.isRefreshingCatalog {
                     ProgressView()
+                        .tint(palette.onPrimary)
                 } else {
                     Text(l10n.s("ios_load_catalog"))
                         .fontWeight(.semibold)
+                        .foregroundStyle(palette.onPrimary)
                 }
             }
             .buttonStyle(.borderedProminent)
@@ -360,6 +362,7 @@ public struct LibraryView: View {
                     Image(systemName: item.isQueued ? "checkmark" : "plus")
                     Text(connected ? l10n.s("pen_put_on_pen") : (item.isQueued ? l10n.s("lib_badge_queued") : l10n.s("lib_queue_for_next_connect")))
                         .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
                 .font(.caption.weight(.semibold))
                 .frame(maxWidth: .infinity)
@@ -443,7 +446,7 @@ public struct CatalogLanguagesSheet: View {
                 selected = model.catalogLanguages
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
     }
 
     private func toggle(_ lang: CatalogLanguage) {

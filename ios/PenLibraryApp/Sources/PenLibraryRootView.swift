@@ -8,6 +8,13 @@ public struct PenLibraryRootView: View {
 
     public init() {}
 
+    private var overlayBottomPadding: CGFloat {
+        if #available(iOS 26.0, *) {
+            return 92
+        }
+        return 58
+    }
+
     public var body: some View {
         @Bindable var bindable = model
         let palette = PenPalette.forScheme(colorScheme)
@@ -83,7 +90,7 @@ public struct PenLibraryRootView: View {
                 }
                 .tint(palette.primary)
 
-                // Docked overlays above tab bar
+                // Docked overlays above tab bar (extra clearance on iOS 26+ Liquid Glass floating tab bar)
                 VStack(spacing: 8) {
                     if let message = model.bannerMessage {
                         StatusBannerView(
@@ -95,7 +102,7 @@ public struct PenLibraryRootView: View {
                     }
                     FloatingTransferPill()
                 }
-                .padding(.bottom, 58)
+                .padding(.bottom, overlayBottomPadding)
                 .animation(.easeInOut(duration: 0.2), value: model.bannerMessage)
                 .animation(.easeInOut(duration: 0.2), value: model.transferSnapshot.isBusy)
             }

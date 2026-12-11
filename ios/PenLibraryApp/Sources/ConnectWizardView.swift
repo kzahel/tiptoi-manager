@@ -93,6 +93,7 @@ public struct ConnectWizardView: View {
                             Text(model.isScanningPen ? l10n.s("connect_reading") : l10n.s("ios_connect_picker_button"))
                                 .fontWeight(.semibold)
                         }
+                        .foregroundStyle(palette.onPrimary)
                         .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
@@ -144,7 +145,7 @@ public struct ConnectWizardView: View {
     }
 
     private func stepChip(number: Int, label: String, active: Bool, palette: PenPalette) -> some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 4) {
             Text("\(number)")
                 .font(.caption2.weight(.bold))
                 .frame(width: 18, height: 18)
@@ -154,8 +155,9 @@ public struct ConnectWizardView: View {
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(active ? palette.onSurface : palette.onSurfaceVariant)
                 .lineLimit(1)
+                .minimumScaleFactor(0.78)
         }
-        .padding(.horizontal, 8)
+        .padding(.horizontal, 6)
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity)
         .background(active ? palette.primaryContainer.opacity(0.6) : palette.surfaceContainer, in: Capsule())

@@ -283,7 +283,7 @@ private struct AppLanguageSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.fraction(0.72), .large])
     }
 }
 
@@ -373,6 +373,7 @@ private struct LocalGmeImportSheet: View {
                         } label: {
                             Text(l10n.s("ios_local_gme_choose"))
                                 .fontWeight(.semibold)
+                                .foregroundStyle(palette.onPrimary)
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
@@ -384,6 +385,7 @@ private struct LocalGmeImportSheet: View {
                         } label: {
                             Text(l10n.s("ui_install_gme"))
                                 .fontWeight(.semibold)
+                                .foregroundStyle(palette.onPrimary)
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
@@ -395,6 +397,7 @@ private struct LocalGmeImportSheet: View {
                         } label: {
                             Text(l10n.s("ios_local_gme_import_offline"))
                                 .fontWeight(.semibold)
+                                .foregroundStyle(palette.onPrimary)
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)

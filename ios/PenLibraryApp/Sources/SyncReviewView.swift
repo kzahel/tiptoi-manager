@@ -80,6 +80,7 @@ public struct SyncReviewView: View {
                         } label: {
                             Text(l10n.plural("sync_button", plan.additions.count))
                                 .fontWeight(.semibold)
+                                .foregroundStyle(canSync ? palette.onPrimary : palette.onSurfaceVariant)
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)

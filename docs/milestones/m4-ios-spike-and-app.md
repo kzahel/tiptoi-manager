@@ -1,11 +1,12 @@
 # M4: iOS Hardware Spike & App
 
-Status: **Slices 1 & 2 complete (2026-12-09); ready for Slice 3 (iOS MVP)** —
-all physical hardware checks (including zero-tap security-scoped bookmark
-persistence across cold relaunch and physical unplug/replug) passed on iPhone SE
-(3rd gen, iOS 27.2.1) with a powered **Apple Lightning to USB 3 Camera
-Adapter** and a 4th-gen tiptoi pen. Core architecture decided as **Option B:
-native Swift core + shared fixture test vectors** ([D20](../decisions.md)).
+Status: **Slices 1, 2, and 3.1–3.4 complete (2026-12-11); physical-pen E2E & release provenance remaining** —
+all Slice 1 physical hardware checks passed on iPhone SE (3rd gen, iOS 27.2.1)
+with a powered **Apple Lightning to USB 3 Camera Adapter** and a 4th-gen tiptoi
+pen; core architecture decided as **Option B: native Swift core + shared fixture
+test vectors** ([D20](../decisions.md)); `PenLibraryCore` + SwiftUI MVP
+`PenLibraryApp` implemented and verified on iOS Simulator and physical iPhone SE
+(non-pen synthetic-folder + live-catalog checks).
 
 Related: [`../plan.md`](../plan.md), [`../architecture.md`](../architecture.md),
 [`../topics/ios-host.md`](../topics/ios-host.md),
@@ -71,8 +72,23 @@ Chosen: **Option B — Native Swift core + shared fixture test vectors**
   planning, and backup manifests) aligned with Android via shared test vectors.
 
 ### Slice 3 — iOS MVP (Mirroring Approved M2/M3 UX)
-- Implement the same offline-first, non-overwriting, backup-before-delete
-  experience in SwiftUI (Light & Dark mode, DE/FR/IT/EN) backed by the Slice 1
-  storage layer and virtual-folder unit tests.
-- Set up TestFlight / App Store release provenance separate from Android
-  credentials.
+- **3.1–3.3 Core & SwiftUI MVP (complete 2026-12-11):** Implemented
+  `ios/PenLibraryCore` (shared test vectors, `PosixPenVolume`, `PenStorageCore`,
+  stores, `TransferQueue`, `BookTransferCoordinator`, `SecureHttpTransport`,
+  `CoverCache`) and `ios/PenLibraryApp` (`xcodegen` project, 3-tab SwiftUI UI,
+  Light & Dark mode, live EN/DE/FR/IT localization via `scripts/ios_i18n.py`,
+  bundled `THIRD_PARTY_NOTICES.md`, unit & simulator UI tests).
+- **3.4 Physical iPhone SE verification without pen (complete 2026-12-11):**
+  Verified signed build + 18 on-device unit tests, live anonymous DE catalog &
+  cover caching, cold-relaunch offline cache, Light/Dark & EN/DE/FR/IT live
+  switching, Demo mode, real `UIDocumentPickerViewController` + zero-tap
+  bookmark reconnect + `F_NOCACHE` + `RENAME_EXCL` + backup-before-delete /
+  offline restore + `.fileImporter` custom `.gme` + no-overwrite refusal +
+  146.9 MB background-transition & cooperative cancellation against a disposable
+  synthetic folder, and fixed real-device SE/iOS 27 Liquid Glass UI defects
+  ([acceptance](../acceptance.md#m4-slice-34--physical-iphone-se-verification-without-physical-pen--2026-12-11)).
+- **Remaining for M4 sign-off:**
+  - End-to-end `PenLibraryApp` verification with a real physical 4th-gen tiptoi
+    pen attached (external FAT32/`userfsd` rename fallback, USB 2.0 `F_NOCACHE`
+    read-back, unplug + real book audio playback, optional USB-C iPhone/iPad).
+  - TestFlight / App Store release provenance separate from Android credentials.

@@ -64,6 +64,7 @@ public struct PenHomeView: View {
                     } label: {
                         Label(l10n.s("ios_connect_your_pen"), systemImage: "cable.connector")
                             .fontWeight(.semibold)
+                            .foregroundStyle(palette.onPrimary)
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
@@ -221,7 +222,7 @@ public struct PenHomeView: View {
                 }
             }
             .padding(16)
-            .padding(.bottom, model.transferSnapshot.isBusy ? 72 : 16)
+            .padding(.bottom, model.transferSnapshot.isBusy ? 108 : 16)
         }
         .accessibilityIdentifier("pen.homeView")
     }
@@ -334,6 +335,7 @@ public struct PenHomeView: View {
                     } label: {
                         Label(l10n.s("ios_reconnect_pen"), systemImage: "arrow.clockwise")
                             .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.onPrimary)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(palette.primary)
@@ -393,8 +395,12 @@ public struct PenHomeView: View {
                 .tint(palette.primary)
 
                 HStack(spacing: 10) {
-                    Button(l10n.s("pen_put_on_pen")) {
+                    Button {
                         model.putOnPen(entry: entry)
+                    } label: {
+                        Text(l10n.s("pen_put_on_pen"))
+                            .fontWeight(.semibold)
+                            .foregroundStyle(palette.onPrimary)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(palette.primary)
@@ -415,9 +421,13 @@ public struct PenHomeView: View {
                     .font(.footnote)
                     .foregroundStyle(palette.onSecondaryContainer)
                 HStack(spacing: 10) {
-                    Button(l10n.s("pen_open_library")) {
+                    Button {
                         model.libraryQuery = "\(audioId)"
                         model.selectedTab = .library
+                    } label: {
+                        Text(l10n.s("pen_open_library"))
+                            .fontWeight(.semibold)
+                            .foregroundStyle(palette.onSecondary)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(palette.secondary)
@@ -489,12 +499,16 @@ public struct PenHomeView: View {
 
             HStack(spacing: 10) {
                 if canOneTap {
-                    Button(l10n.plural("pen_install_waiting", count)) {
+                    Button {
                         if let target = model.capturePenTarget() {
                             _ = model.syncPen(plan: plan, target: target)
                         } else {
                             _ = model.syncPen(plan: plan)
                         }
+                    } label: {
+                        Text(l10n.plural("pen_install_waiting", count))
+                            .fontWeight(.semibold)
+                            .foregroundStyle(palette.onPrimary)
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(palette.primary)

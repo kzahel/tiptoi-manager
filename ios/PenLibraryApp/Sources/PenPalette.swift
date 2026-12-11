@@ -8,6 +8,7 @@ public struct PenPalette: Sendable {
     public let primaryContainer: Color
     public let onPrimaryContainer: Color
     public let secondary: Color
+    public let onSecondary: Color
     public let secondaryContainer: Color
     public let onSecondaryContainer: Color
     public let tertiary: Color
@@ -24,6 +25,7 @@ public struct PenPalette: Sendable {
     public let outline: Color
     public let outlineVariant: Color
     public let error: Color
+    public let onError: Color
     public let errorContainer: Color
     public let onErrorContainer: Color
     public let success: Color
@@ -36,6 +38,7 @@ public struct PenPalette: Sendable {
         primaryContainer: Color(hex: 0xC5F0E5),
         onPrimaryContainer: Color(hex: 0x00201B),
         secondary: Color(hex: 0xAE4E13),
+        onSecondary: Color(hex: 0xFFFFFF),
         secondaryContainer: Color(hex: 0xFFDFCE),
         onSecondaryContainer: Color(hex: 0x381400),
         tertiary: Color(hex: 0x3F6375),
@@ -52,6 +55,7 @@ public struct PenPalette: Sendable {
         outline: Color(hex: 0x70837C),
         outlineVariant: Color(hex: 0xCAD7D0),
         error: Color(hex: 0xBA1A1A),
+        onError: Color(hex: 0xFFFFFF),
         errorContainer: Color(hex: 0xFFDAD6),
         onErrorContainer: Color(hex: 0x410002),
         success: Color(hex: 0x146C43),
@@ -65,6 +69,7 @@ public struct PenPalette: Sendable {
         primaryContainer: Color(hex: 0x005046),
         onPrimaryContainer: Color(hex: 0xA8F5E6),
         secondary: Color(hex: 0xFFB68E),
+        onSecondary: Color(hex: 0x4A1D00),
         secondaryContainer: Color(hex: 0x662E08),
         onSecondaryContainer: Color(hex: 0xFFDFCE),
         tertiary: Color(hex: 0xA6CCE0),
@@ -81,6 +86,7 @@ public struct PenPalette: Sendable {
         outline: Color(hex: 0x70857E),
         outlineVariant: Color(hex: 0x364741),
         error: Color(hex: 0xFFB4AB),
+        onError: Color(hex: 0x690005),
         errorContainer: Color(hex: 0x690005),
         onErrorContainer: Color(hex: 0xFFDAD6),
         success: Color(hex: 0x79DDA6),

@@ -3,6 +3,32 @@
 Evidence is limited to the operations listed here. Raw screenshots,
 inventories, phone endpoints and pen identity data stay private.
 
+## M4 Slice 3.4 — physical iPhone SE verification (without physical pen) — 2026-12-11
+
+Tested on a physical iPhone SE (3rd generation, `375×667 pt`) running iOS 27.2.1
+with `PenLibraryApp` (`io.github.kzahel.tiptoimanager`, Debug, `0.4.0 (1)`).
+No physical tiptoi pen was attached during this pass; storage flows exercised a
+disposable synthetic pen folder staged in the app's Files-visible `Documents/`
+directory (APFS) and selected through the real iOS folder picker.
+
+| Check | Evidence |
+| --- | --- |
+| On-device build, signing & unit tests | Generated project with `xcodegen`, signed with personal Apple Development automatic signing (kept outside Git), deployed to physical iPhone SE, and passed all 18 `PenLibraryAppTests` directly on device (`0` failures). |
+| Live anonymous catalog, covers & offline cache | Loaded 321 live German titles (`api.tiptoi.ravensburger.com/api/v2/catalog/de_DE` + `tiptoi2.csv`) and real covers over HTTPS via `SecureHttpTransport` + `CoverCache` (zero accounts/telemetry). Verified Grid & List views, `Board games` (146) and `Books` (160) filters, Title Details, File Details (publisher article `49301`, verified ISBN `978-3-473-49301-2`, 16 pages, authoritative CSV Audio ID `306`), and instant cached reload after force-kill and cold relaunch. |
+| Appearance, live localization, legal notices & Demo mode | Verified Light and Dark modes on SE, live in-app switching across EN / DE / FR / IT with zero raw keys or crashes, Help & About (`0.4.0 (1)` + offline bundled `THIRD_PARTY_NOTICES.md`), and read-only Demo mode (Demo banner, blocked writes/deletes with read-only notice, clean exit). |
+| Real Files picker, bookmark reconnect & `PosixPenVolume` (synthetic APFS folder) | Selected disposable `SyntheticPenVerify` via real `UIDocumentPickerViewController`. Verified read-only 64-byte `.tiptoi.log` hashed serial (confirmed raw synthetic serial absent from `pens.json`), capacity via `volumeAvailableCapacityKey` / `statfs`, non-ASCII German filename (`Bauernhof_Übung.gme`), protected `WissenManage.gme` (`14999`, no Remove action), `system/download.log` both hands-free auto-install (13.5 MB real catalog `.gme`) and visible child-tapped missing-book hero card, and zero-tap security-scoped bookmark reconnect across process termination and cold relaunch. |
+| POSIX `F_NOCACHE`, `RENAME_EXCL`, backup-before-delete, custom `.gme` & cancellation (synthetic APFS folder) | `PosixPenVolume` diagnostics confirmed `F_NOCACHE` read-back (`2/2` successes, `lastReadUsedNoCache = true`) and atomic `renameatx_np(RENAME_EXCL)` (`true`) on APFS. Verified destructive-confirm backup-before-delete of `Test_Removable_Title.gme`, deletion from the synthetic folder, and byte-identical SHA-256 offline restore from Phone Storage. Verified `.fileImporter` custom `.gme` import both offline (saved to Phone Storage) and connected (staged install with exact SHA-256 match), plus non-ASCII duplicate-filename no-overwrite refusal (`Bauernhof_Übung.gme` untouched). Started a 146.9 MB download (*Weltatlas*), transitioned to Home and back (`beginBackgroundTask`), opened Transfer Queue Sheet from the Floating Transfer Pill, canceled cooperatively (`Transfer canceled`), and confirmed `0` orphaned `.part` or `transfer-audio` files. |
+| Real-device SE/iOS 27 UI fixes re-verified on hardware | Fixed and re-verified on physical SE: strict frame clipping in `BookCoverView` for landscape box covers, Dark Mode `.borderedProminent` contrast (`onPrimary`/`onSecondary`/`onError`), iOS 26+ Liquid Glass tab bar clearance (`92 pt`) for docked banners and Floating Transfer Pill, taller compact-screen sheet detents (`AppLanguageSheet` showing all 5 options immediately on SE), `ui_transfer_canceled` recent-outcome wording, and compact step-chip/badge scaling. All synthetic fixtures and temporary files were removed from the device afterward. |
+
+**Remaining physical-pen iOS checks (not proved by synthetic APFS folder tests):**
+Attach a real 4th-gen tiptoi pen via a powered Apple Lightning to USB 3 Camera
+Adapter (and optionally USB-C iPhone/iPad) to verify `PenLibraryApp` end-to-end
+over external FAT32/`userfsd` storage (specifically the `linkat`/coordinated
+rename fallback where `RENAME_EXCL` returns `ENOTSUP`, `F_NOCACHE` throughput on
+USB 2.0, backup-before-delete + restore, and physical audio playback after
+unplugging and tapping the book's start symbol), second-pen recognition, real
+disconnect/power-loss recovery, and TestFlight / App Store release provenance.
+
 ## M4 Slice 1 — physical iOS hardware spike — 2026-12-09
 
 Tested on a physical iPhone SE (3rd generation) running iOS 27.2.1 with an

@@ -68,6 +68,7 @@ public struct StatusBadge: View {
             Text(text)
                 .font(.caption2.weight(.semibold))
                 .lineLimit(1)
+                .minimumScaleFactor(0.85)
         }
         .foregroundStyle(fg)
         .padding(.horizontal, 8)
@@ -92,10 +93,13 @@ public struct DemoBannerView: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(palette.onSecondaryContainer)
             Spacer(minLength: 8)
-            Button(l10n.s("ui_exit_demo")) {
+            Button {
                 model.setDemoMode(false)
+            } label: {
+                Text(l10n.s("ui_exit_demo"))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(palette.onSecondary)
             }
-            .font(.subheadline.weight(.semibold))
             .buttonStyle(.borderedProminent)
             .tint(palette.secondary)
             .controlSize(.small)
@@ -487,6 +491,7 @@ public struct DestructiveConfirmSheet: View {
                     Text(confirmLabel)
                         .frame(maxWidth: .infinity)
                         .fontWeight(.semibold)
+                        .foregroundStyle(palette.onError)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(palette.error)
@@ -505,7 +510,7 @@ public struct DestructiveConfirmSheet: View {
             }
         }
         .padding(20)
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }
 }

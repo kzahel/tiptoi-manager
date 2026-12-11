@@ -44,26 +44,27 @@ public struct BookCoverView: View {
 
     public var body: some View {
         let palette = PenPalette.forScheme(colorScheme)
-        ZStack {
-            if let image = loadedImage {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-            } else if model.sessionState.demoMode, let article = coverBook?.article, article.hasPrefix("sample-") {
-                DemoSampleCoverArt(article: article, title: title)
-            } else {
-                FallbackCoverArt(title: title, kind: productKind, palette: palette)
+        Color.clear
+            .overlay {
+                if let image = loadedImage {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else if model.sessionState.demoMode, let article = coverBook?.article, article.hasPrefix("sample-") {
+                    DemoSampleCoverArt(article: article, title: title)
+                } else {
+                    FallbackCoverArt(title: title, kind: productKind, palette: palette)
+                }
             }
-        }
-        .clipped()
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .strokeBorder(palette.outlineVariant.opacity(0.6), lineWidth: 0.75)
-        )
-        .task(id: taskKey) {
-            await loadCover()
-        }
+            .clipped()
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(palette.outlineVariant.opacity(0.6), lineWidth: 0.75)
+            )
+            .task(id: taskKey) {
+                await loadCover()
+            }
     }
 
     private func loadCover() async {

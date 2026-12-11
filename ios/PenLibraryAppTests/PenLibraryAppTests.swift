@@ -757,6 +757,28 @@ final class PenLibraryAppTests: XCTestCase {
         }
     }
 
+    func testCanceledTransferSubtitleUsesPastTenseAcrossAllLocales() {
+        let canceledItem = TransferItem(
+            id: 42,
+            action: "Put on pen",
+            actionKind: .install,
+            filename: "Weltatlas.gme",
+            title: "Weltatlas",
+            state: .canceled,
+            stage: "Canceled",
+            stageInfo: TransferStageInfo(code: .canceled)
+        )
+        for lang in [AppLanguage.en, .de, .fr, .it] {
+            let l10n = L10n(language: lang)
+            let subtitle = l10n.transferRecentSubtitle(canceledItem)
+            let stage = l10n.transferStage(canceledItem)
+            let cancelVerb = l10n.s("ios_cancel_transfer")
+            XCTAssertEqual(subtitle, l10n.s("ui_transfer_canceled"))
+            XCTAssertEqual(stage, l10n.s("ui_transfer_canceled"))
+            XCTAssertNotEqual(subtitle, cancelVerb, "Canceled outcome must not reuse the action verb '\(cancelVerb)' in \(lang.rawValue)")
+        }
+    }
+
     private static func makeTestTiptoiLog(serial: String) -> Data {
         var bytes = Data(repeating: 0, count: 64)
         let sData = Data(serial.utf8.prefix(16))
