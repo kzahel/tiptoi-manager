@@ -1,0 +1,207 @@
+name: iOS core and app
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios-core-and-app:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+
+      - name: Select newest Xcode 16+
+        run: |
+          python3 - <<'PY'
+          import plistlib, re, subprocess
+          from pathlib import Path
+
+          candidates = []
+          for app in sorted(Path('/Applications').glob('Xcode*.app')):
+              info = app / 'Contents' / 'Info.plist'
+              if not info.is_file():
+                  continue
+              with info.open('rb') as f:
+                  data = plistlib.load(f)
+              ver_str = str(data.get('CFBundleShortVersionString', ''))
+              parts = tuple(int(p) for p in re.findall(r'\d+', ver_str))
+              if not parts or parts[0] < 16:
+                  continue
+              is_stable = 'beta' not in app.name.lower()
+              candidates.append((is_stable, parts, app, ver_str))
+
+          if candidates:
+              candidates.sort()
+              _, _, best_app, best_ver = candidates[-1]
+              dev_dir = str(best_app / 'Contents' / 'Developer')
+              current = subprocess.check_output(['xcode-select', '-p'], text=True).strip()
+              if current != dev_dir:
+                  print(f'Selecting Xcode {best_ver} at {dev_dir}')
+                  subprocess.check_call(['sudo', 'xcode-select', '-s', dev_dir])
+              else:
+                  print(f'Using active Xcode {best_ver} at {dev_dir}')
+
+          version_out = subprocess.check_output(['xcodebuild', '-version'], text=True)
+          print(version_out, end='')
+          m = re.search(r'Xcode\s+(\d+)', version_out)
+          assert m and int(m.group(1)) >= 16, f'Expected Xcode 16+, got:\n{version_out}'
+          PY
+          swift --version
+
+      - name: Run PenLibraryCore Swift tests
+        working-directory: ios/PenLibraryCore
+        run: swift test
+
+      - name: Generate Xcode project with XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+          xcodegen generate --spec ios/project.yml
+
+      - name: Verify DEVELOPMENT_TEAM is not hardcoded
+        run: |
+          python3 - <<'PY'
+          import re, subprocess
+          from pathlib import Path
+
+          tracked = subprocess.check_output(['git', 'ls-files', 'ios/'], text=True).splitlines()
+          paths = [
+              Path(p) for p in tracked
+              if Path(p).suffix.lower() not in {'.md', '.txt'}
+          ] + [Path('ios/PenLibraryApp.xcodeproj/project.pbxproj')]
+
+          assign_re = re.compile(r'^\s*(?:DEVELOPMENT_TEAM|DevelopmentTeam)\s*[:=]\s*(.*?)\s*;?\s*$')
+          violations = []
+
+          for path in paths:
+              if not path.is_file():
+                  continue
+              try:
+                  text = path.read_text(encoding='utf-8')
+              except UnicodeDecodeError:
+                  continue
+              for lineno, raw_line in enumerate(text.splitlines(), 1):
+                  line = raw_line.strip()
+                  if not line or line.startswith('//') or line.startswith('#'):
+                      continue
+                  m = assign_re.match(raw_line)
+                  if not m:
+                      continue
+                  val = m.group(1).strip().strip('"').strip("'").strip()
+                  if val:
+                      violations.append(f'{path}:{lineno}: {raw_line.strip()}')
+
+          assert not violations, 'Hardcoded DEVELOPMENT_TEAM found:\n' + '\n'.join(violations)
+          print(f'Verified zero hardcoded DEVELOPMENT_TEAM entries across {len(paths)} files.')
+          PY
+
+      - name: Discover available iPhone Simulator
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess
+
+          raw = subprocess.check_output(['xcrun', 'simctl', 'list', 'devices', 'available', '-j'], text=True)
+          data = json.loads(raw)
+
+          candidates = []
+          for runtime, devices in data.get('devices', {}).items():
+              if 'SimRuntime.iOS-' not in runtime:
+                  continue
+              ver = tuple(int(p) for p in re.findall(r'\d+', runtime.split('SimRuntime.iOS-', 1)[1]))
+              for dev in devices:
+                  if not dev.get('isAvailable', True):
+                      continue
+                  name = dev.get('name', '')
+                  udid = dev.get('udid', '')
+                  if not name.startswith('iPhone') or not udid:
+                      continue
+                  is_booted = dev.get('state') == 'Booted'
+                  is_se = 'SE' in name
+                  candidates.append((is_booted, ver, not is_se, name, udid, runtime))
+
+          if not candidates:
+              print('No available iPhone Simulator found; simctl output:')
+              print(raw)
+              raise SystemExit(1)
+
+          candidates.sort()
+          _, ver, _, name, udid, runtime = candidates[-1]
+          print(f'Selected simulator: {name} ({udid}) on {runtime}')
+          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as env_file:
+              env_file.write(f'SIM_UDID={udid}\n')
+          PY
+
+      - name: Run PenLibraryApp unit tests on iOS Simulator
+        run: |
+          xcodebuild test \
+            -project ios/PenLibraryApp.xcodeproj \
+            -scheme PenLibraryApp \
+            -only-testing:PenLibraryAppTests \
+            -destination "id=${SIM_UDID}" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Build unsigned Release iOS app
+        run: |
+          rm -rf "$PWD/.build-ci-release"
+          xcodebuild build \
+            -project ios/PenLibraryApp.xcodeproj \
+            -scheme PenLibraryApp \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            SYMROOT="$PWD/.build-ci-release"
+
+      - name: Verify Release app bundle invariants
+        run: |
+          python3 - <<'PY'
+          import plistlib, re, subprocess
+          from pathlib import Path
+
+          app_dir = Path('.build-ci-release/Release-iphoneos/PenLibraryApp.app')
+          assert app_dir.is_dir(), f'Missing Release app bundle: {app_dir}'
+
+          notices = app_dir / 'THIRD_PARTY_NOTICES.md'
+          assert notices.is_file() and notices.stat().st_size > 0, f'Missing or empty {notices}'
+
+          info_plist = app_dir / 'Info.plist'
+          with info_plist.open('rb') as f:
+              info = plistlib.load(f)
+          short_version = info.get('CFBundleShortVersionString')
+          assert short_version == '0.4.0', f'Expected CFBundleShortVersionString == 0.4.0, got {short_version!r}'
+
+          binary = app_dir / 'PenLibraryApp'
+          assert binary.is_file(), f'Missing app binary: {binary}'
+
+          forbidden = [
+              'DebugDiagnosticsView',
+              '--synthetic-pen',
+              'createSyntheticPen',
+              'mountSyntheticDebugPen',
+              'unmountSyntheticDebugPen',
+              'debug-synthetic-pen',
+              'applyDebugLaunchArguments',
+          ]
+          pattern = re.compile('|'.join(re.escape(tok) for tok in forbidden))
+
+          nm_proc = subprocess.run(['nm', '-a', str(binary)], capture_output=True, text=True, errors='ignore')
+          strings_out = subprocess.check_output(['strings', str(binary)], text=True, errors='ignore')
+          hits = sorted(set(pattern.findall(nm_proc.stdout) + pattern.findall(strings_out)))
+          assert not hits, f'Release binary contains DEBUG-only helper symbols/strings: {hits}'
+
+          print(f'Verified Release bundle: version={short_version}, notices={notices.stat().st_size} bytes, 0 DEBUG symbols.')
+          PY
+          rm -rf "$PWD/.build-ci-release"

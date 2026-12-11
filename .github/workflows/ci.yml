@@ -32,6 +32,8 @@ jobs:
         run: uv run --locked python -m compileall -q scripts
       - name: Check Android translations
         run: uv run --locked python scripts/i18n.py check
+      - name: Check iOS translations
+        run: uv run --locked python scripts/ios_i18n.py check
       - name: Test Python tooling
         run: uv run --locked python -m unittest discover -s scripts
       - name: Check Play listing exports

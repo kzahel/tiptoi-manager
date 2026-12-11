@@ -203,12 +203,33 @@ final class PenLibraryAppTests: XCTestCase {
             }
         )
 
+        final class CompletionTracker: @unchecked Sendable {
+            private let lock = NSLock()
+            private var completedTasks = 0
+            private var fulfilled = false
+
+            func markTaskCompleted() {
+                lock.lock()
+                completedTasks += 1
+                lock.unlock()
+            }
+
+            func tryClaimAllIdle(expected: Int) -> Bool {
+                lock.lock()
+                defer { lock.unlock() }
+                guard completedTasks == expected, !fulfilled else { return false }
+                fulfilled = true
+                return true
+            }
+        }
+
+        let tracker = CompletionTracker()
         let hooks = UIKitExecutionHooks(driver: driver)
         let workerDone = expectation(description: "worker transitions complete without deadlock")
         let queue = TransferQueue(
             executionHooks: hooks,
             onActiveChanged: { running, _ in
-                if !running {
+                if !running, tracker.tryClaimAllIdle(expected: 8) {
                     workerDone.fulfill()
                 }
             }
@@ -219,6 +240,7 @@ final class PenLibraryAppTests: XCTestCase {
         for i in 1...8 {
             _ = queue.enqueue(action: "Install", filename: "Book\(i).gme", title: "Book \(i)") { task in
                 task.progress(stage: PenStorageStage.copyingToPen, percent: 50)
+                tracker.markTaskCompleted()
                 return "Done"
             }
         }
