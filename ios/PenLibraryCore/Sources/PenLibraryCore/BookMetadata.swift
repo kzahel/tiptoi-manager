@@ -601,8 +601,10 @@ public struct CatalogRefresh: Equatable, Sendable {
 /// validators bound to the exact cached file SHA-256.
 public final class BookMetadataStore: @unchecked Sendable {
     public static let catalogLimit = 20_000_000
+    public static let pageLimit = 3_000_000
 
     public typealias CatalogFetcher = @Sendable (_ url: String, _ ifModifiedSince: String?) throws -> PublisherResponse
+    public typealias PageFetcher = @Sendable (_ url: String) throws -> String
 
     private struct State {
         var byLanguage: [CatalogLanguage: [BookInfo]] = [:]
@@ -613,12 +615,40 @@ public final class BookMetadataStore: @unchecked Sendable {
 
     private let directory: URL
     private let fetcher: CatalogFetcher
+    private let pageFetcher: PageFetcher
     private let refreshLock = NSLock()
     private let state = LockedBox(State())
 
-    public init(directory: URL, fetcher: @escaping CatalogFetcher) {
+    public init(
+        directory: URL,
+        fetcher: @escaping CatalogFetcher,
+        pageFetcher: PageFetcher? = nil
+    ) {
         self.directory = directory
         self.fetcher = fetcher
+        self.pageFetcher = pageFetcher ?? { url in
+            let transport = SecureHttpTransport()
+            let data = try transport.get(url: url, maxBytes: Self.pageLimit, allowUrl: PublisherUrls.page)
+            return String(decoding: data, as: UTF8.self)
+        }
+    }
+
+    public convenience init(directory: URL, transport: any HttpTransport) {
+        self.init(
+            directory: directory,
+            fetcher: { url, since in
+                try transport.conditionalGet(
+                    url: url,
+                    maxBytes: Self.catalogLimit,
+                    allowUrl: PublisherUrls.catalog,
+                    ifModifiedSince: since
+                )
+            },
+            pageFetcher: { url in
+                let data = try transport.get(url: url, maxBytes: Self.pageLimit, allowUrl: PublisherUrls.page)
+                return String(decoding: data, as: UTF8.self)
+            }
+        )
     }
 
     public var books: [BookInfo] {
@@ -718,6 +748,35 @@ public final class BookMetadataStore: @unchecked Sendable {
             return false
         }
         return age >= 0 && age < 7 * 86_400_000
+    }
+
+    /// Marks `article` as attempted for this session; returns `true` only on the first attempt.
+    public func tryMarkPageAttempted(_ article: String) -> Bool {
+        state.withLock { $0.attemptedPages.insert(article).inserted }
+    }
+
+    @discardableResult
+    public func fetchPage(
+        book: BookInfo,
+        now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    ) throws -> PublisherDetails {
+        let url = book.publisherUrl
+        guard PublisherUrls.page(url) else {
+            throw BookMetadataError.unexpectedAddress
+        }
+        let html = try pageFetcher(url)
+        let details = try BookMetadataParser.parsePage(html: html, article: book.article, now: now)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let json: [String: Any] = [
+            "isbn": details.isbn ?? NSNull(),
+            "pages": details.pages ?? NSNull(),
+            "cover": details.coverUrl ?? NSNull(),
+            "fetchedAt": details.fetchedAt,
+        ]
+        let data = try JSONSerialization.data(withJSONObject: json)
+        try atomicWriteFile(data: data, to: directory.appendingPathComponent("page-\(book.article).json"))
+        state.withLock { $0.pages[book.article] = details }
+        return details
     }
 
     private func catalogFile(for language: CatalogLanguage) -> URL {

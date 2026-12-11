@@ -141,6 +141,20 @@ public func hasInstallSpace(free: Int64?, size: Int64, requiredReserve: Int64? =
     return free >= reserve && free - reserve >= size
 }
 
+public enum Content {
+    /// Strict Ravensburger HTTPS allowlist across all supported endpoints:
+    /// audio CDN (`cdn.ravensburger.de`), anonymous publisher catalog
+    /// (`api.tiptoi.ravensburger.com/api/v2/catalog/de_DE`), publisher cover images
+    /// (`cdn.ravensburger.de/images/...`, `ravensburger.cloud/images/...`), and
+    /// German publisher product pages (`www.ravensburger.de/de-DE/pdp/...` or `/<digits>/product.html`).
+    public static func isAllowedUrl(_ value: String) -> Bool {
+        Catalog.allowedUrl(value) ||
+            PublisherUrls.catalog(value) ||
+            PublisherUrls.image(value) ||
+            PublisherUrls.page(value)
+    }
+}
+
 public enum Catalog {
     public static let url = "https://cdn.ravensburger.de/db/tiptoi2.csv"
 

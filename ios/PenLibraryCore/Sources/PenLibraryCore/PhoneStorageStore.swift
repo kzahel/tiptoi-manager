@@ -1,0 +1,189 @@
+import Foundation
+
+public struct PhoneStorageState: Equatable, Sendable {
+    public let audioRetention: AudioRetention
+    public let audioUsage: AudioUsage
+    public let backups: [RemovalBackup]
+
+    public init(
+        audioRetention: AudioRetention,
+        audioUsage: AudioUsage = AudioUsage(downloads: 0, backups: 0, temporary: 0),
+        backups: [RemovalBackup] = []
+    ) {
+        self.audioRetention = audioRetention
+        self.audioUsage = audioUsage
+        self.backups = backups
+    }
+}
+
+/// Manages app-private phone audio downloads (`transferOnly` default for new installs, or `keep`),
+/// temporary transfer staging files, verified pen-removal backups, and explicit cleanup actions.
+public final class PhoneStorageStore: @unchecked Sendable {
+    public static let audioRetentionKey = "audioRetention"
+
+    public let downloads: URL
+    public let temporary: URL
+    public let backups: RemovalBackups
+    public let phoneAudio: PhoneAudioStore
+    public let state: ObservableValue<PhoneStorageState>
+
+    private let saveRetention: @Sendable (AudioRetention) -> Void
+    private let lock = NSRecursiveLock()
+
+    public init(
+        directory: URL,
+        retention: AudioRetention,
+        saveRetention: @escaping @Sendable (AudioRetention) -> Void = { _ in }
+    ) {
+        let downloadsDir = directory.appendingPathComponent("downloads", isDirectory: true)
+        let temporaryDir = directory.appendingPathComponent("transfer-audio", isDirectory: true)
+        let backupsStore = RemovalBackups(directory: directory.appendingPathComponent("pen-backups", isDirectory: true))
+        try? FileManager.default.createDirectory(at: downloadsDir, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: temporaryDir, withIntermediateDirectories: true)
+        self.downloads = downloadsDir
+        self.temporary = temporaryDir
+        self.backups = backupsStore
+        self.phoneAudio = PhoneAudioStore(downloads: downloadsDir, temporary: temporaryDir, backups: backupsStore)
+        self.saveRetention = saveRetention
+        self.state = ObservableValue(PhoneStorageState(audioRetention: retention))
+    }
+
+    /// Resolves initial audio retention using saved preferences and existing user state:
+    /// brand-new installs start in `.transferOnly`, upgrades with prior local state keep `.keep`.
+    public convenience init(
+        directory: URL,
+        preferences: any KeyValuePreferences,
+        hasExistingUserState: Bool = false
+    ) {
+        let saved = preferences.string(forKey: Self.audioRetentionKey)
+        let resolved = resolveInitialAudioRetention(savedPreference: saved, hasExistingUserState: hasExistingUserState)
+        if saved != resolved.rawValue {
+            preferences.set(resolved.rawValue, forKey: Self.audioRetentionKey)
+        }
+        self.init(directory: directory, retention: resolved) { next in
+            preferences.set(next.rawValue, forKey: Self.audioRetentionKey)
+        }
+    }
+
+    /// Cleans interrupted `.part` downloads and temporary transfer files, loads verified backups,
+    /// and publishes current storage usage.
+    public func load() {
+        withLock {
+            if let files = try? FileManager.default.contentsOfDirectory(at: downloads, includingPropertiesForKeys: nil) {
+                for file in files where file.lastPathComponent.hasRawSuffix(".part") {
+                    try? removeRegularFileIfPresent(at: file)
+                }
+            }
+            try? phoneAudio.clearTemporary()
+            backups.load()
+            updateUsageLocked()
+        }
+    }
+
+    public func setRetention(_ retention: AudioRetention) {
+        withLock {
+            saveRetention(retention)
+            let current = state.value
+            state.publish(PhoneStorageState(
+                audioRetention: retention,
+                audioUsage: current.audioUsage,
+                backups: current.backups
+            ))
+        }
+    }
+
+    public func updateUsage() {
+        withLock {
+            updateUsageLocked()
+        }
+    }
+
+    public func cacheURL(for entry: CatalogEntry) -> URL {
+        phoneAudio.cacheURL(for: entry)
+    }
+
+    public func isCached(_ entry: CatalogEntry, demoMode: Bool = false) -> Bool {
+        phoneAudio.isCached(entry, demoMode: demoMode)
+    }
+
+    public func cachedProductId(at fileURL: URL) -> Int? {
+        guard let handle = try? FileHandle(forReadingFrom: fileURL) else { return nil }
+        defer { try? handle.close() }
+        guard let header = try? handle.read(upToCount: GmeFormat.headerByteCount),
+              header.count == GmeFormat.headerByteCount
+        else { return nil }
+        return try? GmeFormat.productId(header: header)
+    }
+
+    public func backup(
+        filename: String,
+        entry: CatalogEntry?,
+        profile: PenProfile?,
+        demoMode: Bool
+    ) -> RemovalBackup? {
+        guard !demoMode else { return nil }
+        return backups.latest(
+            filename: filename,
+            fingerprint: profile?.fingerprint,
+            identityKey: profile?.identity.key,
+            fingerprints: profile?.fingerprints ?? [],
+            catalogEntry: entry
+        )
+    }
+
+    /// Deletes one downloaded regular file inside the managed downloads root.
+    public func deleteDownload(_ fileURL: URL) throws {
+        try withLock {
+            try phoneAudio.deleteDownload(fileURL)
+            updateUsageLocked()
+        }
+    }
+
+    public func deleteBackups(filename: String) throws {
+        try withLock {
+            try phoneAudio.deleteBackups(filename: filename)
+            updateUsageLocked()
+        }
+    }
+
+    public func deleteTitleBackups(confirmed: RemovalBackup, entry: CatalogEntry?) throws {
+        try withLock {
+            try phoneAudio.deleteTitleBackups(confirmed: confirmed, entry: entry)
+            updateUsageLocked()
+        }
+    }
+
+    /// Clears downloaded and temporary audio while preserving verified pen-removal backups.
+    public func clearDownloads() throws {
+        try withLock {
+            try phoneAudio.clearDownloads()
+            try phoneAudio.clearTemporary()
+            updateUsageLocked()
+        }
+    }
+
+    /// Clears downloads, temporary files, and all pen-removal backups.
+    public func clearAll() throws {
+        try withLock {
+            try phoneAudio.clearAll()
+            updateUsageLocked()
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func updateUsageLocked() {
+        let usage = (try? phoneAudio.usage()) ?? AudioUsage(downloads: 0, backups: 0, temporary: 0)
+        state.publish(PhoneStorageState(
+            audioRetention: state.value.audioRetention,
+            audioUsage: usage,
+            backups: backups.all
+        ))
+    }
+
+    private func withLock<R>(_ body: () throws -> R) rethrows -> R {
+        lock.lock()
+        defer { lock.unlock() }
+        return try body()
+    }
+}

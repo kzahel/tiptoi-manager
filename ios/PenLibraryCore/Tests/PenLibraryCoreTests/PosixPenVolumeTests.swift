@@ -1,0 +1,340 @@
+import Foundation
+import Testing
+@testable import PenLibraryCore
+
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
+@Suite("PosixPenVolume and BookmarkStore Tests")
+struct PosixPenVolumeTests {
+    private func makeTempDir(_ prefix: String) throws -> URL {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("\(prefix)-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    @Test func capacityCrossChecksVolumeAvailableCapacityKeyAndStatfs() throws {
+        let dir = try makeTempDir("posix-cap")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let report = PosixPenVolume.queryCapacity(at: dir)
+        let total = try #require(report.totalBytes)
+        let available = try #require(report.availableBytes)
+        #expect(total > 0)
+        #expect(available >= 0)
+        #expect(available <= total)
+        #expect(report.statfsTotalBytes != nil && report.statfsTotalBytes! > 0)
+        #expect(report.statfsAvailableBytes != nil && report.statfsAvailableBytes! >= 0)
+        #expect(report.urlTotalBytes != nil && report.urlTotalBytes! > 0)
+        #expect(report.urlAvailableBytes != nil && report.urlAvailableBytes! >= 0)
+
+        let volume = PosixPenVolume()
+        volume.mount(treeId: "pen", at: dir)
+        let entries = try volume.list(treeId: "pen")
+        let free = try #require(try volume.freeBytes(treeId: "pen", entries: entries))
+        let reportedTotal = try #require(try volume.totalBytes(treeId: "pen", entries: entries))
+        #expect(free > 0)
+        #expect(reportedTotal >= free)
+    }
+
+    @Test func exclusiveTempCreationFsyncNoCacheReadBackAndNonOverwritingRename() throws {
+        let dir = try makeTempDir("posix-stage")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let volume = PosixPenVolume()
+        volume.mount(treeId: "pen", at: dir)
+
+        // O_CREAT | O_EXCL rejects duplicates (exact & case-insensitive)
+        let stage = try volume.createTemp(treeId: "pen", name: ".tiptoi-manager-abc.part")
+        #expect(throws: PosixVolumeError.fileAlreadyExists(".tiptoi-manager-abc.part")) {
+            _ = try volume.createTemp(treeId: "pen", name: ".tiptoi-manager-abc.part")
+        }
+        #expect(throws: PosixVolumeError.fileAlreadyExists(".TIPTOI-MANAGER-ABC.PART")) {
+            _ = try volume.createTemp(treeId: "pen", name: ".TIPTOI-MANAGER-ABC.PART")
+        }
+
+        // Write chunks + fsync
+        let payload = InMemoryPenVolume.gme(productId: 42, size: 128 * 1024)
+        try volume.writeSynced(docId: stage.id) { writeChunk in
+            let half = payload.count / 2
+            try writeChunk(payload.prefix(half))
+            try writeChunk(payload.suffix(payload.count - half))
+        }
+
+        // Read back with F_NOCACHE enabled
+        let reader = try #require(try volume.openRead(docId: stage.id, bypassCache: true))
+        defer { reader.close() }
+        var readBack = Data()
+        while let chunk = try reader.read(maxBytes: 32 * 1024), !chunk.isEmpty {
+            readBack.append(chunk)
+        }
+        #expect(readBack == payload)
+        #expect(reader.usedNoCache == true)
+        #expect(volume.readBackDiagnostics.noCacheAttempts == 1)
+        #expect(volume.readBackDiagnostics.noCacheSuccesses == 1)
+        #expect(volume.readBackDiagnostics.lastReadUsedNoCache == true)
+        #expect(volume.readBackDiagnostics.lastNoCacheErrno == nil)
+
+        // Non-overwriting rename succeeds when destination is absent
+        let renamed = try #require(try volume.rename(docId: stage.id, newName: "Book.gme"))
+        #expect(renamed.name == "Book.gme")
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("Book.gme").path))
+
+        // Second file cannot overwrite Book.gme (exact OR case-insensitive)
+        let stage2 = try volume.createTemp(treeId: "pen", name: ".tiptoi-manager-def.part")
+        try volume.writeSynced(docId: stage2.id) { writeChunk in
+            try writeChunk(InMemoryPenVolume.gme(productId: 99))
+        }
+        #expect(try volume.rename(docId: stage2.id, newName: "Book.gme") == nil)
+        #expect(try volume.rename(docId: stage2.id, newName: "bOOK.GME") == nil)
+        // Original bytes remain untouched
+        #expect(try Data(contentsOf: dir.appendingPathComponent("Book.gme")) == payload)
+        // Cleanup staging file succeeds
+        #expect(try volume.delete(docId: stage2.id) == true)
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent(".tiptoi-manager-def.part").path))
+    }
+
+    @Test func noCacheEnotSupHandledGracefullyAndRecordedInDiagnostics() throws {
+        let dir = try makeTempDir("posix-enotsup")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let volume = PosixPenVolume(forceNoCacheErrno: ENOTSUP)
+        volume.mount(treeId: "pen", at: dir)
+
+        let payload = InMemoryPenVolume.gme(productId: 77, size: 4096)
+        let stage = try volume.createTemp(treeId: "pen", name: ".tiptoi-manager-test.part")
+        try volume.writeSynced(docId: stage.id) { try $0(payload) }
+
+        let reader = try #require(try volume.openRead(docId: stage.id, bypassCache: true))
+        defer { reader.close() }
+        var readBack = Data()
+        while let chunk = try reader.read(maxBytes: 1024), !chunk.isEmpty {
+            readBack.append(chunk)
+        }
+        #expect(readBack == payload)
+        #expect(reader.usedNoCache == false)
+        #expect(volume.readBackDiagnostics.noCacheAttempts == 1)
+        #expect(volume.readBackDiagnostics.noCacheSuccesses == 0)
+        #expect(volume.readBackDiagnostics.lastReadUsedNoCache == false)
+        #expect(volume.readBackDiagnostics.lastNoCacheErrno == ENOTSUP)
+    }
+
+    @Test func endToEndPenStorageCoreOnRealPosixFilesystemWithLegacyLatin1Check() throws {
+        let root = try makeTempDir("posix-e2e")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let penDir = root.appendingPathComponent("tiptoi", isDirectory: true)
+        let backupRoot = root.appendingPathComponent("backups", isDirectory: true)
+        let cacheDir = root.appendingPathComponent("cache", isDirectory: true)
+        try FileManager.default.createDirectory(at: penDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: cacheDir, withIntermediateDirectories: true)
+
+        try InMemoryPenVolume.metadata(serial: "POSIX-991").write(to: penDir.appendingPathComponent(".tiptoi.log"))
+        let systemDir = penDir.appendingPathComponent("system", isDirectory: true)
+        try FileManager.default.createDirectory(at: systemDir, withIntermediateDirectories: true)
+        try Data([0xF8, 0x00]).write(to: systemDir.appendingPathComponent("download.log"))
+
+        let volume = PosixPenVolume()
+        volume.mount(treeId: "real-pen", at: penDir)
+        let core = PenStorageCore(volume: volume, localOps: PosixLocalStorageOps())
+
+        let initial = try core.scanPen(treeId: "real-pen")
+        #expect(initial.identity.hasSerial)
+        #expect(initial.identity.serialSuffix == "-991")
+        #expect(initial.pendingTapAudioIds == [248])
+        #expect(initial.free != nil && initial.free! > 0)
+        #expect(initial.total != nil && initial.total! > 0)
+
+        let bytes = InMemoryPenVolume.gme(productId: 248, size: 64 * 1024)
+        let entry = CatalogEntry(
+            id: 248,
+            version: "1",
+            url: "https://cdn.ravensburger.de/db/applications/Fu%C3%9F.gme",
+            filename: "Fuß.gme",
+            size: Int64(bytes.count)
+        )
+        let cachedURL = cacheDir.appendingPathComponent("cached.gme")
+        try bytes.write(to: cachedURL)
+
+        // Install with F_NOCACHE read-back
+        let diag = try core.installFile(snapshot: initial, entry: entry, cachedFile: cachedURL)
+        #expect(diag.usedNoCacheReadBack == true)
+        #expect(diag.verifiedSha256 == GmeFormat.sha256Hex(bytes))
+        #expect(try Data(contentsOf: penDir.appendingPathComponent("Fuß.gme")) == bytes)
+
+        // Remove with verified backup
+        let afterInstall = try core.scanPen(treeId: "real-pen")
+        let installedFile = try #require(afterInstall.files.first(where: { $0.name == "Fuß.gme" }))
+        let backup = try core.removeFileWithVerifiedBackup(snapshot: afterInstall, selected: installedFile, backupRoot: backupRoot)
+        #expect(!FileManager.default.fileExists(atPath: penDir.appendingPathComponent("Fuß.gme").path))
+        #expect(FileManager.default.fileExists(atPath: backup.file.path))
+        #expect(FileManager.default.fileExists(atPath: backup.manifestFile.path))
+
+        // Place legacy Latin-1 spelling on pen -> restore refuses overwrite
+        let legacyName = try #require(entry.legacyFilename)
+        try bytes.write(to: penDir.appendingPathComponent(legacyName))
+        #expect(throws: PenStorageError.filenameAlreadyExists("Fuß.gme")) {
+            try core.restoreFromBackup(snapshot: try core.scanPen(treeId: "real-pen"), backup: backup, entry: entry)
+        }
+
+        // Remove legacy file -> restore succeeds offline
+        try FileManager.default.removeItem(at: penDir.appendingPathComponent(legacyName))
+        let restoreDiag = try core.restoreFromBackup(snapshot: try core.scanPen(treeId: "real-pen"), backup: backup, entry: entry)
+        #expect(restoreDiag.usedNoCacheReadBack == true)
+        #expect(try Data(contentsOf: penDir.appendingPathComponent("Fuß.gme")) == bytes)
+    }
+
+    @Test func rejectsSymlinksDirectoriesAndTraversalInPosixVolume() throws {
+        let root = try makeTempDir("posix-symlink")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let penDir = root.appendingPathComponent("pen", isDirectory: true)
+        let outsideFile = root.appendingPathComponent("secret.txt")
+        let subDir = penDir.appendingPathComponent("subdir.gme", isDirectory: true)
+        try FileManager.default.createDirectory(at: penDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: subDir, withIntermediateDirectories: true)
+        try Data("secret".utf8).write(to: outsideFile)
+
+        // Symlinked .gme and symlinked system/download.log must be ignored/rejected.
+        let symlinkGme = penDir.appendingPathComponent("Link.gme")
+        try FileManager.default.createSymbolicLink(at: symlinkGme, withDestinationURL: outsideFile)
+        let systemDir = penDir.appendingPathComponent("system", isDirectory: true)
+        try FileManager.default.createDirectory(at: systemDir, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            at: systemDir.appendingPathComponent("download.log"),
+            withDestinationURL: outsideFile
+        )
+
+        let regular = penDir.appendingPathComponent("Real.gme")
+        try InMemoryPenVolume.gme(productId: 12).write(to: regular)
+
+        let volume = PosixPenVolume()
+        volume.mount(treeId: "pen", at: penDir)
+
+        let entries = try volume.list(treeId: "pen")
+        #expect(entries.map(\.name) == ["Real.gme"])
+        #expect(try volume.readSystemFile(treeId: "pen", relativePath: "system/download.log") == nil)
+        #expect(try volume.readSystemFile(treeId: "pen", relativePath: "system/../secret.txt") == nil)
+
+        // Invalid filenames rejected on createTemp & rename
+        #expect(throws: PosixVolumeError.invalidFilename("../escape.part")) {
+            _ = try volume.createTemp(treeId: "pen", name: "../escape.part")
+        }
+        #expect(throws: PosixVolumeError.invalidFilename("sub/dir.gme")) {
+            _ = try volume.rename(docId: entries[0].id, newName: "sub/dir.gme")
+        }
+
+        // Replacing regular file with symlink before delete refuses to unlink symlink
+        try FileManager.default.removeItem(at: regular)
+        try FileManager.default.createSymbolicLink(at: regular, withDestinationURL: outsideFile)
+        #expect(try volume.delete(docId: entries[0].id) == false)
+        #expect(FileManager.default.fileExists(atPath: outsideFile.path))
+    }
+
+    @Test func bookmarkStoreRoundTripsRealFoundationBookmarksAndBalancedScoping() throws {
+        let root = try makeTempDir("bookmarks")
+        defer { try? FileManager.default.removeItem(at: root) }
+
+        let penDir = root.appendingPathComponent("tiptoi", isDirectory: true)
+        try FileManager.default.createDirectory(at: penDir, withIntermediateDirectories: true)
+        let bookmarksFile = root.appendingPathComponent("bookmarks.json")
+
+        // 1. Real Foundation bookmark creation, persistence, reload, and resolution
+        let store1 = BookmarkStore(fileURL: bookmarksFile)
+        let saved = try store1.saveBookmark(for: penDir, id: "pen-grant-1", displayName: "tiptoi")
+        #expect(saved.id == "pen-grant-1")
+        #expect(!saved.bookmarkData.isEmpty)
+
+        let store2 = BookmarkStore(fileURL: bookmarksFile)
+        store2.load()
+        #expect(store2.all.count == 1)
+        let resolved = try store2.resolve(id: "pen-grant-1")
+        defer { resolved.access.end() }
+        #expect(resolved.url.resolvingSymlinksInPath().standardizedFileURL == penDir.resolvingSymlinksInPath().standardizedFileURL)
+        #expect(resolved.wasStale == false)
+
+        // 2. Mock bridge verifying balanced start/stop security-scoped access, stale refresh, and reconnect
+        final class MockBridge: BookmarkPlatformBridge, @unchecked Sendable {
+            struct State {
+                var urlsByToken: [String: URL] = [:]
+                var staleTokens: Set<String> = []
+                var unavailableTokens: Set<String> = []
+                var startCount = 0
+                var stopCount = 0
+                var nextVersion = 1
+            }
+
+            let state = LockedBox(State())
+
+            func createBookmarkData(for url: URL) throws -> Data {
+                state.withLock { s in
+                    let token = "tok-\(s.nextVersion)"
+                    s.nextVersion += 1
+                    s.urlsByToken[token] = url
+                    return Data(token.utf8)
+                }
+            }
+
+            func resolveBookmarkData(_ data: Data) throws -> (url: URL, isStale: Bool) {
+                let token = String(decoding: data, as: UTF8.self)
+                return try state.withLock { s in
+                    if s.unavailableTokens.contains(token) {
+                        throw BookmarkStoreError.bookmarkResolutionFailed("unplugged")
+                    }
+                    guard let url = s.urlsByToken[token] else {
+                        throw BookmarkStoreError.bookmarkResolutionFailed("unknown")
+                    }
+                    return (url, s.staleTokens.contains(token))
+                }
+            }
+
+            func startAccessing(_ url: URL) -> Bool {
+                state.withLock { $0.startCount += 1 }
+                return true
+            }
+
+            func stopAccessing(_ url: URL) {
+                state.withLock { $0.stopCount += 1 }
+            }
+        }
+
+        let bridge = MockBridge()
+        let mockStore = BookmarkStore(fileURL: root.appendingPathComponent("mock-bookmarks.json"), bridge: bridge)
+        let record = try mockStore.saveBookmark(for: penDir, id: "usb-1")
+        let initialToken = String(decoding: record.bookmarkData, as: UTF8.self)
+
+        // Mark stale and run withScopedAccess that throws -> must refresh bookmark AND still balance stopAccessing!
+        bridge.state.withLock { _ = $0.staleTokens.insert(initialToken) }
+        enum Boom: Error { case fail }
+        #expect(throws: Boom.self) {
+            try mockStore.withScopedAccess(id: "usb-1", requireSecurityScopedAccess: true) { url in
+                #expect(url == penDir)
+                throw Boom.fail
+            }
+        }
+        let counts = bridge.state.withLock { ($0.startCount, $0.stopCount) }
+        #expect(counts.0 == 1 && counts.1 == 1)
+
+        // Bookmark data was refreshed to a new token!
+        let refreshedToken = String(decoding: mockStore.all[0].bookmarkData, as: UTF8.self)
+        #expect(refreshedToken != initialToken)
+
+        // Unplug (unavailable) keeps bookmark saved; replug reconnects zero-tap!
+        bridge.state.withLock { _ = $0.unavailableTokens.insert(refreshedToken) }
+        #expect(mockStore.resolveAvailableForReconnect(requireSecurityScopedAccess: true).isEmpty)
+        #expect(mockStore.all.count == 1)
+
+        bridge.state.withLock { _ = $0.unavailableTokens.remove(refreshedToken) }
+        let reconnected = mockStore.resolveAvailableForReconnect(requireSecurityScopedAccess: true)
+        #expect(reconnected.count == 1)
+        #expect(reconnected[0].url == penDir)
+        reconnected[0].access.end()
+        reconnected[0].access.end() // Idempotent: never double-stops!
+        let finalCounts = bridge.state.withLock { ($0.startCount, $0.stopCount) }
+        #expect(finalCounts.0 == 2 && finalCounts.1 == 2)
+    }
+}
