@@ -13,6 +13,7 @@ from .allowlist import (
     CDN_HOST, LOCALES, allowed_gme_url, allowed_image_url, allowed_shop_url,
     gme_basename, safe_filename,
 )
+from .prober import is_gone
 
 CATALOG_LIMIT = 20 * 1024 * 1024
 CSV_LIMIT = 4 * 1024 * 1024
@@ -20,6 +21,7 @@ SUPPORT_ID = 14_999
 SUPPORT_FILENAME = "wissenmanage.gme"
 ARTICLE = re.compile(r"[0-9]{1,8}")
 INTEGER = re.compile(r"[+-]?[0-9]{1,10}")
+PARSE_ERRORS = (ValueError, RecursionError, csv.Error, AssertionError)
 BLOCK_TAGS = frozenset("""
     address article aside blockquote br caption center dd details dialog div dl dt fieldset
     figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr li main nav ol p pre
@@ -108,33 +110,46 @@ def read_limited(source, limit):
     return raw
 
 
-def parse_catalog(raw):
+def catalog_document(raw):
     if len(raw) > CATALOG_LIMIT:
         raise ValueError("catalog exceeds size limit")
     document = json.loads(raw.decode("utf-8-sig"))
     products = document.get("products") if isinstance(document, dict) else None
     if not isinstance(products, list) or not 1 <= len(products) <= 10_000:
         raise ValueError("expected 1–10,000 products")
+    valid = []
     for product in products:
         if (
             not isinstance(product, dict)
             or not ARTICLE.fullmatch(text(product, "id") or "")
             or not isinstance(product.get("name"), str)
-            or not product["name"].strip()
+            or not plain(text(product, "name"))
+            or not any(file_reference(file) is not None for file in objects(product, "gameFiles"))
         ):
-            raise ValueError("product is missing a valid article number or name")
-    if not any(
-        plain(product["name"]) and any(file_reference(file) is not None for file in objects(product, "gameFiles"))
-        for product in products
-    ):
-        raise ValueError("catalog has no products with usable filenames")
-    return document
+            continue
+        try:
+            json_bytes(product)
+        except ValueError:
+            # Non-finite numbers and unpaired surrogates cannot enter the compiled JSON.
+            continue
+        valid.append(product)
+    return {**document, "products": valid}
+
+
+def parse_catalog(raw):
+    document = catalog_document(raw)
+    for product in document["products"]:
+        for file in objects(product, "gameFiles"):
+            ref = file_reference(file)
+            if ref is not None and allowed_gme_url(ref[1]):
+                return document
+    raise ValueError("catalog has no products with usable allowlisted GME URLs")
 
 
 def comparable_catalog(document):
     products = [
         {**product, "gameFiles": sorted(objects(product, "gameFiles"), key=json_bytes),
-         "images": sorted(objects(product, "images"), key=json_bytes)}
+         "images": sorted(objects(product, "images"), key=_image_dimension)}
         for product in document["products"]
     ]
     return {"products": sorted(products, key=lambda product: (article_key(product["id"]), json_bytes(product)))}
@@ -232,7 +247,10 @@ def probe_sources(candidates):
 def _download(source, probe):
     if probe and probe["status"] == "ok":
         audio_id, size = probe["audio_id"], probe["size_bytes"]
-    elif source.csv_audio_id is not None and (probe is None or probe["status"] == "unavailable"):
+    elif source.csv_audio_id is not None and (probe is None or probe["status"] == "transient" or (
+        # Older databases also recorded transient failures as unavailable.
+        probe["status"] == "unavailable" and not is_gone(probe.get("error"))
+    )):
         audio_id, size = source.csv_audio_id, source.csv_size
     else:
         return None
@@ -242,17 +260,23 @@ def _download(source, probe):
     }
 
 
+def _image_dimension(item):
+    value = text(item, "dimension") or ""
+    if INTEGER.fullmatch(value):
+        number = int(value)
+        if -0x80000000 <= number <= 0x7fffffff:
+            return number
+    return 0
+
+
 def _covers(product):
-    images = {}
-    for item in objects(product, "images"):
-        url = text(item, "url")
-        if allowed_image_url(url):
-            dimension = positive_int(text(item, "dimension")) or 0
-            images[dimension] = min(url, images.get(dimension, url))
+    images = [(_image_dimension(item), url) for item in objects(product, "images")
+              if allowed_image_url(url := text(item, "url"))]
     if not images:
         return None, None
-    thumb = images.get(210) or images.get(70) or images[min(images)]
-    cover = images.get(360) or images[max(images)]
+    images.sort(key=lambda image: image[0])
+    cover = images[-1][1]
+    thumb = next((url for dimension, url in images if dimension >= 210), cover)
     return thumb, cover
 
 
@@ -319,12 +343,16 @@ def content_sha256(body):
                              if key not in ("updatedAt", "sourceUpdatedAt")})).hexdigest()
 
 
+def weak_etag(digest):
+    return f'W/"{digest}"'
+
+
 def build_manifest(locales):
     entries = [
         {"locale": locale, "url": f"/v1/catalog/{locale}.json",
          "updatedAt": iso_utc(locales[locale]["last_changed_at"]),
          "fileCount": locales[locale]["file_count"], "productCount": locales[locale]["product_count"],
-         "etag": locales[locale]["etag"]}
+         "etag": weak_etag(locales[locale]["compiled_sha256"])}
         for locale in LOCALES if locale in locales and locales[locale]["file_count"] > 0
     ]
     updated = max((locales[item["locale"]]["last_changed_at"] for item in entries), default=0)

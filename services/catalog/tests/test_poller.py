@@ -1,11 +1,13 @@
 import json
 from threading import Event, Thread
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+from urllib.error import URLError
 
 from tiptoi_catalog.allowlist import CATALOG_BASE, CSV_URL
+from tiptoi_catalog.compiler import plain
 from tiptoi_catalog.db import EVENT_LIMIT, record_event, upsert
-from tiptoi_catalog.poller import DAY, HEAD_BATCH, WEEK, Poller, begin_attempt, next_poll_at
+from tiptoi_catalog.poller import CSV_RETRY_INTERVAL, DAY, HEAD_BATCH, WEEK, Poller, begin_attempt, next_poll_at
 
 from helpers import (
     BOOK, EXTRA, FILES, Clock, DatabaseCase, Opener, Response, catalog, csv_row, game,
@@ -20,8 +22,8 @@ class ScheduleTest(unittest.TestCase):
     def test_fresh_schedule_and_backoff_boundaries(self):
         now = Clock()()
         self.assertEqual(next_poll_at(now, now - 100, 100, lambda a, b: b), now - 100 + DAY + 300)
-        for misses, delay in ((0, 300), (23, 300), (24, 900), (31, 900), (32, 1800), (39, 1800),
-                              (40, 3600), (99, 3600)):
+        for misses, delay in ((0, 300), (12, 300), (13, 900), (20, 900), (21, 1800), (28, 1800),
+                              (29, 3600), (99, 3600)):
             with self.subTest(misses=misses):
                 self.assertEqual(next_poll_at(now, now - DAY, misses, no_jitter), now + delay)
                 self.assertEqual(next_poll_at(now, None, misses, lambda a, b: a), now + delay - 30)
@@ -35,8 +37,8 @@ class ScheduleTest(unittest.TestCase):
             self.assertEqual(begin_attempt({**row, "burst_day_utc": "2026-12-11"}, now), (40, "2026-12-11"))
             self.assertEqual(begin_attempt({**row, "last_success_at": now - 1}, now), (40, None))
         noon = Clock()()
-        self.assertEqual(begin_attempt({"consecutive_misses": 23}, noon), (23, None))
-        self.assertEqual(begin_attempt({"consecutive_misses": 24, "burst_day_utc": "2026-12-10"}, noon),
+        self.assertEqual(begin_attempt({"consecutive_misses": 11}, noon), (11, "2026-12-11"))
+        self.assertEqual(begin_attempt({"consecutive_misses": 12, "burst_day_utc": "2026-12-10"}, noon),
                          (0, "2026-12-11"))
 
 
@@ -89,6 +91,23 @@ class PollerTest(DatabaseCase):
         self.assertEqual(first_event["cf_cache_status"], "HIT")
         self.assertEqual(miss_event["cf_cache_status"], "MISS")
         self.assertEqual(len(self.updates), 7)
+
+    def test_html_parser_assertion_is_a_miss(self):
+        first = self.seed()
+        self.clock.advance(DAY)
+        self.opener.queue(DE, Response(200, catalog(product(description="Publisher description"))))
+
+        def parse_text(value):
+            if value == "Publisher description":
+                raise AssertionError("older HTML parser rejected a declaration")
+            return plain(value)
+
+        with patch("tiptoi_catalog.compiler.plain", side_effect=parse_text):
+            self.assertFalse(self.poller.poll_locale("de_DE"))
+        latest = self.locale()
+        self.assertEqual(latest["last_error"], "invalid publisher catalog")
+        self.assertEqual(latest["compiled_json"], first["compiled_json"])
+        self.assertEqual(latest["raw_json"], first["raw_json"])
 
     def test_daily_burst_is_saved_after_failure(self):
         locale = "ru_RU"
@@ -156,6 +175,12 @@ class PollerTest(DatabaseCase):
         self.opener.queue(CSV_URL, Response(200, b"junk"))
         self.assertFalse(self.poller.fetch_csv())
         self.assertEqual(self.row("SELECT fetched_at FROM csv_sources")["fetched_at"], row["fetched_at"])
+        self.clock.advance(CSV_RETRY_INTERVAL - 1)
+        self.assertEqual(self.poller.poll_once(()), {})
+        self.clock.advance(1)
+        self.opener.queue(CSV_URL, http_error(CSV_URL, 304))
+        self.assertEqual(self.poller.poll_once(()), {"tiptoi2.csv": True})
+        self.assertEqual(self.poller._due()[1], self.clock() + DAY)
 
     def test_stale_head_unchanged_then_reprobe_and_recompile(self):
         first = self.seed()
@@ -178,6 +203,91 @@ class PollerTest(DatabaseCase):
         download = json.loads(after["compiled_json"])["files"][0]
         self.assertEqual((download["audioId"], download["sizeBytes"]), (435, 777))
         self.assertEqual(self.updates[-1]["etag"], after["etag"])
+
+    def test_reject_empty_and_over_40_percent_shrink_until_explicitly_allowed(self):
+        urls = [FILES + f"{i}.gme" for i in range(5)]
+        games = [game(url.rsplit("/", 1)[-1], url) for url in urls]
+        for url in urls:
+            self.opener.queue(url, gme_response())
+        self.assertTrue(self.poller.import_catalog("de_DE", catalog(product(games=games))))
+        first = self.locale()
+        for count, new_games in ((2, games[:2]), (2, games[:2]), (0, [game("New.gme", FILES + "New.gme")])):
+            with self.subTest(file_count=count):
+                self.clock.advance(DAY)
+                self.assertTrue(self.poller.import_catalog("de_DE", catalog(product(games=new_games)), probe=False))
+                latest = self.locale()
+                for key in ("compiled_json", "compiled_sha256", "etag", "last_changed_at", "file_count", "product_count"):
+                    self.assertEqual(latest[key], first[key])
+                event = self.row("SELECT * FROM poll_events WHERE event='publish_rejected' ORDER BY id DESC")
+                self.assertEqual((event["locale"], event["detail"], event["ts"]),
+                                 ("de_DE", f"5 to {count} files", self.clock()))
+        self.assertTrue(self.poller.import_catalog("de_DE", catalog(product(games=games[:3])), probe=False))
+        self.assertEqual(self.locale()["file_count"], 3, "an exact 40% reduction is accepted")
+        self.assertTrue(self.poller.import_catalog("de_DE", catalog(product(games=games[:1])), probe=False))
+        with self.db.connect(write=True) as connection:
+            self.poller._publish(connection, self.clock(), recompile=("de_DE",), allow_shrink=True)
+        self.assertEqual(self.locale()["file_count"], 1)
+
+    def test_transient_range_and_changed_head_range_preserve_a_good_probe(self):
+        self.seed()
+        first = self.probe()
+        revised = catalog(product(games=[game(version="20261211")]))
+        for failure in (http_error(BOOK, 503), TimeoutError(), http_error(BOOK, 403), URLError("network")):
+            self.clock.advance(DAY)
+            self.opener.queue(DE, Response(200, revised))
+            self.opener.queue(BOOK, failure)
+            self.assertTrue(self.poller.poll_locale("de_DE"))
+            latest = self.probe()
+            self.assertTrue(latest["error"])
+            self.assertEqual(latest, {**first, "last_checked_at": self.clock(), "error": latest["error"]})
+        self.clock.advance(WEEK)
+        self.opener.queue(BOOK, Response(200, headers={"Content-Length": "700"}), method="HEAD")
+        self.opener.queue(BOOK, http_error(BOOK, 502))
+        self.poller.check_stale_probes()
+        self.assertEqual(self.probe(), {**first, "last_checked_at": self.clock(), "error": "HTTP 502"})
+        self.assertEqual(json.loads(self.locale()["compiled_json"])["files"][0]["sizeBytes"], first["size_bytes"])
+
+    def test_weekly_gone_urls_are_removed_from_last_good_even_when_refresh_would_shrink(self):
+        self.seed()
+        self.opener.queue(EXTRA, gme_response(193, 300))
+        self.assertTrue(self.poller.import_csv(csv_row()))
+        first = self.locale()
+        self.clock.advance(DAY)
+        degraded = catalog(product(games=[game("New.gme", FILES + "New.gme")]))
+        self.assertTrue(self.poller.import_catalog("de_DE", degraded, probe=False))
+        self.assertEqual(self.locale()["compiled_json"], first["compiled_json"])
+
+        self.clock.advance(WEEK)
+        self.opener.queue(BOOK, http_error(BOOK, 404), method="HEAD")
+        self.opener.queue(EXTRA, http_error(EXTRA, 410), method="HEAD")
+        self.poller.check_stale_probes()
+        for url, code in ((BOOK, 404), (EXTRA, 410)):
+            row = self.probe(url)
+            self.assertEqual((row["status"], row["audio_id"], row["size_bytes"], row["error"]),
+                             ("unavailable", None, None, f"HTTP {code}"))
+        self.assertEqual(self.locale()["file_count"], 0)
+        self.assertEqual(json.loads(self.locale()["compiled_json"])["products"], [])
+        self.assertEqual(self.updates[-1]["file_count"], 0)
+
+    def test_pruning_only_removes_confirmed_urls_and_keeps_original_source_timestamp(self):
+        other = FILES + "Other.gme"
+        self.opener.queue(BOOK, gme_response())
+        self.opener.queue(other, gme_response())
+        original = catalog(product(games=[game(), game("Other.gme", other)]))
+        self.assertTrue(self.poller.import_catalog("de_DE", original))
+        first = json.loads(self.locale()["compiled_json"])
+        self.clock.advance(DAY)
+        replacement = catalog(product(name="Unverified", games=[game("New.gme", FILES + "New.gme")]))
+        self.assertTrue(self.poller.import_catalog("de_DE", replacement, probe=False))
+        self.clock.advance(WEEK)
+        self.opener.queue(BOOK, http_error(BOOK, 404), method="HEAD")
+        self.opener.queue(other, http_error(other, 304), method="HEAD")
+        self.poller.check_stale_probes()
+        latest = json.loads(self.locale()["compiled_json"])
+        self.assertEqual(latest["files"], [entry for entry in first["files"] if entry["url"] == other])
+        self.assertEqual(latest["products"][0]["title"], "Book")
+        self.assertEqual(latest["products"][0]["files"], [{"filename": "Other.gme", "catalogFileId": "459"}])
+        self.assertEqual(latest["sourceUpdatedAt"], first["sourceUpdatedAt"])
 
     def test_head_batch_is_bounded_and_head_failure_preserves_probe(self):
         urls = [FILES + f"{index:02}.gme" for index in range(HEAD_BATCH + 2)]
@@ -213,6 +323,30 @@ class PollerTest(DatabaseCase):
         stop.set()
         thread.join(2)
         self.assertFalse(thread.is_alive())
+
+    def test_run_logs_unexpected_error_then_retries_only_selected_locales_with_heartbeat(self):
+        stop = Mock()
+        stop.is_set.return_value = False
+        self.poller.stop = stop
+        ticks = []
+
+        def wait(seconds):
+            ticks.append((seconds, self.poller.last_loop_at))
+            self.clock.advance(seconds)
+            return len(ticks) == 4
+
+        stop.wait.side_effect = wait
+        started = self.clock()
+        with (
+            patch.object(self.poller, "poll_once", side_effect=[RuntimeError("broken cycle"), {}]) as poll,
+            patch.object(self.poller, "_due", return_value=({"de_DE": started + DAY, "fr_FR": 0}, started + DAY)),
+            self.assertLogs("tiptoi_catalog.poller", level="ERROR") as logs,
+        ):
+            self.poller.run(("de_DE",))
+        self.assertIn("RuntimeError: broken cycle", logs.output[0])
+        self.assertEqual([call.args for call in poll.call_args_list], [(("de_DE",),)] * 2)
+        self.assertEqual(ticks, [(300, started), (300, started + 300),
+                                 (300, started + 600), (300, started + 900)])
 
     def test_atomic_transaction_rollback_and_bounded_events(self):
         with self.db.connect(write=True) as connection:

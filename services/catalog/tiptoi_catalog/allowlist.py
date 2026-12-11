@@ -20,7 +20,7 @@ NESTED_ESCAPE = re.compile(r"%[0-9a-f]{2}", re.IGNORECASE)
 def safe_filename(name: str) -> bool:
     if not isinstance(name, str) or not name.lower().endswith(".gme") or name.startswith("."):
         return False
-    if any(token in name for token in ("/", "\\", "..")) or CONTROL.search(name):
+    if "/" in name or "\\" in name or any(ord(char) < 32 for char in name):
         return False
     try:
         return len(name.encode("utf-16-le")) <= 400

@@ -30,15 +30,17 @@ class AllowlistTest(unittest.TestCase):
     def test_gme_paths_and_safe_filenames(self):
         self.assertTrue(allowed_gme_url(FILES + "Gro%C3%9F%20Hund.GME"))
         self.assertTrue(allowed_gme_url(CDN + "One.gme"))
+        self.assertTrue(allowed_gme_url(FILES + "Dot..Dot.gme"))
         for path in ("Test.zip", "Test.gme?", "../Test.gme", "%2e%2e/Test.gme", "A/%2E/B.gme",
                      "A/%252e%252e/Test.gme", "Esc%2fTest.gme", "Esc%5CTest.gme", "Esc%00.gme",
-                     "Esc%0a.gme", "Esc%7f.gme", "Broken%.gme", ".hidden.gme", "Dot..Dot.gme"):
+                     "Esc%0a.gme", "Esc%7f.gme", "Broken%.gme", ".hidden.gme"):
             self.assertFalse(allowed_gme_url(FILES + path), path)
         self.assertFalse(allowed_gme_url("https://ravensburger.cloud/" + "Test.gme"))
-        for name in ("Test.GME", "Mein großer Test.gme", "with space.gme", "😀" * 98 + ".gme"):
+        for name in ("Test.GME", "Mein großer Test.gme", "with space.gme", "bad..gme",
+                     "a\x85.gme", "x\x7f.gme", "😀" * 98 + ".gme"):
             self.assertTrue(safe_filename(name))
-        for name in ("Bad", ".bad.gme", "a/b.gme", "a\\b.gme", "bad..gme", "x\0.gme", "x\t.gme",
-                     "a\x85.gme", "x\x7f.gme", "😀" * 99 + ".gme", "\ud800.gme"):
+        for name in ("Bad", ".bad.gme", "a/b.gme", "a\\b.gme", "x\0.gme", "x\t.gme",
+                     "😀" * 99 + ".gme", "\ud800.gme"):
             self.assertFalse(safe_filename(name), repr(name))
 
     def test_images_and_shop(self):
@@ -130,5 +132,5 @@ class ProberTest(unittest.TestCase):
         changed = self.prober.recheck_many({BOOK: previous})[BOOK]
         self.assertEqual((changed.audio_id, changed.size_bytes), (20, 53))
         failed = self.prober.head_check(BOOK)
-        self.assertEqual(failed.error, "GME HEAD request failed")
+        self.assertEqual((failed.status, failed.error), ("transient", "GME HEAD request failed"))
         self.assertEqual([r.get_method() for r in self.opener.requests], ["HEAD", "HEAD", "GET", "HEAD"])

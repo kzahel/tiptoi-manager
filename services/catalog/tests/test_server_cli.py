@@ -3,16 +3,19 @@ import gzip
 from http.client import HTTPConnection
 import io
 import json
+import os
 from pathlib import Path
+import signal
 import subprocess
 import sys
-from threading import Thread
-from unittest.mock import patch
+from threading import Event, Thread
+from unittest.mock import Mock, patch
 
-from tiptoi_catalog.allowlist import CATALOG_BASE, CSV_URL
+from tiptoi_catalog.allowlist import CATALOG_BASE, CSV_URL, LOCALES
 from tiptoi_catalog.cli import main
+from tiptoi_catalog.db import upsert
 from tiptoi_catalog.poller import Poller
-from tiptoi_catalog.server import CatalogHTTPServer, CatalogMemoryCache, MANIFEST_PATH
+from tiptoi_catalog.server import CatalogHandler, CatalogHTTPServer, CatalogMemoryCache, MANIFEST_PATH
 
 from helpers import BOOK, EXTRA, Clock, DatabaseCase, Opener, Response, catalog, csv_row, gme_response, product
 
@@ -38,7 +41,7 @@ class ServerTest(DatabaseCase):
     def request(self, route, method="GET", headers=None):
         connection = HTTPConnection("127.0.0.1", self.server.server_port, timeout=2)
         try:
-            connection.request(method, route, headers=headers or {})
+            connection.request(method, route, headers={"Host": "localhost", **(headers or {})})
             reply = connection.getresponse()
             return reply.status, dict(reply.getheaders()), reply.read()
         finally:
@@ -64,6 +67,9 @@ class ServerTest(DatabaseCase):
             self.assertEqual(headers["Cache-Control"], "no-store")
             health = json.loads(raw)
             self.assertIs(health["ok"], True)
+            self.assertFalse(health["pollerEnabled"])
+            self.assertFalse(health["pollerAlive"])
+            self.assertIsNone(health["lastLoopAt"])
             self.assertEqual(health["locales"]["de_DE"]["ageSeconds"], 60)
             self.assertEqual(health["locales"]["de_DE"]["fileCount"], 1)
             self.assertIsNotNone(health["locales"]["de_DE"]["nextPollAt"])
@@ -72,27 +78,92 @@ class ServerTest(DatabaseCase):
     def test_etag_weak_list_and_wildcard_returns_empty_304(self):
         _, original, _ = self.request(GERMAN)
         etag = original["ETag"]
-        for candidate in (etag, "*", f'W/{etag}', f'"other,tag", W/{etag}, "last"'):
+        self.assertRegex(etag, r'^W/"[0-9a-f]{64}"$')
+        bare = etag.removeprefix("W/")
+        for candidate in (etag, "*", bare, f'"other,tag", {etag}, "last"'):
             status, reply, body = self.request(GERMAN, headers={"If-None-Match": candidate, "Accept-Encoding": "gzip"})
             self.assertEqual((status, body, reply["ETag"], reply["Vary"]), (304, b"", etag, "Accept-Encoding"))
         self.assertEqual(self.request(GERMAN, headers={"If-None-Match": '"different"'})[0], 200)
 
     def test_gzip_head_404_and_405(self):
-        _, _, raw = self.request(GERMAN)
+        _, identity, raw = self.request(GERMAN)
         status, headers, body = self.request(GERMAN, headers={"Accept-Encoding": "br, GZip;q=0.6"})
         self.assertEqual((status, headers["Content-Encoding"], gzip.decompress(body)), (200, "gzip", raw))
+        self.assertEqual(headers["ETag"], identity["ETag"])
         status, head, empty = self.request(GERMAN, "HEAD", {"Accept-Encoding": "gzip"})
         self.assertEqual((status, head["Content-Encoding"], head["Content-Length"], empty),
                          (200, "gzip", str(len(body)), b""))
         self.assertNotIn("Content-Encoding", self.request(GERMAN, headers={"Accept-Encoding": "*;q=1, gzip;q=0"})[1])
-        for route in ("/v1/catalog/fr_FR.json", "/v1/catalog/en_GB.json", GERMAN + "?other=1", "/missing"):
-            status, _, body = self.request(route)
-            self.assertEqual(status, 404)
+        for route in ("/v1/catalog/fr_FR.json", "/v1/catalog/en_GB.json", "http://[broken", "/missing"):
+            status, error_headers, body = self.request(route)
+            self.assertEqual((status, error_headers["Cache-Control"]), (404, "no-store"))
             self.assertEqual(json.loads(body), {"error": "not found"})
             self.assertEqual(self.request(route, "HEAD")[2], b"")
         for method in ("POST", "PATCH", "WHATEVER"):
             status, reply, body = self.request(GERMAN, method)
-            self.assertEqual((status, reply["Allow"], json.loads(body)), (405, "GET, HEAD", {"error": "method not allowed"}))
+            self.assertEqual((status, reply["Allow"], reply["Cache-Control"]), (405, "GET, HEAD", "no-store"))
+            self.assertEqual(json.loads(body), {"error": "method not allowed"})
+
+    def test_query_strings_are_ignored_for_catalog_manifest_and_health(self):
+        for route in (GERMAN, MANIFEST_PATH, "/healthz"):
+            with self.subTest(route=route):
+                status, headers, body = self.request(route + "?cache=1")
+                self.assertEqual(status, 200)
+                self.assertEqual(body, self.request(route)[2])
+                self.assertIn("Cache-Control", headers)
+
+    def test_5xx_responses_disallow_caching_and_handler_has_timeout(self):
+        with patch.object(CatalogHandler, "do_GET", lambda handler: handler.send_json(503, {"error": "unavailable"})):
+            status, headers, _ = self.request(GERMAN)
+        self.assertEqual((status, headers["Cache-Control"]), (503, "no-store"))
+        self.assertEqual(CatalogHandler.timeout, 30)
+
+    def test_weak_etags_for_legacy_catalog_and_manifest(self):
+        digest = self.locale()["compiled_sha256"]
+        with self.db.connect(write=True) as connection:
+            upsert(connection, "locales", locale="de_DE", etag=f'"{digest}"')
+        self.cache.reload()
+        _, headers, _ = self.request(GERMAN)
+        self.assertEqual(headers["ETag"], f'W/"{digest}"')
+        _, manifest_headers, manifest = self.request(MANIFEST_PATH)
+        self.assertRegex(manifest_headers["ETag"], r'^W/"[0-9a-f]{64}"$')
+        self.assertEqual(json.loads(manifest)["locales"][0]["etag"], headers["ETag"])
+
+    def test_health_requires_populated_locale_and_live_fresh_enabled_poller(self):
+        def health():
+            return json.loads(self.request("/healthz")[2])
+
+        stop = Event()
+        thread = Thread(target=stop.wait)
+        self.addCleanup(thread.join, 2)
+        self.addCleanup(stop.set)
+        self.cache.poller = self.poller, thread
+        self.assertFalse(health()["ok"])
+        thread.start()
+        self.assertFalse(health()["ok"], "worker has not recorded a heartbeat")
+        self.poller.last_loop_at = self.clock()
+        self.clock.advance(600)
+        self.assertTrue(health()["ok"])
+        self.assertTrue(health()["pollerEnabled"])
+        self.assertTrue(health()["pollerAlive"])
+        self.assertEqual(health()["lastLoopAt"], "2026-12-11T10:00:00Z")
+        self.clock.advance(1)
+        self.assertFalse(health()["ok"])
+        self.poller.last_loop_at = self.clock()
+        stop.set()
+        thread.join(2)
+        self.assertFalse(health()["ok"])
+        self.assertFalse(health()["pollerAlive"])
+        self.cache.poller = None
+        self.assertTrue(health()["ok"])
+        with self.db.connect(write=True) as connection:
+            connection.execute("DELETE FROM locales")
+        self.cache.reload()
+        self.assertFalse(health()["ok"])
+        thread = Thread()  # A live worker alone cannot make an empty cache healthy.
+        with patch.object(thread, "is_alive", return_value=True):
+            self.cache.poller = self.poller, thread
+            self.assertFalse(health()["ok"])
 
     def test_atomic_reload_after_update_keeps_previous_snapshot_valid(self):
         before = self.cache.snapshot
@@ -168,11 +239,44 @@ class CliTest(DatabaseCase):
         self.assertEqual(self.cli("import", "it_IT", str(source), "--no-probe")[0], 1)
         self.assertEqual(self.locale("it_IT"), first)
 
+    def test_html_parser_assertion_is_handled_by_import(self):
+        source = self.path / "catalog.json"
+        source.write_bytes(catalog())
+        with patch("tiptoi_catalog.compiler.PlainText.feed", side_effect=AssertionError("bad markup")):
+            code, out, error = self.cli("import", "de_DE", str(source), "--no-probe")
+        self.assertEqual((code, out, error), (1, "", "Catalog command failed: bad markup\n"))
+        self.assertIsNone(self.locale())
+
+    def test_serve_locale_selection(self):
+        with patch("tiptoi_catalog.cli.serve", return_value=0) as serve:
+            self.assertEqual(self.cli("serve")[0], 0)
+            self.assertEqual(serve.call_args.kwargs["locales"], LOCALES)
+            self.assertEqual(self.cli("serve", "--locales", "nl_NL", "ru_RU")[0], 0)
+            self.assertEqual(serve.call_args.kwargs["locales"], ["nl_NL", "ru_RU"])
+
+    def test_first_sigint_restores_system_default_before_graceful_shutdown(self):
+        previous = signal.getsignal(signal.SIGINT)
+        server = Mock(server_address=("127.0.0.1", 4895))
+
+        def request():
+            handler = signal.getsignal(signal.SIGINT)
+            handler(signal.SIGINT, None)
+            self.assertEqual(signal.getsignal(signal.SIGINT), signal.SIG_DFL)
+
+        server.handle_request.side_effect = request
+        with patch("tiptoi_catalog.cli.CatalogHTTPServer") as factory:
+            factory.return_value.__enter__.return_value = server
+            self.assertEqual(self.cli("serve", "--no-poller")[0], 0)
+        server.handle_request.assert_called_once_with()
+        self.assertEqual(signal.getsignal(signal.SIGINT), previous)
+
     def test_module_entry_point_and_graceful_serve_shutdown(self):
-        repo = Path(__file__).resolve().parents[3]
+        catalog_dir = Path(__file__).resolve().parents[1]
+        env = {**os.environ, "PYTHONPATH": str(catalog_dir)}
         command = [sys.executable, "-m", "tiptoi_catalog", "serve", "--db", str(self.db.path),
                    "--no-poller", "--port", "0"]
-        with subprocess.Popen(command, cwd=repo, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as child:
+        with subprocess.Popen(command, cwd=self.path, env=env, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, text=True) as child:
             try:
                 # A helper thread lets the test time out even if the process fails before binding.
                 lines = []
@@ -186,7 +290,9 @@ class CliTest(DatabaseCase):
                     client.request("GET", "/healthz")
                     response = client.getresponse()
                     self.assertEqual(response.status, 200)
-                    self.assertTrue(json.loads(response.read())["ok"])
+                    health = json.loads(response.read())
+                    self.assertFalse(health["ok"])
+                    self.assertFalse(health["pollerEnabled"])
                 finally:
                     client.close()
                 child.terminate()

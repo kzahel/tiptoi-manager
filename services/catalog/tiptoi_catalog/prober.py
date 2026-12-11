@@ -1,7 +1,7 @@
 """Read the GME identity and size from the same publisher URL."""
 
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from http.client import HTTPException
 import re
 import struct
@@ -15,6 +15,16 @@ TIMEOUT = 20
 HEADER_SIZE = 24
 CONTENT_RANGE = re.compile(r"bytes 0-23/([0-9]{1,19})", re.IGNORECASE)
 MAX_SQLITE_INT = (1 << 63) - 1
+GONE_ERRORS = frozenset(("HTTP 404", "HTTP 410"))
+
+
+def is_gone(error):
+    return error in GONE_ERRORS
+
+
+def http_failure(result_type, status):
+    error = f"HTTP {status}"
+    return result_type("unavailable" if is_gone(error) else "transient", error=error)
 
 
 class NoRedirects(HTTPRedirectHandler):
@@ -96,7 +106,7 @@ class GmeProber:
         try:
             with self.opener.open(req, timeout=TIMEOUT) as response:
                 if response.status not in (200, 206):
-                    return ProbeResult("unavailable", error=f"HTTP {response.status}")
+                    return http_failure(ProbeResult, response.status)
                 headers = response.headers
                 if response.status == 206:
                     match = CONTENT_RANGE.fullmatch(headers.get("Content-Range", "").strip())
@@ -119,9 +129,9 @@ class GmeProber:
                                    header_value(headers, "Last-Modified"))
         except HTTPError as exc:
             exc.close()
-            return ProbeResult("unavailable", error=f"HTTP {exc.code}")
+            return http_failure(ProbeResult, exc.code)
         except (HTTPException, OSError, ValueError):
-            return ProbeResult("unavailable", error="GME request failed")
+            return ProbeResult("transient", error="GME request failed")
 
     def head_check(self, url, etag=None, last_modified=None):
         if not allowed_gme_url(url):
@@ -132,7 +142,7 @@ class GmeProber:
                 if response.status == 304 and headers:
                     return HeadResult("unchanged")
                 if response.status != 200:
-                    return HeadResult("unavailable", error=f"HTTP {response.status}")
+                    return http_failure(HeadResult, response.status)
                 return HeadResult("ok", size_value(response.headers.get("Content-Length", "").strip()),
                                   header_value(response.headers, "ETag"),
                                   header_value(response.headers, "Last-Modified"))
@@ -140,9 +150,9 @@ class GmeProber:
             exc.close()
             if exc.code == 304 and headers:
                 return HeadResult("unchanged")
-            return HeadResult("unavailable", error=f"HTTP {exc.code}")
+            return http_failure(HeadResult, exc.code)
         except (HTTPException, OSError, ValueError):
-            return HeadResult("unavailable", error="GME HEAD request failed")
+            return HeadResult("transient", error="GME HEAD request failed")
 
     def probe_many(self, urls, stop=None):
         return self._map(self.probe, urls, stop)
@@ -152,11 +162,9 @@ class GmeProber:
             row = probes[url]
             head = self.head_check(url, row["etag"], row["last_modified"])
             if head.changed(row):
-                result = self.probe(url)
-                if result.status == "unavailable":
-                    # A changed object may no longer match either the old probe or the CSV.
-                    return replace(result, status="invalid")
-                return result
+                return self.probe(url)
+            if head.status == "unavailable":
+                return ProbeResult(head.status, error=head.error)
             return head
 
         return self._map(recheck, probes, stop)

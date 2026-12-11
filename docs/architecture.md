@@ -5,8 +5,8 @@ explicitly for later slices. Updated: **2026-12-11**.
 
 Pen Library is an offline-first, account-free USB manager for tiptoi pens on
 Android and iOS (`io.github.kzahel.tiptoimanager`, `.debug` for Android
-previews). All state—pen profiles, inventories, selections, cached catalogs,
-covers, downloads, and pen-removal backups—lives locally on the phone.
+previews). Pen profiles, inventories, selections, client catalog caches,
+covers, downloads and pen-removal backups live locally on the phone.
 
 ## Android Structure
 
@@ -34,6 +34,21 @@ Swift sources mirror the same domain contracts and safety invariants under `ios/
 | --- | --- | --- |
 | **Pure core & storage (`PenLibraryCore`)** | `ios/PenLibraryCore/Sources/PenLibraryCore/` | Swift Package implementing `.tiptoi.log` read-only parsing/salted serial hashing (`TiptoiLog.swift`), GME header & trailing checksum validation (`GmeFormat.swift`), CSV & anonymous `de_DE` catalog/metadata (`Content.swift`, `BookMetadata.swift`, `LibraryStore.swift`), bounded cover cache & local overrides (`CoverCache.swift`, `CoverOverrides.swift`), headless decisions (`UiDecisions.swift`), POSIX/security-scoped volume & safety core (`PosixPenVolume.swift`, `PenStorageCore.swift`, `BookmarkStore.swift`), profile/session/phone stores, `TransferQueue`, `BookTransferCoordinator`, and `LocalUsageStats`. Locked to Android via `shared/test-vectors/`. |
 | **SwiftUI MVP (`PenLibraryApp`)** | `ios/PenLibraryApp/Sources/` (`ios/project.yml`) | `xcodegen`-generated iOS 17+ SwiftUI 3-tab app (`Pen`, `Library`, `More`), `@Observable` `AppModel` coordinator, `UIKitExecutionHooks` (`isIdleTimerDisabled` + `beginBackgroundTask`), real `UIDocumentPickerViewController` + `.fileImporter` bridges, Light/Dark `PenPalette`, live EN/DE/FR/IT `L10n` synced via `scripts/ios_i18n.py`, and bundled offline `THIRD_PARTY_NOTICES.md`. |
+
+## Catalog Service
+
+[`services/catalog/`](../services/catalog/README.md) is a standalone Python
+3.11+ service. It keeps public Ravensburger snapshots and exact-URL probe
+results in SQLite and serves compiled JSON from memory. Under
+[D21](decisions.md), the planned HTTPS host is `tiptoi.graehlarts.com`.
+`GET` and `HEAD` on `/v1/manifest.json` and `/v1/catalog/<locale>.json`
+publish the populated locale list, public book metadata and download records.
+The service supports gzip and weak ETags. It accepts no user or pen uploads
+and serves no audio or cover bytes. See the [v1 catalog contract](topics/book-metadata.md#read-only-catalog-service-d21).
+
+Android and the iOS MVP currently fetch the German CSV and anonymous German
+catalog directly from Ravensburger. The v1 service is ready for Slice 4 client
+wiring. Pi deployment and mobile integration are pending.
 
 ## Hard Invariants (Must Not Regress)
 
@@ -66,11 +81,14 @@ contracts:
    Filesystem `COLUMN_LAST_MODIFIED` is not playback history. Never advertise
    true least-recently-played (LRU) eviction without hardware evidence.
 6. **Strict network & privacy boundaries** ([book-metadata](topics/book-metadata.md)):
-   `INTERNET` is used for direct HTTPS requests to allowlisted Ravensburger
-   hosts only (`cdn.ravensburger.de`, `api.tiptoi.ravensburger.com`,
+   The shipped Android network allowlists cover direct HTTPS requests to
+   Ravensburger (`cdn.ravensburger.de`, `api.tiptoi.ravensburger.com`,
    `www.ravensburger.de`, `ravensburger.cloud`). The German catalog is
-   anonymous; any auth header never follows a redirect. Never send pen identity, inventory, or
-   household selections over the network. Android requires
+   anonymous. Authorization headers never follow redirects. D21 permits the
+   read-only Graehl Arts catalog endpoints for public metadata. Audio,
+   cover bytes and on-demand publisher details use allowlisted Ravensburger
+   URLs. Never send pen identity, inventory or household selections over the
+   network. Android requires
    `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_DATA_SYNC` for active transfers.
    `WAKE_LOCK` lets the service hold a bounded CPU wake lock while the queue is
    active. On Android 13+, the notification drawer requires optional
@@ -113,5 +131,6 @@ keeping the pure domain logic intact.
    The UI ships in EN/DE/FR/**IT** (M3 Slice 6). Compose copy is string
    resources resolved through `UiText` in the in-app language, which
    `AppLocales` and `res/xml/locales_config.xml` advertise. Catalog
-   endpoints, caches and refresh are keyed by `CatalogLanguage`; only `de_DE`
-   is live until Ravensburger provides usable FR/IT feeds.
+   endpoints, caches and refresh are keyed by `CatalogLanguage`. The app
+   currently enables only `de_DE`. D21's public index supports five locales
+   for the planned Slice 4 integration.

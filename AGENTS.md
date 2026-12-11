@@ -39,14 +39,18 @@ file owns rules and routing; detailed contracts live in the docs it points to.
   or empty `system/download.log` does not prove behavior on its own.
 
 ### Privacy, licensing & references
-- **Local-only, zero telemetry.** No accounts, analytics, or project-hosted
-  application/metadata backend. Keep pen serials, household inventories,
-  captures, private paths, signing keys, and downloaded `.gme`/`.rav` files in
-  ignored `.local/` or outside the checkout.
-- **Publisher metadata & art boundaries.** Fetch covers/metadata directly from
-  allowlisted Ravensburger URLs and cache locally; retain fallbacks when absent
-  or ambiguous. Never guess ISBNs or bundle publisher audio/artwork in Git or
-  APKs. Store media uses the publicly labeled demo library only.
+- **Local user data, zero telemetry.** No accounts, analytics, user-data
+  backend, or user/pen uploads. [D21](docs/decisions.md) permits a read-only
+  catalog index at `tiptoi.graehlarts.com` for public catalog and verified file
+  metadata. Keep pen serials, household inventories, captures, private paths,
+  signing keys, and downloaded `.gme`/`.rav` files in ignored `.local/` or outside
+  the checkout.
+- **Publisher metadata & art boundaries.** Fetch all `.gme` audio and cover
+  bytes directly from allowlisted Ravensburger CDNs. Fetch product-page details
+  directly from allowlisted Ravensburger URLs. Cache locally and retain
+  fallbacks when metadata or artwork is absent or ambiguous. Never guess ISBNs
+  or bundle publisher audio/artwork in Git or APKs. Store media uses the
+  publicly labeled demo library only.
 - **Reference checkouts (`repos.yaml`).** Treat `references/` as read-only
   research; never reset dirty checkouts or add them as build/runtime
   dependencies. Respect upstream licenses—specifically, `references/web-manager`

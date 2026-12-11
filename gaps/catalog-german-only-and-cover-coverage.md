@@ -75,4 +75,28 @@ Details supports edition selection and app-private cover photos. The gap stays
 open pending a reliable FR/IT catalog & GME-size/ID ingestion path.
 [Book metadata](../docs/topics/book-metadata.md#network-and-local-caches)
 
+**2026-12-11 update.** The live audit verified **506/506** GME files with
+public Range probes across the five saved DE/FR/IT/NL/RU catalogs. Two German
+files had the same audio ID across the JSON and CSV hosts, with different
+byte sizes.
+
+| File | Audio ID | JSON URL on `files.tiptoi.ravensburger.cloud` | CSV URL on `cdn.ravensburger.de` |
+| --- | --- | --- | --- |
+| `SMART_Kronjuwelen.gme` | 317 | 26,779,683 bytes | 26,735,899 bytes |
+| `WWW_Quiz_Insekten.gme` | 326 | 25,606,686 bytes | 25,642,138 bytes |
+
+A same-day spot check of 160 distinct URLs reproduced those differences and
+found 46 audio IDs in both FR and NL, including 53, 68 and 248. Comparing
+the live FR and NL probes with the German station CSV found 66 shared IDs
+for DE/FR and 59 for DE/NL. Within FR, ID 53 covers 6 figurine files and
+ID 68 covers 4 nature and quiz files. Within NL, ID 53 covers 5 figurine
+files and ID 68 covers 5 quiz files. The exact URL owns the probed size and
+ID, and filenames preserve distinct downloads within shared-ID groups.
+
+The [D21](../docs/decisions.md) service in [`services/catalog/`](../services/catalog/README.md)
+now builds and serves last-good, read-only v1 JSON for these locales. Pi
+deployment at `tiptoi.graehlarts.com`, Slice 4 Android/iOS wiring, and client
+verification remain open. The current apps still use the German publisher
+catalog, and unmatched titles keep their cover fallback.
+
 Found 2026-12-04 while reviewing Play country installs (DE/CH/AT/FR) and library cover coverage.

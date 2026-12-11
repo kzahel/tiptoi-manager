@@ -46,16 +46,54 @@ class CompilerTest(unittest.TestCase):
 
     def test_cover_fallback_and_allowlisted_shop(self):
         small = "https://ravensburger.cloud/images/70/test.jpg"
-        large = "https://ravensburger.cloud/images/500/test.jpg"
+        large = "https://ravensburger.cloud/images/209/test.jpg"
         doc = parse_catalog(catalog(product(shopUrl="https://evil.test/book", ageFrom=0, ageTo=-2, images=[
-            {"dimension": 500, "url": large}, {"dimension": 70, "url": small},
+            {"dimension": 209, "url": large}, {"dimension": 70, "url": small},
         ])))
         body = compile_body("de_DE", doc, file_sources("de_DE", doc, []), {BOOK: probe(248, 123)})
         item = body["products"][0]
-        self.assertEqual((item["thumbUrl"], item["coverUrl"]), (small, large))
+        self.assertEqual((item["thumbUrl"], item["coverUrl"]), (large, large))
         self.assertEqual(item["shopUrl"], "https://www.ravensburger.de/de-DE/pdp/49230")
         self.assertIsNone(item["ageFrom"])
         self.assertIsNone(item["ageTo"])
+
+    def test_cover_sizes_match_kotlin_and_keep_equal_dimensions_in_publisher_order(self):
+        thumb = "https://ravensburger.cloud/images/220/z.jpg"
+        same_thumb_size = "https://ravensburger.cloud/images/220/a.jpg"
+        first_large = "https://ravensburger.cloud/images/500/z.jpg"
+        cover = "https://ravensburger.cloud/images/500/a.jpg"
+        data = product(images=[
+            {"dimension": 500, "url": first_large}, {"dimension": "220", "url": thumb},
+            {"dimension": 999, "url": "https://evil.test/images/no.jpg"},
+            {"dimension": 360, "url": "https://ravensburger.cloud/images/360/test.jpg"},
+            {"dimension": 220, "url": same_thumb_size}, {"dimension": 500, "url": cover},
+            {"dimension": "2147483648", "url": "https://ravensburger.cloud/images/no-size.jpg"},
+        ])
+        doc = parse_catalog(catalog(data))
+        body = compile_body("de_DE", doc, file_sources("de_DE", doc, []), {BOOK: probe(248, 123)})
+        item = body["products"][0]
+        self.assertEqual((item["thumbUrl"], item["coverUrl"]), (thumb, cover))
+        data["images"].reverse()
+        reordered = parse_catalog(catalog(data))
+        self.assertNotEqual(normalized_sha256(doc), normalized_sha256(reordered))
+
+    def test_malformed_products_skipped_and_only_usable_url_can_validate_feed(self):
+        orphan = product("19", games=[game(url=None)])
+        disallowed = product("20", games=[game(url="https://evil.test/Book.gme")])
+        unusable = [orphan, disallowed, product("24", games=[game("../bad.gme")])]
+        with self.assertRaisesRegex(ValueError, "allowlisted GME"):
+            parse_catalog(catalog(*unusable))
+        valid = product(21)
+        doc = parse_catalog(catalog(
+            None, 42, product(True), product("bad"), product("14", name=None), product("15", name=[]),
+            product("16", name=1), product("17", name=" <b> </b> "), product("18", games="bad"),
+            *unusable, valid,
+        ))
+        self.assertEqual(doc["products"], [orphan, disallowed, valid])
+        downloads = file_sources("fr_FR", doc, [])
+        self.assertEqual([source.url for source in downloads], [BOOK])
+        body = compile_body("fr_FR", doc, downloads, {BOOK: probe(248, 123)})
+        self.assertEqual([item["article"] for item in body["products"]], ["19", "21"])
 
     def test_csv_enrichment_exact_host_and_support_exclusion(self):
         smart = FILES + "SMART_Kronjuwelen.gme"
@@ -143,8 +181,9 @@ class CompilerTest(unittest.TestCase):
                     catalog(product("bad")), catalog(product(name=" ")), catalog(*([product()] * 10001))):
             with self.subTest(raw=raw[:80]), self.assertRaises(ValueError):
                 parse_catalog(raw)
-        info = {"last_changed_at": 100, "file_count": 1, "product_count": 1, "etag": '"test"'}
+        info = {"last_changed_at": 100, "file_count": 1, "product_count": 1, "compiled_sha256": "test"}
         manifest = build_manifest({"it_IT": info, "nl_NL": info, "de_DE": info, "ru_RU": {**info, "file_count": 0}})
         self.assertEqual([entry["locale"] for entry in manifest["locales"]], ["de_DE", "nl_NL", "it_IT"])
         self.assertEqual(manifest["updatedAt"], "1970-01-01T00:01:40Z")
+        self.assertEqual(manifest["locales"][0]["etag"], 'W/"test"')
         self.assertEqual(json.loads(json_bytes(manifest)), manifest)

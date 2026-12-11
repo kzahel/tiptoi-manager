@@ -25,8 +25,7 @@ browser and a file manager.
 
 Fourth-generation tiptoi pens expose standard USB mass storage, and standard
 book files are downloadable from Ravensburger without a personal account. Pen
-Library keeps everything local on your phone: no accounts, no analytics, and no
-application server.
+Library keeps your data on your phone and has no accounts or analytics.
 
 ## Features
 

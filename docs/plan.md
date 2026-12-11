@@ -65,7 +65,10 @@ usage means **stability and effortless basic flows come first**.
 
 ## 3. Non-goals (for now)
 
-- Accounts, analytics, cloud sync, or a project-hosted backend/metadata server.
+- Accounts, analytics, cloud sync, user/pen uploads, or a user-data backend.
+  [D21](decisions.md) permits the read-only public [catalog index](../services/catalog/README.md)
+  at `tiptoi.graehlarts.com`. Audio and cover bytes come directly from
+  allowlisted Ravensburger CDNs.
 - Bundling copyrighted Ravensburger audio or artwork in Git or APKs.
 - Claiming true least-recently-played (LRU) eviction without hardware evidence
   of playback history.
@@ -79,16 +82,14 @@ usage means **stability and effortless basic flows come first**.
   modify `system/download.log` or another USB-readable file? Needs a controlled
   hardware experiment before promising automatic "load what my child just tapped"
   prompts ([gap](../gaps/missing-book-tap-detection-unproven.md)).
-- **Non-German catalogs & cover coverage:** On 2026-12-04, official tiptoi
-  Manager 5.3 inspection confirmed German metadata moved to
-  `https://api.tiptoi.ravensburger.com/api/v2/catalog/de_DE` (340 products, all
-  with covers, works **anonymously without OAuth**; 318/318 distinct filenames
-  match `tiptoi2.csv`, while JSON `gameFiles[].id` is no longer the GME audio
-  ID). Legacy `ttapiv2.ravensburger.com` returns empty arrays. Regional FR (81),
-  IT (20), and NL (77) feeds on `api.tiptoi.ravensburger.com` return HTTP 401
-  anonymously (official Manager uses `sso.ravensburger.de/token` app OAuth);
-  FR/IT audio `.gme` files are publicly hosted on Ravensburger's CDNs
-  ([gap](../gaps/catalog-german-only-and-cover-coverage.md)).
+- **Non-German catalogs & cover coverage.** Android and the iOS MVP still
+  use the German station CSV and direct German publisher catalog. Anonymous
+  regional metadata requests can return HTTP 401 when the publisher's
+  Cloudflare cache is cold. The D21 service in [`services/catalog/`](../services/catalog/README.md)
+  can hold last-good DE/FR/IT/NL/RU snapshots and publishes an exact download URL
+  with its verified audio ID and byte size. Pi deployment, Slice 4 Android/iOS
+  wiring, and client verification remain open. The publisher still has gaps in
+  German cover metadata. [Catalog gap and audit](../gaps/catalog-german-only-and-cover-coverage.md)
 - **Hardware matrix:** Earlier releases exercised USB storage with a
   fourth-generation pen on Pixel 7a and Pixel 9. M3 physical acceptance,
   second-pen compatibility, reboot recovery across devices, and non-SAF

@@ -1,6 +1,5 @@
 """Fetch publisher feeds, enrich changed files, and commit complete snapshots."""
 
-import csv
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -8,37 +7,40 @@ from http.client import HTTPException
 import json
 import logging
 import random
-import sqlite3
 from threading import Event
 from time import time
 from urllib.error import HTTPError
 
 from .allowlist import CATALOG_BASE, CSV_URL, LOCALES
 from .compiler import (
-    CATALOG_LIMIT, CSV_LIMIT, compile_body, content_sha256, file_sources, iso_utc, json_bytes,
-    normalized_sha256, parse_catalog, parse_csv, probe_sources, read_limited,
+    CATALOG_LIMIT, CSV_LIMIT, PARSE_ERRORS, catalog_document, compile_body, content_sha256,
+    file_sources, iso_utc, json_bytes, normalized_sha256, parse_catalog, parse_csv, probe_sources,
+    read_limited, weak_etag,
 )
 from .db import CSV_NAME, record_event, rows_by, upsert
 from .prober import (
-    GmeProber, ProbeResult, TIMEOUT, direct_opener, header_value, request, validators,
+    GmeProber, ProbeResult, TIMEOUT, direct_opener, header_value, is_gone, request, validators,
 )
 
 DAY = 86_400
 WEEK = 7 * DAY
 MAINTENANCE_INTERVAL = 3_600
+CSV_RETRY_INTERVAL = 7_200
+HEARTBEAT_INTERVAL = 300
+FAILURE_DELAY = 300
+BURST_MISSES = 12
 HEAD_BATCH = 10
 LOG = logging.getLogger(__name__)
-PARSE_ERRORS = (ValueError, RecursionError, csv.Error)
 
 
 def next_poll_at(now, last_success, misses, jitter=random.randint):
     if last_success is not None and now - last_success < DAY:
         return last_success + DAY + jitter(0, 300)
-    if misses < 24:
+    if misses <= BURST_MISSES:
         delay = 300
-    elif misses < 32:
+    elif misses <= BURST_MISSES + 8:
         delay = 900
-    elif misses < 40:
+    elif misses <= BURST_MISSES + 16:
         delay = 1_800
     else:
         delay = 3_600
@@ -51,8 +53,8 @@ def begin_attempt(row, now):
     success = row.get("last_success_at")
     utc = datetime.fromtimestamp(now, timezone.utc)
     today = utc.date().isoformat()
-    if (success is None or now - success >= DAY) and misses >= 24 and 7 <= utc.hour < 19 and burst_day != today:
-        return 0, today
+    if (success is None or now - success >= DAY) and 7 <= utc.hour < 19 and burst_day != today:
+        return (0 if misses >= BURST_MISSES else misses), today
     return misses, burst_day
 
 
@@ -73,12 +75,40 @@ class SourceState:
         self.locales = rows_by(connection, "SELECT * FROM locales", "locale")
         self.csv_row = rows_by(connection, "SELECT * FROM csv_sources", "name").get(CSV_NAME, {})
         self.probes = rows_by(connection, "SELECT * FROM gme_probes", "url")
-        self.catalogs = {locale: json.loads(row["raw_json"].decode("utf-8-sig"))
+        self.catalogs = {locale: catalog_document(row["raw_json"])
                          for locale, row in self.locales.items() if row["raw_json"] is not None}
         self.csv_entries = parse_csv(self.csv_row["raw_csv"]) if self.csv_row.get("raw_csv") is not None else []
 
     def files(self, locale):
         return file_sources(locale, self.catalogs.get(locale), self.csv_entries)
+
+    def source_updated_at(self, locale):
+        success = [self.locales.get(locale, {}).get("last_success_at")]
+        if locale == "de_DE":
+            success.append(self.csv_row.get("fetched_at"))
+        return max((stamp for stamp in success if stamp is not None), default=None)
+
+    def compiled(self, locale):
+        raw = self.locales.get(locale, {}).get("compiled_json")
+        return json.loads(raw) if raw else None
+
+    def pending_publication(self, locale):
+        body = self.compiled(locale)
+        updated_at = self.source_updated_at(locale)
+        return body is not None and updated_at is not None and body["sourceUpdatedAt"] != iso_utc(updated_at)
+
+
+def remove_gone_files(body, gone):
+    files = [file for file in body["files"] if file["url"] not in gone]
+    if len(files) == len(body["files"]):
+        return body
+    names = {file["filename"].lower() for file in files if not file["support"]}
+    products = []
+    for product in body["products"]:
+        refs = [ref for ref in product["files"] if ref["filename"].lower() in names]
+        if refs:
+            products.append({**product, "files": refs})
+    return {**body, "files": files, "products": products}
 
 
 class Poller:
@@ -90,6 +120,7 @@ class Poller:
         self.jitter = jitter
         self.stop = stop if stop is not None else Event()
         self.on_update = on_update
+        self.last_loop_at = None
 
     def _state(self):
         with self.db.connect() as connection:
@@ -140,10 +171,19 @@ class Poller:
         else:
             metadata = {key: previous[key] for key in ("filename", "catalog_version", "catalog_modified_at")}
         status = outcome.status
-        if (status == "unavailable" and previous and previous["status"] == "invalid"
-                and (previous["catalog_version"], previous["catalog_modified_at"])
-                == (metadata["catalog_version"], metadata["catalog_modified_at"])):
-            status = "invalid"
+        if status == "transient" and previous and previous["status"] == "ok":
+            connection.execute("UPDATE gme_probes SET last_checked_at = ?, error = ? WHERE url = ?",
+                               (now, outcome.error, url))
+            return False
+        same_revision = previous and (previous["catalog_version"], previous["catalog_modified_at"]) == (
+            metadata["catalog_version"], metadata["catalog_modified_at"]
+        )
+        if status == "transient" and previous and (
+            (previous["status"] == "unavailable" and is_gone(previous["error"]))
+            or (previous["status"] == "invalid" and same_revision)
+        ):
+            connection.execute("UPDATE gme_probes SET last_checked_at = ? WHERE url = ?", (now, url))
+            return False
         upsert(connection, "gme_probes", url=url, **metadata, audio_id=outcome.audio_id,
                size_bytes=outcome.size_bytes, etag=outcome.etag, last_modified=outcome.last_modified,
                probed_at=now, last_checked_at=now, status=status, error=outcome.error)
@@ -161,29 +201,37 @@ class Poller:
                 changed_urls.add(url)
         return changed_urls
 
-    def _publish(self, connection, now, *, refresh=(), recompile=(), changed_urls=()):
+    def _publish(self, connection, now, *, refresh=(), recompile=(), changed_urls=(), allow_shrink=False):
         state = SourceState(connection)
+        gone = {url for url, probe in state.probes.items()
+                if probe["status"] == "unavailable" and is_gone(probe["error"])}
         for locale in LOCALES:
             row = state.locales.get(locale, {})
+            previous = state.compiled(locale)
             candidates = state.files(locale)
-            needs_compile = (locale in recompile or (not row.get("compiled_json") and bool(candidates))
+            pruned = remove_gone_files(previous, gone) if previous is not None and gone else previous
+            needs_compile = (locale in recompile or (previous is None and bool(candidates))
                              or any(source.url in changed_urls for source in candidates))
-            if not needs_compile and locale not in refresh:
+            if not needs_compile and locale not in refresh and pruned is previous:
                 continue
-            success = [row.get("last_success_at")]
-            if locale == "de_DE":
-                success.append(state.csv_row.get("fetched_at"))
-            source_updated = max(timestamp for timestamp in success if timestamp is not None)
-            digest = row.get("compiled_sha256")
-            if needs_compile or digest is None:
+            body = pruned
+            if needs_compile or body is None:
                 body = compile_body(locale, state.catalogs.get(locale), candidates, state.probes)
-                digest = content_sha256(body)
-            else:
-                body = json.loads(row["compiled_json"])
+            old_count = row.get("file_count", 0)
+            new_count = len(body["files"])
+            if needs_compile and old_count > 0 and new_count * 5 < old_count * 3 and not allow_shrink:
+                record_event(connection, now, locale, "publish_rejected", detail=f"{old_count} to {new_count} files")
+                if pruned is previous:
+                    continue
+                # Apply confirmed removals to the published snapshot even when the new feed is rejected.
+                body = pruned
+            source_updated = (body["sourceUpdatedAt"] if body is pruned and pruned is not previous
+                              else iso_utc(state.source_updated_at(locale)))
+            digest = content_sha256(body)
             changed_at = row["last_changed_at"] if digest == row.get("compiled_sha256") else now
-            body.update(updatedAt=iso_utc(changed_at), sourceUpdatedAt=iso_utc(source_updated))
+            body.update(updatedAt=iso_utc(changed_at), sourceUpdatedAt=source_updated)
             upsert(connection, "locales", locale=locale, compiled_json=json_bytes(body), compiled_sha256=digest,
-                   etag=f'"{digest}"', product_count=len(body["products"]), file_count=len(body["files"]),
+                   etag=weak_etag(digest), product_count=len(body["products"]), file_count=len(body["files"]),
                    last_changed_at=changed_at)
 
     def _accept_catalog(self, locale, raw, document, digest, started, response, *, probe, source_kind):
@@ -206,7 +254,8 @@ class Poller:
                    last_success_at=now, last_attempt_at=started, next_poll_at=next_poll_at(now, now, 0, self.jitter),
                    consecutive_misses=0, burst_day_utc=burst_day, last_error=None,
                    last_http_status=response.status, source_kind=source_kind)
-            self._publish(connection, now, refresh=(locale,), recompile=(locale,) if changed else (),
+            recompile = changed or state.pending_publication(locale)
+            self._publish(connection, now, refresh=(locale,), recompile=(locale,) if recompile else (),
                           changed_urls=urls)
             record_event(connection, now, locale, "imported" if source_kind == "import" else
                          ("updated" if changed else "unchanged"), response.status, response.cf_cache_status)
@@ -229,11 +278,10 @@ class Poller:
             try:
                 document = parse_catalog(response.raw)
                 digest = normalized_sha256(document)
-            except PARSE_ERRORS:
-                error = "invalid publisher catalog"
-            else:
                 return self._accept_catalog(locale, response.raw, document, digest, started, response,
                                             probe=True, source_kind="upstream")
+            except PARSE_ERRORS:
+                error = "invalid publisher catalog"
         else:
             error = response.error or f"HTTP {response.status}"
         now = self.clock()
@@ -304,7 +352,8 @@ class Poller:
             urls = self._save_enrichment(connection, state, outcomes, now)
             upsert(connection, "csv_sources", name=CSV_NAME, raw_csv=raw, etag=etag,
                    last_modified=last_modified, sha256=digest, fetched_at=now, last_attempt_at=started, last_error=None)
-            self._publish(connection, now, refresh=("de_DE",), recompile=("de_DE",) if changed else (),
+            recompile = changed or state.pending_publication("de_DE")
+            self._publish(connection, now, refresh=("de_DE",), recompile=("de_DE",) if recompile else (),
                           changed_urls=urls)
             record_event(connection, now, None, "csv_updated" if changed else "csv_unchanged",
                          response.status, response.cf_cache_status)
@@ -315,6 +364,7 @@ class Poller:
         state = self._state()
         cutoff = self.clock() - WEEK
         active = {source.url for locale in LOCALES for source in state.files(locale)}
+        active.update(file["url"] for locale in LOCALES for file in (state.compiled(locale) or {}).get("files", ()))
         stale = [row for url, row in state.probes.items()
                  if url in active and row["status"] == "ok" and row["last_checked_at"] <= cutoff]
         stale.sort(key=lambda row: (row["last_checked_at"], row["url"]))
@@ -346,9 +396,14 @@ class Poller:
     def _due(self):
         with self.db.connect() as connection:
             locales = rows_by(connection, "SELECT locale, next_poll_at FROM locales", "locale")
-            csv_row = connection.execute("SELECT last_attempt_at FROM csv_sources WHERE name = ?", (CSV_NAME,)).fetchone()
+            csv_row = connection.execute(
+                "SELECT last_attempt_at, last_error FROM csv_sources WHERE name = ?", (CSV_NAME,)
+            ).fetchone()
         locale_due = {locale: locales.get(locale, {}).get("next_poll_at") or 0 for locale in LOCALES}
-        csv_due = csv_row["last_attempt_at"] + DAY if csv_row else 0
+        csv_due = 0
+        if csv_row:
+            interval = CSV_RETRY_INTERVAL if csv_row["last_error"] else DAY
+            csv_due = csv_row["last_attempt_at"] + interval
         return locale_due, csv_due
 
     def poll_once(self, locales=LOCALES, *, force=False):
@@ -365,13 +420,21 @@ class Poller:
             self.check_stale_probes()
         return results
 
-    def run(self):
+    def run(self, locales=LOCALES):
+        locales = tuple(locales)
         while not self.stop.is_set():
             try:
-                self.poll_once()
+                self.last_loop_at = self.clock()
+                self.poll_once(locales)
                 due, csv_due = self._due()
-                delay = max(1, min(MAINTENANCE_INTERVAL, min(*due.values(), csv_due) - self.clock()))
-            except sqlite3.Error:
-                LOG.exception("Catalog polling database operation failed")
-                delay = 30
-            self.stop.wait(delay)
+                deadline = min((csv_due, *(due[locale] for locale in locales)))
+                delay = max(1, min(MAINTENANCE_INTERVAL, deadline - self.clock()))
+                while delay > 0:
+                    interval = min(delay, HEARTBEAT_INTERVAL)
+                    if self.stop.wait(interval):
+                        return
+                    self.last_loop_at = self.clock()
+                    delay -= interval
+            except Exception:
+                LOG.exception("Catalog polling loop failed")
+                self.stop.wait(FAILURE_DELAY)

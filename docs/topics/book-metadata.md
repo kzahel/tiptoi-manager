@@ -1,11 +1,10 @@
 # Publisher metadata and covers
 
-The download CSV remains authoritative for selectable audio URLs, filenames,
-sizes and versions. A separate, optional publisher catalog enriches those
-entries with proper titles, series, descriptions, ages and cover URLs. The
-app connects directly to Ravensburger; it has no project-hosted metadata API.
-German metadata comes from the anonymous catalog used by Ravensburger's
-official tiptoi Manager 5.3 ([D17](../decisions.md)).
+The current Android app and iOS MVP use Ravensburger's German download CSV
+for selectable audio URLs, filenames, sizes and versions. An anonymous German
+publisher catalog adds titles, series, descriptions, ages and cover URLs
+([D17](../decisions.md)). The D21 public catalog service is implemented for
+Slice 4 mobile integration.
 
 When provided, product category labels take priority over title, series and
 filename clues in the M3 product-kind decision. Older metadata without
@@ -153,14 +152,51 @@ requested locale. `saved` and `unchanged` indicate a valid publisher response.
 `unavailable` means there is no valid saved file. Check the exit status or
 `all_refreshed` to tell whether every locale refreshed during that run.
 
-## Optional local catalog service
+## Read-only catalog service (D21)
 
-The [catalog service](../../services/catalog/README.md) is a standalone local
-tool for importing or polling publisher snapshots and serving enriched v1 JSON.
-It derives download identity and size from each exact GME URL, supplements
-German catalog gaps with their CDN CSV rows, and keeps the last good source
-through publisher outages. The mobile apps continue to fetch their metadata
-directly from Ravensburger.
+[D21](../decisions.md) adopts `tiptoi.graehlarts.com` as a read-only public
+catalog index. The Python service in [`services/catalog/`](../../services/catalog/README.md)
+can import or poll DE, FR, IT, NL and RU snapshots and serve the latest good
+compiled catalogs through upstream cache misses. Deployment to the Pi and
+Slice 4 Android/iOS wiring are pending. Direct Ravensburger URLs remain the
+source of audio, covers and on-demand publisher page details. The index
+accepts no accounts or user/pen uploads and has no analytics.
+
+- `/v1/manifest.json` contains `schemaVersion: 1`, `updatedAt` and the list
+  of populated locales with their catalog paths, update times, file and
+  product counts, and ETags.
+- `/v1/catalog/<locale>.json` contains `schemaVersion: 1`, `locale`,
+  `updatedAt`, `sourceUpdatedAt`, `files` and `products`. Each file has
+  `filename`, `audioId`, `version`, `url`, `sizeBytes` and `support`.
+  Products have `article`, `title`, optional `series`, plain-text
+  `description` and `shortDescription`, `ageFrom`, `ageTo`, `categories`,
+  `thumbUrl`, `coverUrl`, `shopUrl`, and `files` references with
+  `filename` and `catalogFileId`. Support files stay out of product references.
+- A public Range request for the first 24 bytes verifies the GME header and
+  reads the audio ID, with the total byte size taken from the response for
+  that **exact URL**. File identity includes filename and audio ID. The
+  publisher's `gameFiles[].id` stays a catalog record ID. German filenames
+  missing from the JSON candidates are supplemented from `tiptoi2.csv`.
+  These extra records use the CSV's own CDN URL and its probe when available.
+  If the probe is missing or temporarily unavailable, only the exact CSV
+  row can supply that URL's ID and size. Invalid or gone files suppress the
+  CSV fallback.
+- GET and HEAD use the same weak `W/"<digest>"` ETag for gzip and identity.
+  `updatedAt` tracks compiled content changes. A successful unchanged
+  refresh can advance `sourceUpdatedAt` while the weak ETag remains stable.
+  `If-None-Match` can return HTTP 304.
+- The poller targets 24-hour freshness. Stale locales get a fast burst during
+  07:00–19:00 UTC at most once per day. After 12 misses with a 5-minute
+  interval it backs off to 15 minutes for 8 misses, then 30 minutes for 8
+  misses, and finally 60 minutes, with jitter. The German CSV refreshes
+  daily and retries failures after 2 hours. Bounded weekly HEAD checks
+  re-probe changed objects. Transient failures preserve prior verified
+  probes. Confirmed HTTP 404/410 removes the affected exact URL.
+- A proposed empty catalog or shrink of more than 40% leaves the last-good
+  snapshot in place and records `publish_rejected`. Confirmed gone URLs
+  can still be removed from that snapshot. `/healthz` reports population and
+  freshness, and checks poller liveness and its 10-minute heartbeat when
+  the poller is enabled.
 
 ## Build configuration
 
@@ -172,9 +208,9 @@ compatibility: `TIPTOI_CATALOG_CLIENT_FILE`, the ignored `catalogClientFile`
 entry in `android/local.properties`, the `CATALOG_CLIENT_ID` and
 `CATALOG_CLIENT_SECRET` build fields and the CI secrets still build. The app
 no longer reads them, and `BookMetadataStore` accepts them only as unused
-defaulted constructor parameters. Regional catalogs that need the official
-client's application OAuth are out of scope until M3. The earlier client
-flow was researched in the pinned MIT-licensed
+defaulted constructor parameters. D21 uses public catalog snapshots without
+requiring the official client's application OAuth credentials. The earlier
+client flow was researched in the pinned MIT-licensed
 [desktop manager](https://github.com/geeks-r-us/tiptoi-manager/blob/8c4abc1090f844934986198e821f6a6c4d7d353e/src/tiptoi_manager/infra/ravensburger_api.py);
 no reference checkout is a runtime or build input.
 

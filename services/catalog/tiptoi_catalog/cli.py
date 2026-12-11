@@ -1,7 +1,6 @@
 """Command-line entry points for the local catalog service."""
 
 import argparse
-import csv
 import json
 import logging
 from pathlib import Path
@@ -11,18 +10,20 @@ import sys
 from threading import Event, Thread
 
 from .allowlist import LOCALES
-from .compiler import CATALOG_LIMIT, CSV_LIMIT, read_limited
+from .compiler import CATALOG_LIMIT, CSV_LIMIT, PARSE_ERRORS, read_limited
 from .db import Database
 from .poller import Poller
 from .server import CatalogHTTPServer, CatalogMemoryCache
 
 
-def serve(db, host, port, *, no_poller=False):
+def serve(db, host, port, *, no_poller=False, locales=LOCALES):
     cache = CatalogMemoryCache(db)
     stop = Event()
     poller = None
 
     def stop_service(signum, frame):
+        if signum == signal.SIGINT:
+            signal.signal(signal.SIGINT, signal.SIG_DFL)
         stop.set()
 
     with CatalogHTTPServer(cache, host, port) as server:
@@ -33,7 +34,8 @@ def serve(db, host, port, *, no_poller=False):
                 signal.signal(sig, stop_service)
             if not no_poller:
                 worker = Poller(db, stop=stop, on_update=cache.reload)
-                poller = Thread(target=worker.run, name="catalog-poller")
+                poller = Thread(target=worker.run, args=(locales,), name="catalog-poller")
+                cache.poller = worker, poller
                 poller.start()
             logging.info("Catalog service listening on %s:%d", *server.server_address)
             while not stop.is_set():
@@ -93,6 +95,7 @@ def main(argv=None):
     run.add_argument("--host", default="127.0.0.1")
     run.add_argument("--port", default=4895, type=int)
     run.add_argument("--no-poller", action="store_true")
+    run.add_argument("--locales", nargs="+", choices=LOCALES, default=LOCALES)
 
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -101,7 +104,7 @@ def main(argv=None):
         if args.command == "status":
             return _status(db, args.json)
         if args.command == "serve":
-            return serve(db, args.host, args.port, no_poller=args.no_poller)
+            return serve(db, args.host, args.port, no_poller=args.no_poller, locales=args.locales)
         poller = Poller(db)
         if args.command == "import":
             raw = _file_bytes(args.json_file, CATALOG_LIMIT)
@@ -119,6 +122,6 @@ def main(argv=None):
         for name, success in results.items():
             print(f"{name} {'refreshed' if success else 'refresh failed'}")
         return 0 if all(results.values()) else 1
-    except (OSError, ValueError, RecursionError, sqlite3.Error, csv.Error) as error:
+    except (OSError, sqlite3.Error, *PARSE_ERRORS) as error:
         print(f"Catalog command failed: {error}", file=sys.stderr)
         return 1
