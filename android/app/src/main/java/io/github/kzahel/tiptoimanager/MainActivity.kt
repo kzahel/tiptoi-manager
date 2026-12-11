@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity(), PenLibraryPlatform {
             }
             val transfers by app.transferQueue.collectAsComposeState()
             val status by app.appStatus.collectAsComposeState()
-            val keepScreenOn = transfers.isBusy || status.busy
+            val keepScreenOn = transfers.isBusy || status.busy || status.refreshingCatalog
             LaunchedEffect(keepScreenOn) {
                 if (keepScreenOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

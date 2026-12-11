@@ -52,9 +52,7 @@ public struct BookInfo: Equatable, Hashable, Codable, Sendable {
     public let categories: [String]
     public let shopUrl: String?
 
-    public var publisherUrl: String {
-        shopUrl ?? "https://www.ravensburger.de/de-DE/pdp/\(article)"
-    }
+    public var publisherUrl: String? { shopUrl }
 
     public init(
         article: String,
@@ -154,7 +152,8 @@ public enum PublisherUrls {
 
     public static func page(_ value: String) -> Bool {
         guard let components = strictHttpsComponents(value),
-              let host = components.host, let prefix = pagePrefixes[host], components.hasSafePublisherPath
+              let host = components.host, let prefix = pagePrefixes[host],
+              components.percentEncodedQuery == nil, components.hasSafePublisherPath
         else { return false }
         let path = components.percentEncodedPath
         if path.hasRawPrefix(prefix) && path != prefix { return true }
@@ -224,6 +223,7 @@ public enum BookMetadataParser {
               let size = strictJsonInt64(file["sizeBytes"]), (28...2_000_000_000).contains(size),
               let filename = file["filename"] as? String, Catalog.safeFilename(filename),
               let url = file["url"] as? String, Catalog.allowedGmeUrl(url),
+              let basename = basename(url), filename.rawScalarEqual(basename),
               let version = file["version"] as? String
         else { return nil }
         return CatalogEntry(id: id, version: version, url: url, filename: filename, size: size)
@@ -353,7 +353,8 @@ public enum BookMetadataParser {
                 thumbUrl: thumb,
                 coverUrl: cover,
                 audioFiles: files,
-                categories: categories
+                categories: categories,
+                shopUrl: "https://www.ravensburger.de/de-DE/pdp/\(article)"
             ))
         }
         return result
@@ -387,9 +388,12 @@ public enum BookMetadataParser {
             throw BookMetadataError.pageDidNotMatchEdition
         }
 
-        let isbnCandidate = jsonText(product, "isbn") ?? extractDivField(from: html, label: "ISBN")
+        let isbnCandidate = jsonText(product, "isbn") ?? extractDivField(from: html, labels: ["ISBN"])
         let isbn = isbnCandidate.flatMap { validIsbn($0) ? $0 : nil }
-        let pages = extractDivField(from: html, label: "Anzahl der Seiten")
+        let pages = extractDivField(from: html, labels: [
+            "Anzahl der Seiten", "Nombre de pages", "Numero di pagine",
+            "Aantal pagina's", "Aantal pagina’s", "Aantal bladzijden",
+        ])
             .flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
             .flatMap { (1...10_000).contains($0) ? $0 : nil }
         let cover = jsonText(product, "image").flatMap { PublisherUrls.image($0) ? $0 : nil }
@@ -547,7 +551,7 @@ public enum BookMetadataParser {
         }
     }
 
-    private static func extractDivField(from html: String, label: String) -> String? {
+    private static func extractDivField(from html: String, labels: [String]) -> String? {
         let range = NSRange(html.startIndex..., in: html)
         let matches = divFieldRegex.matches(in: html, options: [], range: range)
         for match in matches {
@@ -558,7 +562,8 @@ public enum BookMetadataParser {
             if labelText.hasSuffix(":") {
                 labelText.removeLast()
             }
-            if labelText.caseInsensitiveEqual(label) {
+            let field = labelText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if labels.contains(where: field.caseInsensitiveEqual) {
                 return plainText(fromHTML: String(html[valueRange]))
             }
         }
@@ -881,11 +886,11 @@ public final class BookMetadataStore: @unchecked Sendable {
     }
 
     public func page(for book: BookInfo) -> PublisherDetails? {
-        page(article: pageKey(for: book))
+        pageKey(for: book).flatMap { page(article: $0) }
     }
 
-    public func pageKey(for book: BookInfo) -> String {
-        let url = book.publisherUrl
+    public func pageKey(for book: BookInfo) -> String? {
+        guard let url = book.publisherUrl else { return nil }
         let germanPdp = "https://www.ravensburger.de/de-DE/pdp/\(book.article)"
         return url == germanPdp ? book.article : GmeFormat.sha256Hex("\(book.article)|\(url)")
     }
@@ -909,8 +914,7 @@ public final class BookMetadataStore: @unchecked Sendable {
         book: BookInfo,
         now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     ) throws -> PublisherDetails {
-        let url = book.publisherUrl
-        guard PublisherUrls.page(url) else {
+        guard let url = book.publisherUrl, let key = pageKey(for: book), PublisherUrls.page(url) else {
             throw BookMetadataError.unexpectedAddress
         }
         let html = try pageFetcher(url)
@@ -923,7 +927,6 @@ public final class BookMetadataStore: @unchecked Sendable {
             "fetchedAt": details.fetchedAt,
         ]
         let data = try JSONSerialization.data(withJSONObject: json)
-        let key = pageKey(for: book)
         try atomicWriteFile(data: data, to: directory.appendingPathComponent("page-\(key).json"))
         state.withLock { $0.pages[key] = details }
         return details

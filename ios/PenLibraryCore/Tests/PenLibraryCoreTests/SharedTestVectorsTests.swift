@@ -294,6 +294,7 @@ struct SharedTestVectorsTests {
             #expect(actual.ageTo == (exp["ageTo"] as? NSNumber)?.intValue)
             #expect(actual.thumbUrl == (exp["thumbUrl"] as? String))
             #expect(actual.coverUrl == (exp["coverUrl"] as? String))
+            #expect(actual.publisherUrl == (exp["shopUrl"] as? String))
             #expect(actual.categories == (exp["categories"] as? [String]))
             let rawAudio = try #require(exp["audioFiles"] as? [[String: Any]])
             let expectedAudio = try rawAudio.map {
@@ -326,7 +327,7 @@ struct SharedTestVectorsTests {
         #expect(try v1Files.map(parseEntry) == hosted.entries)
         let v1Books = try #require(v1["expectedBooks"] as? [[String: Any]])
         #expect(try JSONDecoder().decode([BookInfo].self, from: JSONSerialization.data(withJSONObject: v1Books)) == hosted.books)
-        #expect(hosted.books.map(\.publisherUrl) == v1Books.compactMap { $0["publisherUrl"] as? String })
+        #expect(hosted.books.map(\.publisherUrl) == v1Books.map { $0["publisherUrl"] as? String })
         for invalid in try #require(v1["invalid"] as? [[String: Any]]) {
             let name = try #require(invalid["name"] as? String)
             let locale = try #require(invalid["expectedLocale"] as? String)
@@ -343,9 +344,21 @@ struct SharedTestVectorsTests {
             #expect(BookMetadataParser.validIsbn(val) == valid, Comment(rawValue: val))
         }
 
+        let page = try #require(root["publisherPage"] as? [String: Any])
+        let article = try #require(page["article"] as? String)
+        let pages = try #require(page["pages"] as? Int)
+        for label in try #require(page["labels"] as? [String]) {
+            let html = """
+                <script type="application/ld+json">{"@type":"Product","mpn":"\(article)"}</script>
+                <div>\(label):</div><div>\(pages)</div>
+                """
+            #expect(try BookMetadataParser.parsePage(html: html, article: article).pages == pages, Comment(rawValue: label))
+        }
+
         let allow = try #require(root["urlAllowlists"] as? [String: Any])
         let validators: [(String, (String) -> Bool)] = [
             ("catalogDownload", Catalog.allowedUrl),
+            ("csvDownload", Catalog.allowedCsvUrl),
             ("hostedCatalog", PublisherUrls.catalogIndex),
             ("gmeDownload", Catalog.allowedGmeUrl),
             ("publisherCatalog", PublisherUrls.catalog),

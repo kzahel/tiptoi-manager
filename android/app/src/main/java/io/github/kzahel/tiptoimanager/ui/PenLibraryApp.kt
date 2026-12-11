@@ -496,9 +496,8 @@ private fun LibraryRoute(
     onOpenTitle: (AppRoute.TitleDetail) -> Unit,
     contentPadding: PaddingValues,
 ) {
-    val refreshing = status.busy && status.task == "Downloading catalog"
     LibraryScreen(
-        model = app.libraryScreenModel(refreshing),
+        model = app.libraryScreenModel(status.refreshingCatalog),
         browse = browse,
         onBrowseChange = onBrowseChange,
         onOpenTitle = onOpenTitle,
@@ -509,7 +508,7 @@ private fun LibraryRoute(
                 QuickAction.QUEUE -> app.selectedProfileId?.let { id -> controller.whenIdle { app.setPenSelection(entry, id, true) } }
             }
         },
-        onRefreshCatalog = { controller.whenIdle { app.refreshCatalog() } },
+        onRefreshCatalog = app::refreshCatalog,
         onCatalogLanguagesChange = app::setCatalogLanguages,
         contentPadding = contentPadding,
         gridState = gridState,

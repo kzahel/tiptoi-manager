@@ -32,7 +32,7 @@ Swift sources mirror the same domain contracts and safety invariants under `ios/
 
 | Layer | Location | Responsibility |
 | --- | --- | --- |
-| **Pure core & storage (`PenLibraryCore`)** | `ios/PenLibraryCore/Sources/PenLibraryCore/` | Swift Package implementing `.tiptoi.log` read-only parsing/salted serial hashing (`TiptoiLog.swift`), GME header & trailing checksum validation (`GmeFormat.swift`), CSV & anonymous `de_DE` catalog/metadata (`Content.swift`, `BookMetadata.swift`, `LibraryStore.swift`), bounded cover cache & local overrides (`CoverCache.swift`, `CoverOverrides.swift`), headless decisions (`UiDecisions.swift`), POSIX/security-scoped volume & safety core (`PosixPenVolume.swift`, `PenStorageCore.swift`, `BookmarkStore.swift`), profile/session/phone stores, `TransferQueue`, `BookTransferCoordinator`, and `LocalUsageStats`. Locked to Android via `shared/test-vectors/`. |
+| **Pure core & storage (`PenLibraryCore`)** | `ios/PenLibraryCore/Sources/PenLibraryCore/` | Swift Package implementing `.tiptoi.log` read-only parsing/salted serial hashing (`TiptoiLog.swift`), GME header & trailing checksum validation (`GmeFormat.swift`), five-locale hosted catalog/metadata and anonymous German CSV and catalog fallback (`Content.swift`, `BookMetadata.swift`, `LibraryStore.swift`), bounded cover cache & local overrides (`CoverCache.swift`, `CoverOverrides.swift`), headless decisions (`UiDecisions.swift`), POSIX/security-scoped volume & safety core (`PosixPenVolume.swift`, `PenStorageCore.swift`, `BookmarkStore.swift`), profile/session/phone stores, `TransferQueue`, `BookTransferCoordinator`, and `LocalUsageStats`. Locked to Android via `shared/test-vectors/`. |
 | **SwiftUI MVP (`PenLibraryApp`)** | `ios/PenLibraryApp/Sources/` (`ios/project.yml`) | `xcodegen`-generated iOS 17+ SwiftUI 3-tab app (`Pen`, `Library`, `More`), `@Observable` `AppModel` coordinator, `UIKitExecutionHooks` (`isIdleTimerDisabled` + `beginBackgroundTask`), real `UIDocumentPickerViewController` + `.fileImporter` bridges, Light/Dark `PenPalette`, live EN/DE/FR/IT `L10n` synced via `scripts/ios_i18n.py`, and bundled offline `THIRD_PARTY_NOTICES.md`. |
 
 ## Catalog Service
@@ -81,9 +81,10 @@ contracts:
    Filesystem `COLUMN_LAST_MODIFIED` is not playback history. Never advertise
    true least-recently-played (LRU) eviction without hardware evidence.
 6. **Strict network & privacy boundaries** ([book-metadata](topics/book-metadata.md)):
-   Android allowlists the read-only Graehl Arts locale endpoints under D21.
-   Audio, cover bytes and on-demand publisher details use allowlisted
-   Ravensburger URLs. The direct German catalog fallback is anonymous.
+   Android and iOS allowlist the read-only Graehl Arts locale endpoints under
+   D21. Audio, cover bytes and on-demand publisher details use allowlisted
+   Ravensburger URLs. The anonymous German fallback uses the exact station
+   CSV and publisher catalog endpoints.
    Authorization headers never follow redirects. Never send pen identity, inventory or household selections over the
    network. Android requires
    `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_DATA_SYNC` for active transfers.
@@ -128,6 +129,9 @@ keeping the pure domain logic intact.
    The UI ships in EN/DE/FR/**IT** (M3 Slice 6). Compose copy is string
    resources resolved through `UiText` in the in-app language, which
    `AppLocales` and `res/xml/locales_config.xml` advertise. Catalog
-   endpoints, caches and refresh are keyed by `CatalogLanguage`. The Android
-   catalog supports five locales and refreshes a loaded cache conditionally
-   when it reaches its 24-hour check interval.
+   endpoints, caches and refresh are keyed by `CatalogLanguage` on Android
+   and iOS. Both apps load cached catalogs from disk and use a dedicated
+   serial worker for catalog requests. Once a cache exists, startup and
+   foreground entry check selected locales due for their 24-hour refresh.
+   Adding a locale checks its cache if it is missing or stale.
+   Manual Refresh checks every selected locale. [Catalog refresh rules](topics/book-metadata.md#network-and-local-caches)

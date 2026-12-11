@@ -277,9 +277,18 @@ class SharedTestVectorsTest {
             assertEquals(case.getString("value"), case.getBoolean("valid"), BookMetadataParser.validIsbn(case.getString("value")))
         }
 
+        val page = root.getJSONObject("publisherPage")
+        val article = page.getString("article")
+        for (label in page.getJSONArray("labels").strings()) {
+            val html = """<script type="application/ld+json">{"@type":"Product","mpn":"$article"}</script>
+                <div>$label:</div><div>${page.getInt("pages")}</div>"""
+            assertEquals(label, page.getInt("pages"), BookMetadataParser.parsePage(html, article).pages)
+        }
+
         val allow = root.getJSONObject("urlAllowlists")
         val checks = mapOf(
             "catalogDownload" to Catalog::allowedUrl,
+            "csvDownload" to Catalog::allowedCsvUrl,
             "gmeDownload" to Catalog::allowedGmeUrl,
             "hostedCatalog" to PublisherUrls::catalogIndex,
             "publisherCatalog" to PublisherUrls::catalog,
@@ -341,7 +350,7 @@ class SharedTestVectorsTest {
         assertEquals(vector.getJSONArray("expectedFiles").objects().map(::parseEntry), parsed.entries)
         val expectedBooks = vector.getJSONArray("expectedBooks").objects()
         assertEquals(expectedBooks.map(::parseBook), parsed.books)
-        assertEquals(expectedBooks.map { it.getString("publisherUrl") }, parsed.books.map { it.publisherUrl })
+        assertEquals(expectedBooks.map { it.optStringOrNull("publisherUrl") }, parsed.books.map { it.publisherUrl })
         for (case in vector.getJSONArray("invalid").objects()) {
             assertThrows(case.getString("name"), IllegalArgumentException::class.java) {
                 BookMetadataParser.parseCatalogV1(case.getJSONObject("payload").toString(), case.getString("expectedLocale"))

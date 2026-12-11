@@ -76,9 +76,10 @@ class CatalogRefreshTest {
             }
         }
         val library = store(root, fetcher).apply { load() }
-        assertTrue(library.refreshIfStale(setOf(de)).isEmpty())
+        assertTrue(library.refreshIfStale(setOf(de)).unavailable.isEmpty())
         now += 1
-        assertTrue(library.refreshIfStale(setOf(fr)).isEmpty())
+        library.setActiveLanguages(setOf(de, fr))
+        assertTrue(library.refreshIfStale(setOf(fr)).unavailable.isEmpty())
         assertEquals(listOf(Triple(deUrl, null, null), Triple(frUrl, null, null)), requests)
         val savedBytes = hostedFile(root, de).readBytes()
         val savedTime = hostedFile(root, de).lastModified()
@@ -87,12 +88,12 @@ class CatalogRefreshTest {
         now = 99 + LibraryStore.CATALOG_TTL_MS
         val restarted = store(root, fetcher).apply { load(selected) }
         assertFalse(restarted.hasStaleCatalog(selected))
-        assertTrue(restarted.refreshIfStale(selected).isEmpty())
+        assertTrue(restarted.refreshIfStale(selected).unavailable.isEmpty())
         assertEquals(2, requests.size)
 
         now += 1
         assertTrue(restarted.hasStaleCatalog(selected))
-        assertTrue(restarted.refreshIfStale(selected).isEmpty())
+        assertTrue(restarted.refreshIfStale(selected).unavailable.isEmpty())
         assertEquals(listOf(Triple(deUrl, modified, etag)), requests.drop(2))
         assertArrayEquals(savedBytes, hostedFile(root, de).readBytes())
         assertEquals(savedTime, hostedFile(root, de).lastModified())
@@ -100,10 +101,38 @@ class CatalogRefreshTest {
         assertEquals(deUrl, validator(root, de).getString("url"))
         assertEquals(sha256(savedBytes), validator(root, de).getString("sha256"))
 
-        assertTrue(restarted.refresh(selected).isEmpty())
+        assertTrue(restarted.refresh(selected).unavailable.isEmpty())
         assertEquals(listOf(Triple(deUrl, modified, etag), Triple(frUrl, null, etag)), requests.drop(3))
         now -= 1
         assertTrue("A timestamp in the future cannot suppress a refresh", restarted.hasStaleCatalog(selected))
+    }
+
+    @Test fun backgroundChecksStaySilentAndUseOnlyTheirStillActiveLanguages() {
+        val root = temporary.newFolder()
+        hostedFile(root, fr).writeBytes(hosted(fr, "Francais.gme"))
+        val requests = mutableListOf<String>()
+        val library = store(root, HostedCatalogFetcher { url, _, _ ->
+            requests += url
+            throw IOException("offline")
+        }).apply { load(setOf(fr, it)) }
+
+        assertTrue(library.hasCachedCatalog)
+        assertTrue(library.hasStaleCatalog())
+        assertEquals(setOf(fr), library.refreshIfStale(setOf(fr)).unavailable)
+        assertTrue(library.state.value.unavailableCatalogs.isEmpty())
+        assertEquals("Francais.gme", library.catalog.single().filename)
+        assertEquals(setOf(fr, it), library.activeLanguages)
+
+        library.setActiveLanguages(setOf(it))
+        assertEquals(CatalogRefresh(emptySet(), emptySet()), library.refreshIfStale(setOf(fr)))
+        library.setDemo(true)
+        assertEquals(CatalogRefresh(emptySet(), emptySet()), library.refreshIfStale())
+        assertEquals(listOf(frUrl), requests)
+
+        library.setDemo(false)
+        assertEquals(setOf(it), library.refresh(force = true).unavailable)
+        assertEquals(setOf(it), library.state.value.unavailableCatalogs)
+        assertEquals(listOf(frUrl, itUrl), requests)
     }
 
     @Test fun corruptDiskPayloadForcesAnUnconditionalRequestAndUnsolicited304KeepsMemory() {
@@ -114,9 +143,9 @@ class CatalogRefreshTest {
             if (calls.size == 1) PublisherResponse(false, hosted(fr, "Francais.gme"), modified, etag)
             else PublisherResponse(true, byteArrayOf(), null)
         })
-        assertTrue(library.refresh(setOf(fr)).isEmpty())
+        assertTrue(library.refresh(setOf(fr)).unavailable.isEmpty())
         hostedFile(root, fr).writeText("{")
-        assertEquals(setOf(fr), library.refresh(setOf(fr)))
+        assertEquals(setOf(fr), library.refresh(setOf(fr)).unavailable)
         assertEquals(listOf(null to null, null to null), calls)
         assertEquals("Francais.gme", library.catalog.single().filename)
     }
@@ -131,7 +160,7 @@ class CatalogRefreshTest {
             PublisherResponse(false, hosted(it, "Italiano.gme"), null)
         }).apply { load(setOf(fr)) }
 
-        assertEquals(setOf(fr), library.refresh(setOf(it, fr)))
+        assertEquals(setOf(fr), library.refresh(setOf(it, fr)).unavailable)
         assertEquals(listOf(frUrl, itUrl), requests)
         assertEquals(setOf(fr), library.state.value.unavailableCatalogs)
         assertEquals(listOf("Francais.gme", "Italiano.gme"), library.catalog.map { it.filename })
@@ -160,13 +189,13 @@ class CatalogRefreshTest {
             },
         ).apply { load() }
 
-        assertEquals(setOf(de), library.refresh())
+        assertEquals(setOf(de), library.refresh().unavailable)
         assertArrayEquals(initial, hostedFile(root, de).readBytes())
         assertEquals("Hosted.gme", library.catalog.single().filename)
         assertEquals("Hosted", library.book("Hosted.gme", 274)?.title)
 
         directFails = false
-        assertTrue(library.refresh().isEmpty())
+        assertTrue(library.refresh().unavailable.isEmpty())
         assertEquals(List(2) { listOf(deUrl, Catalog.URL, PublisherUrls.CATALOG) }.flatten(), sequence)
         assertFalse(hostedFile(root, de).exists())
         assertEquals(csv, File(root, "catalog.csv").readText())
@@ -176,6 +205,6 @@ class CatalogRefreshTest {
         val restarted = store(root).apply { load() }
         assertEquals("Horse.gme", restarted.catalog.single().filename)
         assertEquals("Horse", restarted.book("Horse.gme", 53)?.title)
-        assertTrue(restarted.refreshIfStale().isEmpty())
+        assertTrue(restarted.refreshIfStale().unavailable.isEmpty())
     }
 }

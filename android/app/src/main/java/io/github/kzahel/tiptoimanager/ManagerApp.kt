@@ -16,9 +16,9 @@ import java.io.File
 import java.util.concurrent.Executors
 
 /**
- * Observable app-level activity for the Compose shell: whether non-transfer work (scans, catalog
- * refresh, saves) or transfers are running, the latest status message, and whether it failed.
- * [task] is the internal work label (for example `"Downloading catalog"`) while work runs.
+ * Observable app-level activity for the Compose shell. [busy] tracks pen and local storage work,
+ * including transfers. [refreshingCatalog] tracks an explicit catalog refresh independently.
+ * [task] is the internal work label while local work runs.
  * [revision] changes with every notification so a repeated failure message is shown again.
  */
 data class AppStatus(
@@ -27,6 +27,7 @@ data class AppStatus(
     val message: String = "",
     val failure: Boolean = false,
     val revision: Long = 0,
+    val refreshingCatalog: Boolean = false,
 )
 
 /** A user-chosen local `.gme` file after header and checksum inspection, before any pen write. */
@@ -42,6 +43,7 @@ data class TransferInfo(
 
 class ManagerApp : Application() {
     private val executor = Executors.newSingleThreadExecutor()
+    private val catalogExecutor = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val detailsWorker = Executors.newFixedThreadPool(2)
     private val coverWorker = Executors.newSingleThreadExecutor()
@@ -101,12 +103,8 @@ class ManagerApp : Application() {
         penSession.setCatalogLanguages(value)
         val selected = catalogLanguages.value
         library.setActiveLanguages(selected)
-        if (!demoMode && library.hasStaleCatalog(selected - previous)) {
-            executor.execute {
-                library.refreshIfStale()
-                main.post { covers.clearFailures() }
-            }
-        }
+        val added = selected - previous
+        if (added.isNotEmpty()) scheduleCatalogCheck(added)
     }
 
     /** Missing-title taps for the connected pen, matched against the cached catalog without guessing. */
@@ -140,6 +138,9 @@ class ManagerApp : Application() {
     fun title(entry: CatalogEntry) = library.title(entry)
 
     @Volatile private var working = false
+    private var startupFinished = false
+    private var foregroundCatalogCheckPending = false
+    private var refreshingCatalog = false
     val canQueueTransfer get() = !working
     val busy get() = working || queueView.isBusy || transferQueue.value.isBusy
     @Volatile var status = t(R.string.msg_connect_a_pen_to_get_started)
@@ -152,7 +153,7 @@ class ManagerApp : Application() {
 
     /** Main thread: publishes [appStatus] and re-checks opt-in automatic installs. */
     private fun notifyChanged() {
-        appStatus.publish(AppStatus(busy, currentTask, status, failure, ++statusRevision))
+        appStatus.publish(AppStatus(busy, currentTask, status, failure, ++statusRevision, refreshingCatalog))
         maybeAutoInstall()
     }
 
@@ -208,7 +209,10 @@ class ManagerApp : Application() {
         val filter = IntentFilter(UsbManager.ACTION_USB_DEVICE_DETACHED).apply { addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED) }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(usbChanged, filter, Context.RECEIVER_NOT_EXPORTED)
         else registerReceiver(usbChanged, filter)
-        work("Loading local library") {
+        work("Loading local library", onComplete = {
+            startupFinished = true
+            scheduleCatalogCheck()
+        }) {
             val localAudio = phoneStorage
             penSession.load()
             val knownCount = profiles.all.size
@@ -276,6 +280,7 @@ class ManagerApp : Application() {
         if (sessionTracker.onForeground()) {
             recordUsage { recordLaunch(BuildConfig.VERSION_CODE) }
         }
+        scheduleCatalogCheck()
     }
 
     internal fun onActivityBackgrounded() {
@@ -412,17 +417,56 @@ class ManagerApp : Application() {
         }
     }
 
-    fun refreshCatalog() = work(
-        "Downloading catalog",
-        onSuccess = { recordUsage { recordCatalogRefresh(true) } },
-        onFailure = { recordUsage { recordCatalogRefresh(false) } },
-    ) {
-        val selected = catalogLanguages.value
-        val unavailable = library.refresh(selected)
-        main.post { covers.clearFailures() }
-        check(!unavailable.containsAll(selected)) { catalogUnavailableText(unavailable) }
-        val refreshed = p(R.plurals.msg_catalog_refreshed_1_d_content_files_including_companion_files, catalog.size, catalog.size)
-        status = if (unavailable.isEmpty()) refreshed else t(R.string.ui_two_sentences, refreshed, catalogUnavailableText(unavailable))
+    private fun scheduleCatalogCheck(languages: Set<CatalogLanguage>? = null) {
+        if (!startupFinished || demoMode || !library.hasCachedCatalog ||
+            !library.hasStaleCatalog(languages ?: library.activeLanguages)) return
+        if (languages == null) {
+            if (foregroundCatalogCheckPending) return
+            foregroundCatalogCheckPending = true
+        }
+        catalogExecutor.execute {
+            val result = runCatching { library.refreshIfStale(languages) }.getOrNull()
+            main.post {
+                if (languages == null) foregroundCatalogCheckPending = false
+                if (result?.refreshed?.isNotEmpty() == true) covers.clearFailures()
+            }
+        }
+    }
+
+    fun refreshCatalog() {
+        if (!startupFinished || refreshingCatalog || readOnly()) return
+        refreshingCatalog = true
+        if (!busy) {
+            status = t(R.string.task_downloading_catalog)
+            failure = false
+        }
+        notifyChanged()
+        catalogExecutor.execute {
+            val result = runCatching { library.refresh(force = true) }
+            val refreshed = result.getOrNull()?.refreshed.orEmpty()
+            val unavailable = result.getOrNull()?.unavailable.orEmpty()
+            val failed = result.isFailure || (refreshed.isEmpty() && unavailable.isNotEmpty())
+            if (!demoMode) recordUsage { recordCatalogRefresh(!failed) }
+            main.post {
+                refreshingCatalog = false
+                if (refreshed.isNotEmpty()) covers.clearFailures()
+                if (!busy && !demoMode) {
+                    failure = failed
+                    status = when {
+                        result.isFailure -> result.exceptionOrNull()?.message
+                            ?: t(R.string.msg_operation_failed_reconnect_and_try_again)
+                        failed -> catalogUnavailableText(unavailable)
+                        else -> {
+                            val count = catalog.size
+                            val message = p(R.plurals.msg_catalog_refreshed_1_d_content_files_including_companion_files, count, count)
+                            if (unavailable.isEmpty()) message else
+                                t(R.string.ui_two_sentences, message, catalogUnavailableText(unavailable))
+                        }
+                    }
+                }
+                notifyChanged()
+            }
+        }
     }
 
     fun requestPublisherDetails(book: BookInfo) {
@@ -619,7 +663,7 @@ class ManagerApp : Application() {
         requestTransferService()
     }
 
-    private fun work(label: String, onSuccess: () -> Unit = {}, onFailure: () -> Unit = {}, action: () -> Unit) {
+    private fun work(label: String, onComplete: () -> Unit = {}, onFailure: () -> Unit = {}, action: () -> Unit) {
         if (busy || readOnly()) return
         working = true
         currentTask = label
@@ -628,7 +672,7 @@ class ManagerApp : Application() {
         notifyChanged()
         executor.execute {
             val error = runCatching(action).exceptionOrNull()
-            if (error == null) runCatching(onSuccess) else runCatching(onFailure)
+            if (error != null) runCatching(onFailure)
             val usageError = runCatching { phoneStorage.updateUsage() }.exceptionOrNull()
             main.post {
                 (error ?: usageError)?.let {
@@ -637,6 +681,7 @@ class ManagerApp : Application() {
                 }
                 working = false
                 currentTask = null
+                onComplete()
                 notifyChanged()
             }
         }

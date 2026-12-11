@@ -136,7 +136,7 @@ class UsbSmokeInstrumentation : Instrumentation() {
                 results.putBoolean("publisherIsbnValidated", true)
                 results.putBoolean("cachedCoversDecoded", true)
                 results.putBoolean("cachedOnly", offline)
-                results.putString("stream", "Publisher metadata and covers passed${if (offline) " from cache without network requests" else " using direct publisher requests"}.\n")
+                results.putString("stream", "Publisher metadata and covers passed${if (offline) " from cache without an explicit refresh" else " using direct publisher requests"}.\n")
                 finish(Activity.RESULT_OK, results)
                 return
             }
@@ -417,7 +417,7 @@ class UsbSmokeInstrumentation : Instrumentation() {
         val deadline = SystemClock.elapsedRealtime() + 10 * 60 * 1000
         while (true) {
             var busy = true
-            runOnMainSync { busy = app.busy }
+            runOnMainSync { busy = app.busy || app.appStatus.value.refreshingCatalog }
             if (!busy) return
             check(SystemClock.elapsedRealtime() < deadline) { "Timed out waiting for the app operation." }
             SystemClock.sleep(100)

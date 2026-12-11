@@ -209,5 +209,5 @@ fun ManagerApp.titleLookup(): TitleLookup = object : TitleLookup {
     override fun coverOverride(filename: String): CoverArt? = if (demo) null else
         coverOverrides.overridePhoto(filename)?.let { (file, stamp) -> CoverArt.Local(file.path, stamp) }
     override fun publisherDetails(book: BookInfo) = if (demo) null else metadata.page(book)
-    override fun publisherDetailsPending(book: BookInfo) = metadata.pageKey(book) in pendingPublisherPages
+    override fun publisherDetailsPending(book: BookInfo) = metadata.pageKey(book)?.let { it in pendingPublisherPages } == true
 }

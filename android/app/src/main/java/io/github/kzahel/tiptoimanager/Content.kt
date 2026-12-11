@@ -79,6 +79,11 @@ object Catalog {
 
     fun allowedUrl(value: String): Boolean = downloadUri(value) != null
 
+    fun allowedCsvUrl(value: String): Boolean {
+        val uri = downloadUri(value) ?: return false
+        return uri.host == "cdn.ravensburger.de" && uri.rawQuery == null && uri.rawPath == "/db/tiptoi2.csv"
+    }
+
     fun allowedGmeUrl(value: String): Boolean {
         val uri = downloadUri(value) ?: return false
         return uri.rawQuery == null && uri.hasSafePublisherPath() &&
@@ -201,7 +206,7 @@ object Downloads {
 
     fun fetch(url: String, destination: File, expectedSize: Long? = null, cancel: CancellationCheck,
               progress: (Long) -> Unit = {}) {
-        val allowed = if (expectedSize == null) Catalog::allowedUrl else Catalog::allowedGmeUrl
+        val allowed = if (expectedSize == null) Catalog::allowedCsvUrl else Catalog::allowedGmeUrl
         var current = url
         repeat(6) {
             cancel.checkCancelled()

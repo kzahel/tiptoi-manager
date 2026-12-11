@@ -133,17 +133,18 @@ public extension HttpTransport {
         url: String,
         destination: URL,
         expectedSize: Int64? = nil,
-        allowUrl: @escaping @Sendable (String) -> Bool = Catalog.allowedUrl,
+        allowUrl: (@Sendable (String) -> Bool)? = nil,
         cancel: any CancellationCheck = NoopCancellationCheck.none,
         progress: @escaping @Sendable (Int64) -> Void = { _ in }
     ) throws {
         let limit = expectedSize ?? 5_000_000
+        let validator = allowUrl ?? (expectedSize == nil ? Catalog.allowedCsvUrl : Catalog.allowedGmeUrl)
         try downloadToFile(
             url: url,
             destination: destination,
             expectedSize: expectedSize,
             maxBytes: limit,
-            allowUrl: allowUrl,
+            allowUrl: validator,
             cancel: cancel,
             progress: progress
         )

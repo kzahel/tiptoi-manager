@@ -30,7 +30,7 @@ class LibraryStore(
             PublisherUrls.catalogIndex(candidate) && URI(candidate).rawPath == path
         }, since, etag)
     },
-    private val csvFetcher: () -> ByteArray = { PublisherHttp.get(Catalog.URL, CSV_LIMIT, Catalog::allowedUrl) },
+    private val csvFetcher: () -> ByteArray = { PublisherHttp.get(Catalog.URL, CSV_LIMIT, Catalog::allowedCsvUrl) },
 ) {
     val covers by lazy { CoverImages(File(directory, "covers")) }
     /** User-chosen local cover photos; separate from the publisher cover cache and all audio. */
@@ -47,6 +47,7 @@ class LibraryStore(
 
     /** All known files, including inactive languages, for pen matching and ambiguous tap IDs. */
     internal val cachedCatalog get() = state.value.cachedCatalog
+    internal val hasCachedCatalog get() = cachedCatalog.isNotEmpty()
 
     private fun catalogChanged(): LibraryState {
         val current = state.value
@@ -118,7 +119,7 @@ class LibraryStore(
         ))
     }
 
-    internal fun hasStaleCatalog(languages: Set<CatalogLanguage>): Boolean {
+    internal fun hasStaleCatalog(languages: Set<CatalogLanguage> = activeLanguages): Boolean {
         val now = nowMs()
         return languages.any { !isFresh(it, now) }
     }
@@ -128,42 +129,46 @@ class LibraryStore(
         return now >= checked && now - checked < CATALOG_TTL_MS
     }
 
-    internal fun refresh(languages: Set<CatalogLanguage> = CatalogLanguage.DEFAULT, force: Boolean = true): Set<CatalogLanguage> {
-        setActiveLanguages(languages)
-        return refreshSelected(force, CatalogLanguage.onlySelectable(languages))
+    /** With no explicit selection, read the active languages when queued work starts. */
+    internal fun refresh(languages: Set<CatalogLanguage>? = null, force: Boolean = true): CatalogRefresh {
+        val selection = languages?.let(CatalogLanguage::onlySelectable)
+        selection?.let(::setActiveLanguages)
+        return refreshSelected(force, selection, reportFailures = true)
     }
 
-    /** With no explicit selection, read the active languages when queued work starts. */
-    internal fun refreshIfStale(languages: Set<CatalogLanguage>? = null): Set<CatalogLanguage> =
-        if (languages == null) refreshSelected(force = false) else refresh(languages, force = false)
+    /** A silent check scopes the work to active languages without changing the selection. */
+    internal fun refreshIfStale(languages: Set<CatalogLanguage>? = null): CatalogRefresh =
+        refreshSelected(force = false, languages, reportFailures = false)
 
-    private fun refreshSelected(force: Boolean, languages: Set<CatalogLanguage>? = null): Set<CatalogLanguage> =
-        synchronized(refreshLock) {
-            val current = state.value
-            if (current.demoMode) return@synchronized emptySet()
-            val selected = CatalogLanguage.entries.filter { it in (languages ?: current.activeLanguages) }
-            val attempted = mutableSetOf<CatalogLanguage>()
-            val failed = mutableSetOf<CatalogLanguage>()
-            for (language in selected) {
-                if (!force && isFresh(language, nowMs())) continue
-                attempted += language
+    private fun refreshSelected(
+        force: Boolean, languages: Set<CatalogLanguage>?, reportFailures: Boolean,
+    ): CatalogRefresh = synchronized(refreshLock) {
+        val active = state.value.activeLanguages
+        val selected = languages?.intersect(active) ?: active
+        val refreshed = mutableSetOf<CatalogLanguage>()
+        val failed = mutableSetOf<CatalogLanguage>()
+        for (language in CatalogLanguage.entries) {
+            if (state.value.demoMode) break
+            if (language !in selected || (!force && isFresh(language, nowMs()))) continue
+            try {
                 try {
-                    try {
-                        refreshHosted(language)
-                    } catch (error: Exception) {
-                        if (language != CatalogLanguage.DE) throw error
-                        refreshGermanFallback()
-                    }
-                } catch (_: Exception) {
-                    failed += language
+                    refreshHosted(language)
+                } catch (error: Exception) {
+                    if (language != CatalogLanguage.DE || state.value.demoMode) throw error
+                    refreshGermanFallback()
                 }
+                refreshed += language
+            } catch (_: Exception) {
+                failed += language
             }
-            synchronized(this) {
-                val latest = state.value
-                state.publish(latest.copy(unavailableCatalogs = (latest.unavailableCatalogs - attempted) + failed))
-            }
-            failed
         }
+        synchronized(this) {
+            val latest = state.value
+            val unavailable = (latest.unavailableCatalogs - refreshed) + if (reportFailures) failed else emptySet()
+            if (unavailable != latest.unavailableCatalogs) state.publish(latest.copy(unavailableCatalogs = unavailable))
+        }
+        CatalogRefresh(refreshed, failed)
+    }
 
     private fun refreshHosted(language: CatalogLanguage) {
         val url = PublisherUrls.catalogIndexUrl(language)
@@ -255,7 +260,7 @@ class LibraryStore(
     @Synchronized
     internal fun beginPublisherDetails(book: BookInfo): Boolean {
         val current = state.value
-        val key = metadata.pageKey(book)
+        val key = metadata.pageKey(book) ?: return false
         if (current.demoMode || metadata.pageFresh(book) || key in current.pendingPublisherPages ||
             !metadata.attemptedPages.add(key)) return false
         state.publish(current.copy(pendingPublisherPages = current.pendingPublisherPages + key))
@@ -264,7 +269,8 @@ class LibraryStore(
 
     @Synchronized
     internal fun endPublisherDetails(book: BookInfo) {
-        state.publish(state.value.copy(pendingPublisherPages = state.value.pendingPublisherPages - metadata.pageKey(book)))
+        val key = metadata.pageKey(book) ?: return
+        state.publish(state.value.copy(pendingPublisherPages = state.value.pendingPublisherPages - key))
     }
 
     fun catalogEntry(filename: String, id: Int?): CatalogEntry? =

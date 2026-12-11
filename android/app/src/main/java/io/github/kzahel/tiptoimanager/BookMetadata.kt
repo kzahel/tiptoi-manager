@@ -6,6 +6,7 @@ import org.jsoup.Jsoup
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.net.URI
+import java.nio.ByteBuffer
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import javax.net.ssl.HttpsURLConnection
@@ -23,7 +24,7 @@ data class AudioReference(val filename: String, val catalogFileId: String? = nul
 data class BookInfo(val article: String, val title: String, val series: String?, val description: String,
     val shortDescription: String, val ageFrom: Int?, val ageTo: Int?, val thumbUrl: String?, val coverUrl: String?,
     val audioFiles: List<AudioReference>, val categories: List<String> = emptyList(), val shopUrl: String? = null) {
-    val publisherUrl: String get() = shopUrl ?: "https://www.ravensburger.de/de-DE/pdp/$article"
+    val publisherUrl: String? get() = shopUrl
 }
 
 data class CatalogV1Payload(
@@ -71,7 +72,7 @@ object PublisherUrls {
 
     fun page(value: String): Boolean = valid(value) { uri ->
         val prefix = pagePrefixes[uri.host] ?: return@valid false
-        uri.hasSafePublisherPath() &&
+        uri.rawQuery == null && uri.hasSafePublisherPath() &&
             ((uri.rawPath.startsWith(prefix) && uri.rawPath.length > prefix.length) ||
                 (uri.host == "www.ravensburger.de" && legacyGermanPage.matches(uri.rawPath)))
     }
@@ -84,6 +85,7 @@ object PublisherUrls {
 
 object BookMetadataParser {
     private val articlePattern = Regex("[0-9]{1,8}")
+    private val percentEncodedBytes = Regex("(?:%[0-9a-fA-F]{2})+")
 
     private fun JSONObject.string(key: String): String? = opt(key) as? String
 
@@ -120,6 +122,7 @@ object BookMetadataParser {
         val size = file.integer("sizeBytes")?.takeIf { it in 28..2_000_000_000L } ?: return null
         val filename = file.string("filename")?.takeIf(Catalog::safeFilename) ?: return null
         val url = file.string("url")?.takeIf(Catalog::allowedGmeUrl) ?: return null
+        if (filename != basename(url)) return null
         val version = file.string("version") ?: return null
         return CatalogEntry(id.toInt(), version, url, filename, size)
     }
@@ -167,7 +170,8 @@ object BookMetadataParser {
             }.orEmpty().map { plain(it).take(64) }.filter { it.isNotBlank() }.distinct().take(16)
             BookInfo(article, title, plain(product.text("series")).ifBlank { null }, plain(product.text("description")),
                 plain(product.text("shortDescription")), product.optInt("ageFrom").takeIf { it > 0 },
-                product.optInt("ageTo").takeIf { it > 0 }, thumb, images.lastOrNull()?.second, files, categories)
+                product.optInt("ageTo").takeIf { it > 0 }, thumb, images.lastOrNull()?.second, files, categories,
+                shopUrl = "https://www.ravensburger.de/de-DE/pdp/$article")
         }
     }
 
@@ -184,7 +188,10 @@ object BookMetadataParser {
         val uri = URI(url)
         val raw = uri.rawPath?.substringAfterLast('/')?.takeIf { it.isNotEmpty() } ?: return@runCatching null
         if (raw.contains("%2f", true) || raw.contains("%5c", true)) return@runCatching null
-        URI("file:///$raw").path.removePrefix("/") // decodes only the already-isolated raw segment
+        percentEncodedBytes.replace(raw) { encoded ->
+            val bytes = encoded.value.split('%').drop(1).map { it.toInt(16).toByte() }.toByteArray()
+            Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
+        }
     }.getOrNull()
 
     fun parsePage(html: String, article: String, now: Long = System.currentTimeMillis()): PublisherDetails {
@@ -193,10 +200,13 @@ object BookMetadataParser {
             runCatching { JSONObject(script.data()) }.getOrNull()
         }.firstOrNull { it.optString("@type") == "Product" && it.optString("mpn") == article }
         require(product != null) { t(R.string.error_the_publisher_page_did_not_match_this_edition) }
-        fun field(label: String): String? = document.getElementsByTag("div")
-            .firstOrNull { it.ownText().trim().removeSuffix(":").equals(label, true) }?.nextElementSibling()?.text()
+        fun field(vararg labels: String): String? = document.getElementsByTag("div").firstOrNull { div ->
+            val text = div.ownText().trim().removeSuffix(":").trimEnd()
+            labels.any { text.equals(it, ignoreCase = true) }
+        }?.nextElementSibling()?.text()
         val isbn = (product.text("isbn") ?: field("ISBN"))?.takeIf(::validIsbn)
-        val pages = field("Anzahl der Seiten")?.toIntOrNull()?.takeIf { it in 1..10_000 }
+        val pages = field("Anzahl der Seiten", "Nombre de pages", "Numero di pagine",
+            "Aantal pagina's", "Aantal pagina’s", "Aantal bladzijden")?.toIntOrNull()?.takeIf { it in 1..10_000 }
         val cover = product.text("image")?.takeIf(PublisherUrls::image)
         return PublisherDetails(isbn, pages, cover, now)
     }
@@ -286,7 +296,7 @@ object PublisherHttp {
     }
 }
 
-/** Outcome of [BookMetadataStore.refresh]: which selected catalogs were fetched and which were skipped. */
+/** Locales checked successfully and locales that were unavailable during a refresh. */
 data class CatalogRefresh(val refreshed: Set<CatalogLanguage>, val unavailable: Set<CatalogLanguage>)
 
 /**
@@ -377,10 +387,10 @@ class BookMetadataStore(
     fun forFile(filename: String, id: Int?): List<BookInfo> = BookMetadataParser.matching(books, filename)
     fun forEntry(entry: CatalogEntry): List<BookInfo> = forFile(entry.filename, entry.id)
     fun page(article: String): PublisherDetails? = pages[article]
-    fun page(book: BookInfo): PublisherDetails? = pages[pageKey(book)]
+    fun page(book: BookInfo): PublisherDetails? = pageKey(book)?.let(pages::get)
 
-    internal fun pageKey(book: BookInfo): String {
-        val url = book.publisherUrl
+    internal fun pageKey(book: BookInfo): String? {
+        val url = book.publisherUrl ?: return null
         val germanPdp = "https://www.ravensburger.de/de-DE/pdp/${book.article}"
         return if (url == germanPdp) book.article else sha256("${book.article}|$url".toByteArray(Charsets.UTF_8))
     }
@@ -391,11 +401,12 @@ class BookMetadataStore(
     companion object { const val CATALOG_LIMIT = 20_000_000 }
 
     fun fetchPage(book: BookInfo): PublisherDetails {
-        val html = PublisherHttp.get(book.publisherUrl, 3_000_000, PublisherUrls::page).toString(Charsets.UTF_8)
+        val url = requireNotNull(book.publisherUrl) { t(R.string.error_unexpected_publisher_address) }
+        val key = checkNotNull(pageKey(book))
+        val html = PublisherHttp.get(url, 3_000_000, PublisherUrls::page).toString(Charsets.UTF_8)
         val details = BookMetadataParser.parsePage(html, book.article)
         val json = JSONObject().put("isbn", details.isbn).put("pages", details.pages)
             .put("cover", details.coverUrl).put("fetchedAt", details.fetchedAt)
-        val key = pageKey(book)
         atomicWrite(File(directory, "page-$key.json"), json.toString().toByteArray(Charsets.UTF_8))
         pages[key] = details
         return details

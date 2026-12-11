@@ -162,7 +162,8 @@
             "filename": "Suchen_und_Entdecken_Die_Jahreszeiten.gme",
             "catalogFileId": "459"
           }
-        ]
+        ],
+        "shopUrl": "https://www.ravensburger.de/de-DE/pdp/49230"
       },
       {
         "article": "49231",
@@ -180,7 +181,8 @@
             "filename": "Suchen_und_Entdecken_Die_Jahreszeiten.gme",
             "catalogFileId": "999"
           }
-        ]
+        ],
+        "shopUrl": "https://www.ravensburger.de/de-DE/pdp/49231"
       },
       {
         "article": "00510",
@@ -204,7 +206,8 @@
             "filename": "WWW Bauernhof.gme",
             "catalogFileId": "ok-space"
           }
-        ]
+        ],
+        "shopUrl": "https://www.ravensburger.de/de-DE/pdp/00510"
       }
     ],
     "filenameJoins": [
@@ -248,7 +251,7 @@
           "filename": "Livre_ImagierFerme.gme",
           "audioId": 302,
           "version": "20241203",
-          "url": "https://cdn.ravensburger.de/db/applications/Livre_ImagierFerme.gme",
+          "url": "https://cdn.ravensburger.de/db/applications/Livre%5FImagierFerme.gme",
           "sizeBytes": 24576000,
           "support": false
         },
@@ -280,7 +283,7 @@
           "filename": "Livre_ImagierFerme.gme",
           "audioId": 302,
           "version": "20241203",
-          "url": "https://cdn.ravensburger.de/db/applications/Livre_ImagierFerme.gme",
+          "url": "https://cdn.ravensburger.de/db/applications/Livre%5FImagierFerme.gme",
           "sizeBytes": 999,
           "support": false
         },
@@ -384,7 +387,7 @@
           ],
           "thumbUrl": "https://cdn.ravensburger.de/images/210/music.jpg",
           "coverUrl": "https://example.invalid/images/music.jpg",
-          "shopUrl": "https://www.ravensburger.de/fr-FR/pdp/00456",
+          "shopUrl": null,
           "files": [
             {
               "filename": "A_la_decouverte_de_la_musique.gme",
@@ -434,7 +437,7 @@
       {
         "id": 302,
         "version": "20241203",
-        "url": "https://cdn.ravensburger.de/db/applications/Livre_ImagierFerme.gme",
+        "url": "https://cdn.ravensburger.de/db/applications/Livre%5FImagierFerme.gme",
         "filename": "Livre_ImagierFerme.gme",
         "size": 24576000
       },
@@ -492,7 +495,7 @@
         "thumbUrl": "https://cdn.ravensburger.de/images/210/music.jpg",
         "coverUrl": null,
         "shopUrl": null,
-        "publisherUrl": "https://www.ravensburger.de/de-DE/pdp/00456",
+        "publisherUrl": null,
         "categories": [
           "Jeux",
           "Puzzles"
@@ -567,6 +570,63 @@
               "version": "20241203",
               "url": "https://files.tiptoi.ravensburger.cloud/applications/A_la_decouverte_de_la_musique.gme",
               "sizeBytes": 54280449,
+              "support": false
+            }
+          ],
+          "products": []
+        }
+      },
+      {
+        "name": "filename_mismatches_url_basename",
+        "expectedLocale": "fr_FR",
+        "payload": {
+          "schemaVersion": 1,
+          "locale": "fr_FR",
+          "files": [
+            {
+              "filename": "Other.gme",
+              "audioId": 302,
+              "version": "20241203",
+              "url": "https://cdn.ravensburger.de/db/applications/Livre_ImagierFerme.gme",
+              "sizeBytes": 24576000,
+              "support": false
+            }
+          ],
+          "products": []
+        }
+      },
+      {
+        "name": "filename_rejects_encoded_slash",
+        "expectedLocale": "fr_FR",
+        "payload": {
+          "schemaVersion": 1,
+          "locale": "fr_FR",
+          "files": [
+            {
+              "filename": "Livre_ImagierFerme.gme",
+              "audioId": 302,
+              "version": "20241203",
+              "url": "https://cdn.ravensburger.de/db/applications/folder%2FLivre_ImagierFerme.gme",
+              "sizeBytes": 24576000,
+              "support": false
+            }
+          ],
+          "products": []
+        }
+      },
+      {
+        "name": "filename_rejects_encoded_backslash",
+        "expectedLocale": "fr_FR",
+        "payload": {
+          "schemaVersion": 1,
+          "locale": "fr_FR",
+          "files": [
+            {
+              "filename": "Livre_ImagierFerme.gme",
+              "audioId": 302,
+              "version": "20241203",
+              "url": "https://cdn.ravensburger.de/db/applications/folder%5CLivre_ImagierFerme.gme",
+              "sizeBytes": 24576000,
               "support": false
             }
           ],
@@ -968,6 +1028,56 @@
       {
         "url": "https://www.ravensburger.nl/00020/product.html",
         "allowed": false
+      },
+      {
+        "url": "https://www.ravensburger.de/de-DE/pdp/49230?utm_source=x",
+        "allowed": false
+      }
+    ],
+    "csvDownload": [
+      {
+        "url": "https://cdn.ravensburger.de/db/tiptoi2.csv",
+        "allowed": true
+      },
+      {
+        "url": "https://cdn.ravensburger.de:443/db/tiptoi2.csv",
+        "allowed": true
+      },
+      {
+        "url": "https://cdn.ravensburger.de:444/db/tiptoi2.csv",
+        "allowed": false
+      },
+      {
+        "url": "http://cdn.ravensburger.de/db/tiptoi2.csv",
+        "allowed": false
+      },
+      {
+        "url": "https://user@cdn.ravensburger.de/db/tiptoi2.csv",
+        "allowed": false
+      },
+      {
+        "url": "https://cdn.ravensburger.de/db/tiptoi2.csv?v=1",
+        "allowed": false
+      },
+      {
+        "url": "https://cdn.ravensburger.de/db/tiptoi2.csv#fragment",
+        "allowed": false
+      },
+      {
+        "url": "https://cdn.ravensburger.de/db/%74iptoi2.csv",
+        "allowed": false
+      },
+      {
+        "url": "https://cdn.ravensburger.de/db/tiptoi.csv",
+        "allowed": false
+      },
+      {
+        "url": "https://files.tiptoi.ravensburger.cloud/db/tiptoi2.csv",
+        "allowed": false
+      },
+      {
+        "url": "https://cdn.ravensburger.de/db/applications/Story.gme",
+        "allowed": false
       }
     ]
   },
@@ -1087,5 +1197,17 @@
         102
       ]
     }
+  },
+  "publisherPage": {
+    "article": "49230",
+    "pages": 16,
+    "labels": [
+      "Anzahl der Seiten",
+      "Nombre de pages&nbsp;",
+      "Numero di pagine",
+      "Aantal pagina's",
+      "Aantal pagina&rsquo;s",
+      "Aantal bladzijden"
+    ]
   }
 }

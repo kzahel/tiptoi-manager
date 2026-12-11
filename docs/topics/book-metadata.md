@@ -48,14 +48,15 @@ matching product. Ordering is deterministic by numeric article number.
 The info button lists publisher article numbers separately from audio IDs and
 versions. ISBNs and page counts are fetched on demand from the matching
 publisher product page. The structured Product `mpn` must match the article,
-and the ISBN checksum must validate. ISBNs are never derived from audio IDs,
+and the ISBN checksum must validate. Page counts recognize German, French,
+Italian and Dutch labels. ISBNs are never derived from audio IDs,
 article numbers or filename guesses. Some products have no ISBN or unavailable
 pages; their audio remains usable. A multi-edition match is labeled explicitly.
 
 ## Network and local caches
 
-On Android and iOS, startup loads cached catalogs from disk. Browse shows cached
-entries for the active language selection. Pen-file metadata and tap-ID
+On Android and iOS, startup loads cached catalogs entirely from disk. Browse
+shows cached entries for the active language selection. Pen-file metadata and tap-ID
 resolution use every cached locale, including inactive ones. An audio ID
 shared by several candidate files remains ambiguous.
 
@@ -64,24 +65,35 @@ shared by several candidate files remains ambiguous.
   `catalog-v1-<locale>.json`. The companion `catalog-v1-meta-<locale>.json`
   ties the request URL, ETag, Last-Modified and last successful check time to
   the payload's SHA-256. The validator is removed before payload replacement.
-- Selecting a missing or stale locale triggers a background check. A loaded
-  cache is fresh for 24 hours after its last successful check. Explicit
-  refresh checks every selected locale and sends validators for intact cache
-  files. HTTP 304 advances the check time and keeps the payload bytes.
+- With a loaded cache, both apps schedule a silent background check after
+  startup and on foreground entry when an active locale is due. A locale
+  is fresh for 24 hours after its last successful check. Adding languages
+  checks only newly selected locales whose caches are missing or stale.
+  Removing a language makes no request. Automatic checks are skipped in
+  demo mode and on an empty install. A fresh install begins catalog
+  downloads when the user taps Refresh.
+- Manual Refresh checks all selected locales. Both kinds of refresh run
+  on a dedicated serial worker and send validators for intact cache files.
+  HTTP 304 advances the check time and keeps the payload bytes.
+  Background failures preserve cached data and leave user-facing status
+  and errors alone.
 - If the hosted German request or payload fails, both apps try
   `https://cdn.ravensburger.de/db/tiptoi2.csv` and the anonymous
   `https://api.tiptoi.ravensburger.com/api/v2/catalog/de_DE`. A successful
   fallback saves `catalog.csv` and `book-metadata/catalog.json` before
   removing the hosted German payload. A failed fallback keeps the hosted
   copy. Existing installs with only the legacy files load offline. For the
-  other locales a failed refresh keeps any cached copy and the Library
-  identifies the affected selected languages.
+  other locales a failed refresh keeps any cached copy. After a manual
+  refresh, the Library identifies any affected selected languages.
 - Audio URLs use `cdn.ravensburger.de/db/applications/` or
   `files.tiptoi.ravensburger.cloud/applications/`. Images use HTTPS
   `/images/` URLs on `cdn.ravensburger.de` or `ravensburger.cloud`.
-  Publisher detail requests use the allowlisted locale path for the
-  German, French, Italian or Dutch site. The original German PDP URL is
-  the default when a product has no usable shop URL.
+  Hosted filenames must match the decoded final segment of their audio URL.
+  Publisher detail requests and links use the supplied, allowlisted German,
+  French, Italian or Dutch shop URL without a query string. The direct
+  German fallback constructs the German PDP URL from the article number.
+  Hosted products without an allowlisted shop URL skip the page lookup and
+  omit the publisher link.
 
 Covers are fetched when their views are drawn, not for every offscreen row.
 Image downloads have a byte limit, checked dimensions and sampled bitmap
@@ -89,8 +101,8 @@ loading. Stale view callbacks cannot put another book's artwork into a reused
 view. Memory cache is bounded to 12 MiB; the app-owned disk cover cache to
 64 MiB. Cache eviction affects covers only, never pen files or audio downloads.
 Already cached images, catalog information and ISBNs remain usable offline.
-Unvisited artwork may still need a connection. Refresh clears failed-image
-attempts so a temporary network failure can be retried.
+Unvisited artwork may still need a connection. A successful catalog
+refresh clears failed-image attempts so temporary failures can be retried.
 
 **Local cover photos (M3 Slice 4, not yet wired into `MainActivity`).**
 `CoverOverrides` stores a user-picked photo for a custom or unmatched title
@@ -150,8 +162,8 @@ requested locale. `saved` and `unchanged` indicate a valid publisher response.
 [D21](../decisions.md) adopts `tiptoi.graehlarts.com` as a read-only public
 catalog index. The Python service in [`services/catalog/`](../../services/catalog/README.md)
 can import or poll DE, FR, IT, NL and RU snapshots and serve the latest good
-compiled catalogs through upstream cache misses. The public endpoint is
-live and Android uses it ([client behavior](#network-and-local-caches)).
+compiled catalogs through upstream cache misses. Android and iOS use the
+live endpoint ([client behavior](#network-and-local-caches)).
 Direct Ravensburger URLs remain the
 source of audio, covers and on-demand publisher page details. The index
 accepts no accounts or user/pen uploads and has no analytics.
@@ -337,11 +349,8 @@ ignored `.local/`; see [acceptance](../acceptance.md#anonymous-de-catalog--live-
   allowlists before rollout. Make the scope of each available feed visible
   and preserve installed and cached content when the user switches
   languages. English UI can ship independently of an English audio catalog.
-- **M3 Slice 6 plumbing (2026-12-05).** Endpoints, caches and refresh are
-  keyed by `CatalogLanguage`; only `de_DE` is live. Enabling a regional feed
-  later means flipping `liveSupported` once a verified anonymous or
-  publisher-sanctioned source exists, plus a locale-specific product-page
-  allowlist (`BookInfo.publisherUrl` and `PublisherUrls.page` are still
-  `de-DE` only). JVM tests cover the endpoint routing, the allowlist and the
-  guarantee that a FR/IT-only selection makes zero catalog requests. The UI
-  ships in EN/DE/FR/IT independently of these feeds.
+- **M3 Slice 6 plumbing (2026-12-05).** This slice keyed endpoints, caches
+  and refresh by `CatalogLanguage`. At the time, only `de_DE` was live and
+  the product-page allowlist was German-only. JVM tests covered endpoint
+  routing, allowlists and the absence of catalog requests for a FR/IT-only
+  selection. The UI shipped in EN/DE/FR/IT independently of these feeds.

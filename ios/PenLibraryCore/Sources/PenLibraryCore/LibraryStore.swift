@@ -92,6 +92,7 @@ public final class LibraryStore: @unchecked Sendable {
 
     public var catalog: [CatalogEntry] { state.value.catalog }
     public var cachedCatalog: [CatalogEntry] { state.value.cachedCatalog }
+    public var hasCachedCatalog: Bool { !cachedCatalog.isEmpty }
 
     public func entryLanguage(_ entry: CatalogEntry) -> CatalogLanguage? {
         state.value.entryLanguages[entry]
@@ -170,30 +171,45 @@ public final class LibraryStore: @unchecked Sendable {
         languages: Set<CatalogLanguage>? = nil,
         force: Bool = true,
         cancel: any CancellationCheck = NoopCancellationCheck.none
-    ) throws -> Set<CatalogLanguage> {
+    ) throws -> CatalogRefresh {
         try cancel.checkCancelled()
         let selection = languages.map(CatalogLanguage.onlySelectable)
         if let selection { setActiveLanguages(selection) }
+        return try refreshSelected(force: force, languages: selection, reportFailures: true, cancel: cancel)
+    }
+
+    /// A silent check scopes the work to active languages without changing the selection.
+    @discardableResult
+    public func refreshIfStale(
+        languages: Set<CatalogLanguage>? = nil,
+        cancel: any CancellationCheck = NoopCancellationCheck.none
+    ) throws -> CatalogRefresh {
+        try refreshSelected(force: false, languages: languages, reportFailures: false, cancel: cancel)
+    }
+
+    private func refreshSelected(
+        force: Bool, languages: Set<CatalogLanguage>?, reportFailures: Bool, cancel: any CancellationCheck
+    ) throws -> CatalogRefresh {
         refreshLock.lock()
         defer { refreshLock.unlock() }
 
-        let current = state.value
-        guard !current.demoMode else { return [] }
-        let selected = selection ?? current.activeLanguages
-        var attempted = Set<CatalogLanguage>()
+        let active = state.value.activeLanguages
+        let selected = languages?.intersection(active) ?? active
+        var refreshed = Set<CatalogLanguage>()
         var failed = Set<CatalogLanguage>()
         for language in CatalogLanguage.allCases where selected.contains(language) {
             try cancel.checkCancelled()
+            if state.value.demoMode { break }
             if !force && isFresh(language) { continue }
-            attempted.insert(language)
             do {
                 do {
                     try refreshHosted(language, cancel: cancel)
                 } catch {
-                    guard language == .de, !Self.isCancellation(error) else { throw error }
+                    guard language == .de, !Self.isCancellation(error), !state.value.demoMode else { throw error }
                     try cancel.checkCancelled()
                     try refreshGermanFallback(cancel: cancel)
                 }
+                refreshed.insert(language)
             } catch {
                 if Self.isCancellation(error) { throw TransferCancelledError() }
                 try cancel.checkCancelled()
@@ -201,24 +217,19 @@ public final class LibraryStore: @unchecked Sendable {
             }
         }
         try cancel.checkCancelled()
-        if !attempted.isEmpty {
-            covers.clearFailures()
-            withLock {
-                var latest = state.value
-                latest.unavailableCatalogs.subtract(attempted)
-                latest.unavailableCatalogs.formUnion(failed)
-                state.publish(latest)
-            }
+        if !refreshed.isEmpty { covers.clearFailures() }
+        withLock {
+            var latest = state.value
+            let previous = latest.unavailableCatalogs
+            latest.unavailableCatalogs.subtract(refreshed)
+            if reportFailures { latest.unavailableCatalogs.formUnion(failed) }
+            if latest.unavailableCatalogs != previous { state.publish(latest) }
         }
-        return failed
+        return CatalogRefresh(refreshed: refreshed, unavailable: failed)
     }
 
-    @discardableResult
-    public func refreshIfStale(
-        languages: Set<CatalogLanguage>? = nil,
-        cancel: any CancellationCheck = NoopCancellationCheck.none
-    ) throws -> Set<CatalogLanguage> {
-        try refresh(languages: languages, force: false, cancel: cancel)
+    public func hasStaleCatalog(languages: Set<CatalogLanguage>? = nil) -> Bool {
+        (languages ?? state.value.activeLanguages).contains { !isFresh($0) }
     }
 
     private func isFresh(_ language: CatalogLanguage) -> Bool {
@@ -284,7 +295,7 @@ public final class LibraryStore: @unchecked Sendable {
         defer { try? FileManager.default.removeItem(at: partial) }
         try transport.downloadToFile(
             url: Catalog.url, destination: partial, expectedSize: nil, maxBytes: Int64(Self.csvLimit),
-            allowUrl: Catalog.allowedUrl, cancel: cancel, progress: { _ in }
+            allowUrl: Catalog.allowedCsvUrl, cancel: cancel, progress: { _ in }
         )
         try cancel.checkCancelled()
         guard let bytes = readCache(partial, limit: Self.csvLimit) else { throw LibraryStoreError.emptyCatalog }
@@ -388,9 +399,8 @@ public final class LibraryStore: @unchecked Sendable {
         now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     ) -> Bool {
         withLock {
-            let key = metadata.pageKey(for: book)
             var current = state.value
-            guard !current.demoMode,
+            guard let key = metadata.pageKey(for: book), !current.demoMode,
                   !metadata.pageFresh(article: key, now: now),
                   !current.pendingPublisherPages.contains(key),
                   metadata.tryMarkPageAttempted(key)
@@ -403,8 +413,9 @@ public final class LibraryStore: @unchecked Sendable {
 
     public func endPublisherDetails(for book: BookInfo) {
         withLock {
+            guard let key = metadata.pageKey(for: book) else { return }
             var current = state.value
-            current.pendingPublisherPages.remove(metadata.pageKey(for: book))
+            current.pendingPublisherPages.remove(key)
             state.publish(current)
         }
     }
@@ -415,8 +426,8 @@ public final class LibraryStore: @unchecked Sendable {
         for book: BookInfo,
         now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     ) -> PublisherDetails? {
-        if let existing = metadata.page(for: book),
-           metadata.pageFresh(article: metadata.pageKey(for: book), now: now) {
+        guard let key = metadata.pageKey(for: book) else { return nil }
+        if let existing = metadata.page(article: key), metadata.pageFresh(article: key, now: now) {
             return existing
         }
         guard beginPublisherDetails(for: book, now: now) else {

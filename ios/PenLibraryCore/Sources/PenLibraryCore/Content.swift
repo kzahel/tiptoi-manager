@@ -178,6 +178,12 @@ public enum Catalog {
         return gmePaths[host] != nil
     }
 
+    public static func allowedCsvUrl(_ value: String) -> Bool {
+        guard let components = strictHttpsComponents(value) else { return false }
+        return components.host == "cdn.ravensburger.de" && components.percentEncodedQuery == nil &&
+            components.percentEncodedPath == "/db/tiptoi2.csv"
+    }
+
     public static func allowedGmeUrl(_ value: String) -> Bool {
         guard let components = strictHttpsComponents(value),
               let host = components.host, let prefix = gmePaths[host],

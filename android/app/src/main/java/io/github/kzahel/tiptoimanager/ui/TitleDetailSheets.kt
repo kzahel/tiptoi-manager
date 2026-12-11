@@ -129,14 +129,15 @@ fun FileDetailsSheet(model: TitleDetailModel, onOpenPublisherPage: ((String) -> 
                         LibraryCopy.ISBN,
                         edition.isbn ?: if (edition.detailsPending) LibraryCopy.LOADING else LibraryCopy.NOT_AVAILABLE,
                     )
+                    val publisherUrl = edition.publisherUrl
                     DetailRow(
                         LibraryCopy.PAGES,
                         edition.pages?.let { pluralStringResource(R.plurals.ui_pages, it, it) }
                             ?: if (edition.detailsPending) LibraryCopy.LOADING else LibraryCopy.NOT_AVAILABLE,
-                        last = onOpenPublisherPage == null,
+                        last = onOpenPublisherPage == null || publisherUrl == null,
                     )
-                    if (onOpenPublisherPage != null) {
-                        TextButton(onClick = { onOpenPublisherPage(edition.publisherUrl) }) {
+                    if (onOpenPublisherPage != null && publisherUrl != null) {
+                        TextButton(onClick = { onOpenPublisherPage(publisherUrl) }) {
                             Text(stringResource(R.string.ui_publisher_page))
                         }
                     }

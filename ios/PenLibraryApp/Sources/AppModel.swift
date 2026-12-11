@@ -268,8 +268,11 @@ public final class AppModel {
     private var deferredReconnectPending: Bool = false
     private nonisolated let observerBag = ObserverBag()
     private var started = false
+    private var foregroundCatalogCheckPending = false
     private var bannerDismissTask: Task<Void, Never>?
     internal let bgQueue = DispatchQueue(label: "io.github.kzahel.tiptoimanager.app-bg", qos: .userInitiated)
+    private let catalogQueue = DispatchQueue(label: "io.github.kzahel.tiptoimanager.catalog", qos: .userInitiated)
+    private let publisherDetailsQueue = DispatchQueue(label: "io.github.kzahel.tiptoimanager.publisher-details", qos: .utility)
 
     #if DEBUG
     private var syntheticPenDir: URL?
@@ -448,6 +451,7 @@ public final class AppModel {
 
         // Sync snapshots atomically with their revisions immediately after initial load.
         syncSnapshotsFromStores()
+        scheduleCatalogCheck()
 
         if !sessionState.demoMode {
             reconnectSavedBookmarks()
@@ -461,6 +465,7 @@ public final class AppModel {
                 let buildNumber = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "")
                 usageStats.recordLaunch(versionCode: buildNumber)
             }
+            scheduleCatalogCheck()
             if !sessionState.demoMode {
                 reconnectSavedBookmarks()
             }
@@ -761,15 +766,13 @@ public final class AppModel {
     }
 
     public func setCatalogLanguages(_ languages: Set<CatalogLanguage>) {
-        let safe = CatalogLanguage.onlySelectable(languages)
-        guard safe != catalogLanguages else { return }
-        session.setCatalogLanguages(safe)
-        library.setActiveLanguages(safe)
-        guard !sessionState.demoMode else { return }
-        let libraryRef = library
-        bgQueue.async {
-            _ = try? libraryRef.refreshIfStale()
-        }
+        let selected = CatalogLanguage.onlySelectable(languages)
+        let previous = session.catalogLanguages.value
+        guard selected != previous else { return }
+        session.setCatalogLanguages(selected)
+        library.setActiveLanguages(selected)
+        let added = selected.subtracting(previous)
+        if !added.isEmpty { scheduleCatalogCheck(languages: added) }
     }
 
     public func setAudioRetention(_ retention: AudioRetention) {
@@ -848,6 +851,22 @@ public final class AppModel {
 
     // MARK: - Catalog & Metadata
 
+    private func scheduleCatalogCheck(languages: Set<CatalogLanguage>? = nil) {
+        guard started, !sessionState.demoMode, library.hasCachedCatalog,
+              library.hasStaleCatalog(languages: languages) else { return }
+        if languages == nil {
+            guard !foregroundCatalogCheckPending else { return }
+            foregroundCatalogCheckPending = true
+        }
+        let libraryRef = library
+        catalogQueue.async { [weak self] in
+            _ = try? libraryRef.refreshIfStale(languages: languages)
+            if languages == nil {
+                Task { @MainActor [weak self] in self?.foregroundCatalogCheckPending = false }
+            }
+        }
+    }
+
     public func refreshCatalog() {
         if sessionState.demoMode {
             showDemoReadOnlyNotice()
@@ -857,16 +876,17 @@ public final class AppModel {
         isRefreshingCatalog = true
         let libraryRef = library
         let statsRef = usageStats
-        bgQueue.async { [weak self] in
+        catalogQueue.async { [weak self] in
             do {
-                let selected = libraryRef.state.value.activeLanguages
-                let unavailable = try libraryRef.refresh()
-                let allFailed = selected.isSubset(of: unavailable)
-                statsRef.recordCatalogRefresh(success: !allFailed)
+                let result = try libraryRef.refresh(force: true)
+                let unavailable = result.unavailable
+                let allFailed = result.refreshed.isEmpty && !unavailable.isEmpty
+                if !libraryRef.state.value.demoMode { statsRef.recordCatalogRefresh(success: !allFailed) }
                 let count = libraryRef.catalog.count
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     self.isRefreshingCatalog = false
+                    guard !self.sessionState.demoMode else { return }
                     let refreshed = self.l10n.plural("msg_catalog_refreshed_1_d_content_files_including_companion_files", count)
                     let message: String
                     if unavailable.isEmpty {
@@ -883,6 +903,7 @@ public final class AppModel {
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     self.isRefreshingCatalog = false
+                    guard !self.sessionState.demoMode else { return }
                     self.showBanner(msg, isError: true)
                 }
             }
@@ -891,10 +912,10 @@ public final class AppModel {
 
     public func fetchPublisherDetailsIfNeeded(for books: [BookInfo]) {
         guard !sessionState.demoMode else { return }
-        let subset = Array(books.prefix(5))
+        let subset = books.prefix(5).filter { $0.publisherUrl != nil }
         guard !subset.isEmpty else { return }
         let libraryRef = library
-        bgQueue.async {
+        publisherDetailsQueue.async {
             for book in subset {
                 _ = libraryRef.fetchPublisherDetailsIfNeeded(for: book)
             }

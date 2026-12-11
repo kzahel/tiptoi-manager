@@ -308,7 +308,7 @@ data class EditionInfo(
     val isbn: String?,
     val pages: Int?,
     val detailsPending: Boolean,
-    val publisherUrl: String,
+    val publisherUrl: String?,
 )
 
 /** A running or waiting transfer, rendered inline on Title Details. */

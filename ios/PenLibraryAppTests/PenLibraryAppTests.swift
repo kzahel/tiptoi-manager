@@ -19,6 +19,18 @@ final class PenLibraryAppTests: XCTestCase {
         }
     }
 
+    private func writeFreshCatalogCSV(_ csv: String) throws {
+        let bytes = Data(csv.utf8)
+        try bytes.write(to: tempDir.appendingPathComponent("catalog.csv"))
+        let validator: [String: Any] = [
+            "url": Catalog.url,
+            "sha256": GmeFormat.sha256Hex(bytes),
+            "checkedAtMs": Int64(Date().timeIntervalSince1970 * 1000),
+        ]
+        try JSONSerialization.data(withJSONObject: validator)
+            .write(to: tempDir.appendingPathComponent("catalog-v1-meta-de_DE.json"))
+    }
+
     private func makeModel(args: [String] = []) -> AppModel {
         let model = AppModel(
             storageRoot: tempDir,
@@ -356,7 +368,7 @@ final class PenLibraryAppTests: XCTestCase {
         200,1,https://cdn.ravensburger.de/db/applications/CompA.gme,CompA,64
         200,1,https://cdn.ravensburger.de/db/applications/CompB.gme,CompB,64
         """
-        try Data(csv.utf8).write(to: tempDir.appendingPathComponent("catalog.csv"))
+        try writeFreshCatalogCSV(csv)
 
         let model = makeModel(args: ["--language", "en"])
         // Create two backups with the same filename Story.gme but different audio IDs (100 vs 555).
@@ -639,7 +651,7 @@ final class PenLibraryAppTests: XCTestCase {
     func testCorruptNilAudioIdPenFileDoesNotBindToOfficialCatalogActions() throws {
         let officialBytes = Self.makeTestGme(productId: 100)
         let csv = "100,1,https://cdn.ravensburger.de/db/applications/Story.gme,Story,\(officialBytes.count)\n"
-        try Data(csv.utf8).write(to: tempDir.appendingPathComponent("catalog.csv"))
+        try writeFreshCatalogCSV(csv)
 
         let model = makeModel(args: ["--language", "en"])
         let officialEntry = try XCTUnwrap(model.library.catalogEntry(filename: "Story.gme", id: 100))

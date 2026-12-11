@@ -997,7 +997,7 @@ struct TransferQueueTests {
             let first = makeLibrary()
             first.load(languages: [.fr])
             #expect(MockURLProtocol.observedRequests.isEmpty)
-            #expect(try first.refreshIfStale().isEmpty)
+            #expect(try first.refreshIfStale().unavailable.isEmpty)
             let initial = try #require(first.catalog.first)
             #expect(initial.filename == "Saisons.gme")
             #expect(first.entryLanguage(initial) == .fr)
@@ -1019,16 +1019,16 @@ struct TransferQueueTests {
             #expect(MockURLProtocol.observedRequests.count == 1)
 
             now.withLock { $0 = initialTime + ttl - 1 }
-            #expect(try restarted.refreshIfStale().isEmpty)
+            #expect(try restarted.refreshIfStale().unavailable.isEmpty)
             #expect(MockURLProtocol.observedRequests.count == 1)
             now.withLock { $0 = initialTime + ttl + 1 }
-            #expect(try restarted.refreshIfStale().isEmpty)
+            #expect(try restarted.refreshIfStale().unavailable.isEmpty)
             #expect(MockURLProtocol.observedRequests.count == 2)
             #expect(try validator()["checkedAtMs"] as? Int64 == initialTime + ttl + 1)
             #expect(try Data(contentsOf: file) == bytes)
 
             now.withLock { $0 = initialTime + ttl + 2 }
-            #expect(try restarted.refresh(languages: [.fr], force: true).isEmpty)
+            #expect(try restarted.refresh(languages: [.fr], force: true).unavailable.isEmpty)
             #expect(MockURLProtocol.observedRequests.count == 3)
             #expect(try validator()["checkedAtMs"] as? Int64 == initialTime + ttl + 2)
             #expect(try Data(contentsOf: file) == bytes)
@@ -1040,7 +1040,7 @@ struct TransferQueueTests {
 
             // A changed payload on disk invalidates both validators for a forced request.
             try Data("changed bytes".utf8).write(to: file)
-            #expect(try restarted.refresh(force: true).isEmpty)
+            #expect(try restarted.refresh(force: true).unavailable.isEmpty)
             #expect(MockURLProtocol.observedRequests.count == 4)
             #expect(MockURLProtocol.observedRequests.last?.value(forHTTPHeaderField: "If-None-Match") == nil)
             #expect(MockURLProtocol.observedRequests.last?.value(forHTTPHeaderField: "If-Modified-Since") == nil)
@@ -1091,19 +1091,19 @@ struct TransferQueueTests {
             directory: root, metadata: BookMetadataStore(directory: metadataDirectory, transport: transport),
             transport: transport
         )
-        #expect(try library.refresh().isEmpty)
+        #expect(try library.refresh().unavailable.isEmpty)
         #expect(library.catalog.map(\.filename) == ["Hosted.gme"])
 
         _ = transport.state.withLock { $0.payloads.removeValue(forKey: hostedUrl) }
         transport.setPayload(csv, for: Catalog.url)
-        #expect(try library.refresh() == [.de])
+        #expect(try library.refresh().unavailable == [.de])
         #expect(library.state.value.unavailableCatalogs == [.de])
         #expect(library.catalog.map(\.filename) == ["Hosted.gme"])
         #expect(library.book(filename: "Hosted.gme", id: 248)?.title == "de_DE")
         #expect(try Data(contentsOf: hostedFile) == hosted)
 
         transport.setPayload(direct, for: PublisherUrls.catalog)
-        #expect(try library.refresh().isEmpty)
+        #expect(try library.refresh().unavailable.isEmpty)
         #expect(library.state.value.unavailableCatalogs.isEmpty)
         #expect(library.catalog.map(\.filename) == ["Seasons.gme"])
         #expect(library.book(filename: "Seasons.gme", id: 248)?.title == "Jahreszeiten")
@@ -1122,8 +1122,40 @@ struct TransferQueueTests {
         restarted.load()
         #expect(restarted.catalog == library.catalog)
         #expect(restarted.book(filename: "Seasons.gme", id: 248)?.title == "Jahreszeiten")
-        #expect(try restarted.refreshIfStale().isEmpty)
+        #expect(try restarted.refreshIfStale().unavailable.isEmpty)
         #expect(offline.state.withLock { $0.conditionalRequests.isEmpty && $0.downloadRequests.isEmpty })
+    }
+
+    @Test func backgroundChecksStaySilentAndUseOnlyTheirStillActiveLanguages() throws {
+        let root = try makeTempDir("hosted-catalog-silent")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let french = PublisherUrls.catalogIndexUrl(for: .fr)
+        let italian = PublisherUrls.catalogIndexUrl(for: .it)
+        try hostedCatalog(.fr, filename: "Saisons.gme").write(to: root.appendingPathComponent("catalog-v1-fr_FR.json"))
+        let transport = StubHttpTransport()
+        let library = LibraryStore(
+            directory: root, metadata: BookMetadataStore(directory: root.appendingPathComponent("book-metadata"), transport: transport),
+            transport: transport
+        )
+        library.load(languages: [.fr, .it])
+
+        #expect(library.hasCachedCatalog)
+        #expect(library.hasStaleCatalog())
+        #expect(try library.refreshIfStale(languages: [.fr]).unavailable == [.fr])
+        #expect(library.state.value.unavailableCatalogs.isEmpty)
+        #expect(library.catalog.map(\.filename) == ["Saisons.gme"])
+        #expect(library.state.value.activeLanguages == [.fr, .it])
+
+        library.setActiveLanguages([.it])
+        #expect(try library.refreshIfStale(languages: [.fr]) == CatalogRefresh(refreshed: [], unavailable: []))
+        library.setDemo(true)
+        #expect(try library.refreshIfStale() == CatalogRefresh(refreshed: [], unavailable: []))
+        #expect(transport.state.withLock { $0.conditionalRequests.map(\.url) } == [french])
+
+        library.setDemo(false)
+        #expect(try library.refresh(force: true).unavailable == [.it])
+        #expect(library.state.value.unavailableCatalogs == [.it])
+        #expect(transport.state.withLock { $0.conditionalRequests.map(\.url) } == [french, italian])
     }
 
     @Test func hostedCatalogRejectsRedirectToAnotherLocale() throws {
@@ -1143,7 +1175,7 @@ struct TransferQueueTests {
                 metadata: BookMetadataStore(directory: root.appendingPathComponent("book-metadata"), transport: transport),
                 transport: transport
             )
-            let unavailable = try library.refresh(languages: [.fr])
+            let unavailable = try library.refresh(languages: [.fr]).unavailable
             #expect(unavailable == [.fr])
             #expect(library.catalog.isEmpty)
             #expect(MockURLProtocol.observedRequests.compactMap { $0.url?.absoluteString } == [french])
@@ -1161,7 +1193,8 @@ struct TransferQueueTests {
             transport: transport
         )
 
-        #expect(try library.refreshIfStale(languages: [.fr, .nl]).isEmpty)
+        library.setActiveLanguages([.fr, .nl])
+        #expect(try library.refreshIfStale(languages: [.fr, .nl]).unavailable.isEmpty)
         #expect(library.catalog.map(\.filename) == ["Saisons.gme", "Seizoenen.gme"])
         #expect(library.catalog.compactMap(library.entryLanguage) == [.fr, .nl])
         library.setActiveLanguages([.nl])
@@ -1174,7 +1207,7 @@ struct TransferQueueTests {
         #expect(library.book(filename: french.filename, id: 248)?.title == "fr_FR")
         #expect(resolveTapRequests(audioIds: [248], catalog: library.cachedCatalog, installedFiles: []) ==
             [.ambiguous(audioId: 248, candidates: [french, dutch])])
-        #expect(try library.refreshIfStale().isEmpty)
+        #expect(try library.refreshIfStale().unavailable.isEmpty)
         #expect(transport.state.withLock { $0.conditionalRequests.count } == 2)
     }
 
@@ -1197,7 +1230,7 @@ struct TransferQueueTests {
         let metadata = BookMetadataStore(directory: root.appendingPathComponent("book-metadata"), transport: transport)
         let library = LibraryStore(directory: root, metadata: metadata, transport: transport)
 
-        let unavailable = try library.refresh(languages: [.de, .fr])
+        let unavailable = try library.refresh(languages: [.de, .fr]).unavailable
         #expect(unavailable == [.fr])
         #expect(library.catalog.count == 1)
         let book = try #require(library.book(filename: "Seasons.gme", id: 248))

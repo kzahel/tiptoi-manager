@@ -709,7 +709,9 @@ private struct FileDetailsSheet: View {
                 if !editions.isEmpty {
                     ForEach(editions, id: \.self) { book in
                         let details = model.metadataStore.page(for: book)
-                        let pending = model.libraryState.pendingPublisherPages.contains(model.metadataStore.pageKey(for: book))
+                        let pending = model.metadataStore.pageKey(for: book).map {
+                            model.libraryState.pendingPublisherPages.contains($0)
+                        } ?? false
                         Section(book.title) {
                             detailRow(l10n.s("lib_publisher_article"), book.article)
                             detailRow(
@@ -720,6 +722,10 @@ private struct FileDetailsSheet: View {
                                 l10n.s("lib_pages"),
                                 details?.pages.map { l10n.plural("ui_pages", $0) } ?? (pending ? l10n.s("lib_loading") : l10n.s("lib_not_available"))
                             )
+                            if !model.sessionState.demoMode, let publisherUrl = book.publisherUrl,
+                               let url = URL(string: publisherUrl) {
+                                Link(l10n.s("ui_publisher_page"), destination: url)
+                            }
                         }
                     }
                 }
