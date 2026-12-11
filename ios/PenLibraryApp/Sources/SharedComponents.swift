@@ -470,46 +470,50 @@ public struct DestructiveConfirmSheet: View {
 
     public var body: some View {
         let palette = PenPalette.forScheme(colorScheme)
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 10) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.title2)
-                    .foregroundStyle(palette.error)
-                Text(title)
-                    .font(.headline)
-                    .foregroundStyle(palette.onSurface)
-            }
-            Text(message)
-                .font(.subheadline)
-                .foregroundStyle(palette.onSurfaceVariant)
-                .fixedSize(horizontal: false, vertical: true)
-            VStack(spacing: 10) {
-                Button(role: .destructive) {
-                    dismiss()
-                    onConfirm()
-                } label: {
-                    Text(confirmLabel)
-                        .frame(maxWidth: .infinity)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(palette.onError)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 10) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.title2)
+                        .foregroundStyle(palette.error)
+                    Text(title)
+                        .font(.headline)
+                        .foregroundStyle(palette.onSurface)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(palette.error)
-                .controlSize(.large)
-                .accessibilityIdentifier(confirmIdentifier)
+                Text(message)
+                    .font(.subheadline)
+                    .foregroundStyle(palette.onSurfaceVariant)
+                    .fixedSize(horizontal: false, vertical: true)
+                VStack(spacing: 10) {
+                    Button(role: .destructive) {
+                        dismiss()
+                        onConfirm()
+                    } label: {
+                        Text(confirmLabel)
+                            .frame(maxWidth: .infinity)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(palette.onError)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(palette.error)
+                    .controlSize(.large)
+                    .accessibilityIdentifier(confirmIdentifier)
 
-                Button {
-                    dismiss()
-                } label: {
-                    Text(l10n.s("ios_cancel_transfer"))
-                        .frame(maxWidth: .infinity)
+                    Button {
+                        dismiss()
+                    } label: {
+                        Text(l10n.s("ios_cancel_transfer"))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.large)
+                    .accessibilityIdentifier("confirm.cancel")
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .accessibilityIdentifier("confirm.cancel")
             }
+            .padding(20)
         }
-        .padding(20)
+        .scrollBounceBehavior(.basedOnSize)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }

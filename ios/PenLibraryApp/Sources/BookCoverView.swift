@@ -62,6 +62,7 @@ public struct BookCoverView: View {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(palette.outlineVariant.opacity(0.6), lineWidth: 0.75)
             )
+            .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .task(id: taskKey) {
                 await loadCover()
             }

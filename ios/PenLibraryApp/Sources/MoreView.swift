@@ -456,7 +456,9 @@ public struct DebugDiagnosticsView: View {
                 LabeledContent("F_NOCACHE attempts", value: "\(diag.noCacheAttempts)")
                 LabeledContent("F_NOCACHE successes", value: "\(diag.noCacheSuccesses)")
                 LabeledContent("Last used F_NOCACHE", value: diag.lastReadUsedNoCache.map(String.init) ?? "n/a")
-                LabeledContent("RENAME_EXCL used", value: diag.renameUsedExclusivePrimitive.map(String.init) ?? "n/a")
+                LabeledContent("Exclusive finalization used", value: diag.renameUsedExclusivePrimitive.map(String.init) ?? "n/a")
+                LabeledContent("linkat fallback used", value: diag.lastRenameUsedLinkAt.map(String.init) ?? "n/a")
+                LabeledContent("Coordinated fallback used", value: diag.lastRenameFallbackUsedCoordinator.map(String.init) ?? "n/a")
             }
 
             Section("Local On-Device Stats") {

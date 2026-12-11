@@ -4,8 +4,9 @@ Status: **M4 Slices 1, 2, and 3.1–3.4 complete (2026-12-11)** — physical USB
 hardware spike passed (2026-12-09), native Swift core (`PenLibraryCore`) +
 SwiftUI MVP (`PenLibraryApp`) implemented with shared test vectors, and
 non-pen physical iPhone SE (iOS 27.2.1) verification passed including real
-Files picker, zero-tap bookmark reconnect, APFS `F_NOCACHE` + `RENAME_EXCL`,
-live anonymous catalog, EN/DE/FR/IT, Light/Dark, and Liquid Glass UI fixes.
+Files picker, zero-tap bookmark reconnect, APFS `F_NOCACHE` + exclusive
+finalization, live anonymous catalog, EN/DE/FR/IT, Light/Dark, and Liquid Glass
+UI fixes.
 **Remaining:** end-to-end `PenLibraryApp` verification with an attached physical
 tiptoi pen (external FAT32/`userfsd` rename fallback + physical audio playback)
 and TestFlight / App Store release provenance.
@@ -76,13 +77,19 @@ device:
 - **Non-overwriting rename contract in `PosixPenVolume`:**
   - Pins the volume root directory descriptor (`open(root, O_RDONLY | O_DIRECTORY)`)
     and binds every handle to `(mountToken, st_dev, st_ino, name)`.
-  - Uses `renameatx_np(..., RENAME_EXCL)` as the atomic primary primitive
-    (required on APFS/HFS+/local POSIX filesystems, which fail closed on
-    `ENOTSUP`/`EINVAL`).
-  - Only on external FAT32/`userfsd` filesystems (`msdos`, `exfat`, `userfs`,
-    `lifs`) where `RENAME_EXCL` and `linkat` are unsupported, falls back under
-    `mutationLock` + `NSFileCoordinator` after `fstatat(ENOENT)`,
-    case-insensitive directory scan, and stage `(st_dev, st_ino)` recheck.
+  - Primary atomic primitive: `renameatx_np(..., RENAME_EXCL)` (atomic
+    no-replace; refuses `EEXIST` without fallback).
+  - Secondary atomic fallback when `RENAME_EXCL` returns `ENOTSUP` or `EINVAL`:
+    `linkat` + `unlinkat` (atomic `EEXIST` refusal; tried on any filesystem,
+    including APFS, if `RENAME_EXCL` returns `ENOTSUP`/`EINVAL`).
+  - Coordinated fallback (`NSFileCoordinator` + `mutationLock` +
+    `fstatat(ENOENT)` + case-insensitive directory scan + stage
+    `(st_dev, st_ino)` recheck + `renameat`) **only** when both `RENAME_EXCL`
+    (`ENOTSUP`/`EINVAL`) and `linkat` (`ENOTSUP`/`EPERM`/`EINVAL`) fail with
+    unsupported errors **and** `fstatfs` confirms a non-local mount
+    (`(f_flags & MNT_LOCAL) == 0`) or `msdos`/`exfat` filesystem. Local
+    non-FAT32 mounts fail closed; local `userfs`/`lifs` mounts do not qualify
+    by filesystem name alone.
 - **iOS 27 SE (`375×667 pt`) verification notes:**
   - Verified on physical iPhone SE (iOS 27.2.1) without a physical pen attached
     (synthetic disposable folder in `Documents/` picked via real

@@ -82,7 +82,8 @@ Chosen: **Option B — Native Swift core + shared fixture test vectors**
   Verified signed build + 18 on-device unit tests, live anonymous DE catalog &
   cover caching, cold-relaunch offline cache, Light/Dark & EN/DE/FR/IT live
   switching, Demo mode, real `UIDocumentPickerViewController` + zero-tap
-  bookmark reconnect + `F_NOCACHE` + `RENAME_EXCL` + backup-before-delete /
+  bookmark reconnect + `F_NOCACHE` (`2/2`) + exclusive finalization on APFS
+  (`renameUsedExclusivePrimitive = true`) + backup-before-delete /
   offline restore + `.fileImporter` custom `.gme` + no-overwrite refusal +
   146.9 MB background-transition & cooperative cancellation against a disposable
   synthetic folder, and fixed real-device SE/iOS 27 Liquid Glass UI defects

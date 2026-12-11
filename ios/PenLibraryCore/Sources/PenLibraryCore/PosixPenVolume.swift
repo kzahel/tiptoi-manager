@@ -111,10 +111,13 @@ public final class PosixLocalStorageOps: LocalStorageOps, @unchecked Sendable {
 /// - True media read-back via `openat(..., O_RDONLY | O_NOFOLLOW)` + `fcntl(fd, F_NOCACHE, 1)`,
 ///   retrying `EINTR`, allowing cached fallback only for known unsupported-FS errnos, and surfacing unexpected errors.
 /// - Non-overwriting rename uses `renameatx_np(..., RENAME_EXCL)` as the atomic primary primitive
-///   (required on APFS/HFS+/local POSIX filesystems, which fail closed on `ENOTSUP`/`EINVAL`).
-///   Only on external FAT32/userfs filesystems (`msdos`, `exfat`, `userfs`, `lifs`) that lack an
-///   atomic no-replace rename syscall (and lack hard links `linkat`), falls back under `mutationLock`
-///   + `NSFileCoordinator` after `fstatat(ENOENT)`, case-insensitive scan, and stage `(st_dev, st_ino)` recheck.
+///   (refusing `EEXIST` without fallback). When `RENAME_EXCL` returns `ENOTSUP` or `EINVAL`, tries
+///   atomic `linkat` + `unlinkat` (atomic `EEXIST` refusal on any filesystem including APFS).
+///   Only when BOTH `RENAME_EXCL` and `linkat` fail with unsupported errors AND `fstatfs` confirms a
+///   non-local mount (`(f_flags & MNT_LOCAL) == 0`) or `msdos`/`exfat` filesystem, falls back under
+///   `mutationLock` + `NSFileCoordinator` after `fstatat(ENOENT)`, case-insensitive scan, and stage
+///   `(st_dev, st_ino)` recheck (local non-FAT32 mounts fail closed; local `userfs`/`lifs` mounts do
+///   not qualify by name alone).
 public final class PosixPenVolume: PenVolume, @unchecked Sendable {
     private final class PinnedDirectory: @unchecked Sendable {
         let fd: Int32
