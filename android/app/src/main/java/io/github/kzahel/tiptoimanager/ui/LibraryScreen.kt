@@ -76,7 +76,6 @@ object LibraryTags {
     const val EMPTY = "library-empty"
     const val LOAD_CATALOG = "library-load-catalog"
     const val NO_MATCHES = "library-no-matches"
-    const val METADATA_NOTICE = "library-metadata-notice"
     const val LANGUAGE_NOTICE = "library-language-notice"
     const val RESULT_COUNT = "library-result-count"
     fun filter(filter: LibraryFilter) = "library-filter-${filter.name.lowercase()}"
@@ -219,20 +218,12 @@ fun LibraryScreen(
                 )
             }
         }
-        model.languageNotice?.let { notice ->
+        if (model.unavailableCatalogs.isNotEmpty()) {
             NoticeBanner(
-                text = if (notice.liveHidden) LibraryCopy.LIVE_HIDDEN_NOTICE else LibraryCopy.pendingNotice(notice.pending),
-                actionLabel = LibraryCopy.CHANGE,
-                onAction = { showLanguages = true },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag(LibraryTags.LANGUAGE_NOTICE),
-            )
-        }
-        model.metadataNotice?.takeIf { model.catalogLoaded }?.let { notice ->
-            NoticeBanner(
-                text = "${LibraryCopy.METADATA_NOTICE_TITLE} · $notice",
+                text = LibraryCopy.catalogFailure(model.unavailableCatalogs),
                 actionLabel = stringResource(R.string.ui_refresh_catalog).takeUnless { model.refreshing },
                 onAction = onRefreshCatalog,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag(LibraryTags.METADATA_NOTICE),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag(LibraryTags.LANGUAGE_NOTICE),
                 warning = true,
             )
         }

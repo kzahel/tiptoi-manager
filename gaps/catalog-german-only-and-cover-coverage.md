@@ -1,7 +1,7 @@
-# Catalog is German-only and cover coverage has gaps
+# Regional catalogs and cover coverage
 
-The app uses the German-oriented station CSV and the anonymous `de_DE`
-metadata endpoint. The Compose UI supports EN/DE/FR/IT. Unmatched titles
+The iOS MVP uses the German station CSV and anonymous `de_DE` metadata
+endpoint. Android supports five hosted catalogs. The Compose UI supports EN/DE/FR/IT. Unmatched titles
 show fallback art unless the user adds a local cover photo.
 
 **German covers restored (2026-12-04).** German metadata now comes from
@@ -94,9 +94,9 @@ files and ID 68 covers 5 quiz files. The exact URL owns the probed size and
 ID, and filenames preserve distinct downloads within shared-ID groups.
 
 The [D21](../docs/decisions.md) service in [`services/catalog/`](../services/catalog/README.md)
-now builds and serves last-good, read-only v1 JSON for these locales. Pi
-deployment at `tiptoi.graehlarts.com`, Slice 4 Android/iOS wiring, and client
-verification remain open. The current apps still use the German publisher
-catalog, and unmatched titles keep their cover fallback.
+serves last-good v1 JSON for these locales at `tiptoi.graehlarts.com`. Android
+now uses all five hosted feeds, with the original German endpoints as the
+fallback. iOS integration and device-level verification of the hosted feeds
+remain open. Unmatched titles use fallback artwork.
 
 Found 2026-12-04 while reviewing Play country installs (DE/CH/AT/FR) and library cover coverage.

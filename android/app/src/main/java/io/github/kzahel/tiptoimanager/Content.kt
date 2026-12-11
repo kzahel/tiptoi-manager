@@ -54,14 +54,36 @@ internal fun hasInstallSpace(free: Long?, size: Long, requiredReserve: Long? = n
 fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256")
     .digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }
 
+/** Matches the literal HTTPS authority before any path-specific allowlist checks. */
+internal fun URI.hasAllowedHttpsAuthority(): Boolean =
+    scheme == "https" && host != null && rawUserInfo == null && rawFragment == null &&
+        (rawAuthority == host || rawAuthority == "$host:443")
+
+internal fun URI.hasSafePublisherPath(): Boolean =
+    !rawPath.contains("%2f", true) && !rawPath.contains("%5c", true) &&
+        path.split('/').none { it == "." || it == ".." } &&
+        path.none { it == '\\' || it.code < 32 || it.code in 127..159 }
+
+internal data class CatalogFileKey(val id: Int, val filename: String, val version: String, val url: String)
+internal fun CatalogEntry.fileKey() = CatalogFileKey(id, filename, version, url)
+
 object Catalog {
     const val URL = "https://cdn.ravensburger.de/db/tiptoi2.csv"
+    private val gmePaths = mapOf(
+        "cdn.ravensburger.de" to "/db/applications/",
+        "files.tiptoi.ravensburger.cloud" to "/applications/",
+    )
 
-    fun allowedUrl(value: String): Boolean = runCatching {
-        val uri = URI(value)
-        uri.scheme == "https" && uri.host == "cdn.ravensburger.de" &&
-            uri.userInfo == null && (uri.port == -1 || uri.port == 443) && uri.fragment == null
-    }.getOrDefault(false)
+    private fun downloadUri(value: String): URI? = runCatching { URI(value) }.getOrNull()
+        ?.takeIf { it.hasAllowedHttpsAuthority() && it.host in gmePaths }
+
+    fun allowedUrl(value: String): Boolean = downloadUri(value) != null
+
+    fun allowedGmeUrl(value: String): Boolean {
+        val uri = downloadUri(value) ?: return false
+        return uri.rawQuery == null && uri.hasSafePublisherPath() &&
+            uri.rawPath.startsWith(gmePaths.getValue(uri.host)) && uri.rawPath.endsWith(".gme", true)
+    }
 
     // CSV fields can contain commas, quotes and newlines. Do not split by comma.
     fun rows(text: String): List<List<String>> {
@@ -100,19 +122,16 @@ object Catalog {
         return parse(text)
     }
 
-    private data class CatalogRowKey(val id: Int, val filename: String, val version: String, val url: String)
-
     fun parse(text: String): List<CatalogEntry> = rows(text).mapNotNull { row ->
         if (row.size != 5) return@mapNotNull null
         val id = row[0].toIntOrNull() ?: return@mapNotNull null
         val size = row[4].toLongOrNull() ?: return@mapNotNull null
         if ((id !in 1..999 && id != 14999) || size !in 28..2_000_000_000L) return@mapNotNull null
-        if (!allowedUrl(row[2]) || !URI(row[2]).path.startsWith("/db/applications/") ||
-            !URI(row[2]).path.endsWith(".gme", true)) return@mapNotNull null
+        if (!allowedGmeUrl(row[2])) return@mapNotNull null
         val filename = row[3].let { if (it.endsWith(".gme", true)) it else "$it.gme" }
         if (!safeFilename(filename)) return@mapNotNull null
         CatalogEntry(id, row[1], row[2], filename, size)
-    }.distinctBy { CatalogRowKey(it.id, it.filename, it.version, it.url) }.sortedBy { it.title.lowercase() }
+    }.distinctBy(CatalogEntry::fileKey).sortedBy { it.title.lowercase() }
 
     fun safeFilename(name: String): Boolean = name.isNotBlank() && !name.startsWith('.') &&
         name.length <= 200 && name.none { it == '/' || it == '\\' || it.code < 32 } && name.endsWith(".gme", true)
@@ -182,10 +201,11 @@ object Downloads {
 
     fun fetch(url: String, destination: File, expectedSize: Long? = null, cancel: CancellationCheck,
               progress: (Long) -> Unit = {}) {
+        val allowed = if (expectedSize == null) Catalog::allowedUrl else Catalog::allowedGmeUrl
         var current = url
         repeat(6) {
             cancel.checkCancelled()
-            require(Catalog.allowedUrl(current)) { t(R.string.error_download_source_must_be_the_ravensburger_https_cdn) }
+            require(allowed(current)) { t(R.string.error_download_source_must_be_the_ravensburger_https_cdn) }
             val connection = URI(current).toURL().openConnection() as HttpsURLConnection
             connection.connectTimeout = 20_000
             connection.readTimeout = 30_000

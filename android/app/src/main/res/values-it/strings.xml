@@ -497,6 +497,8 @@
     <string name="catalog_language_de">"Tedesco"</string>
     <string name="catalog_language_fr">"Francese"</string>
     <string name="catalog_language_it">"Italiano"</string>
+    <string name="catalog_language_nl">"Olandese"</string>
+    <string name="catalog_language_ru">"Russo"</string>
     <string name="pen_step_plug_in">"Collega"</string>
     <string name="pen_step_allow">"Consenti l’accesso"</string>
     <string name="pen_step_ready">"Pronta"</string>
@@ -718,12 +720,12 @@
     <string name="more_local_failed">"Questo non è un file .gme tiptoi valido."</string>
     <string name="more_local_verify_note">"Il file viene copiato con un nome temporaneo, riletto e verificato prima di ricevere il nome definitivo."</string>
     <string name="help_privacy_title">"I tuoi dati restano su questo telefono"</string>
-    <string name="help_privacy_body">"Nessun account, nessuna analisi e nessun server dell’app. Nomi delle penne, elenchi, selezioni, download e copie di backup sono salvati solo su questo telefono. L’app comunica direttamente con i server pubblici di Ravensburger per caricare catalogo, copertine e audio."</string>
+    <string name="help_privacy_body">"Nessun account né analisi dell’utilizzo. Nomi delle penne, elenchi, selezioni, download e copie di backup sono salvati solo su questo telefono. L’app scarica il catalogo pubblico da tiptoi.graehlarts.com. Copertine e file audio provengono direttamente da Ravensburger."</string>
     <string name="help_setup_title">"Configurazione"</string>
     <plurals name="catalog_feeds_unavailable_1_s_2_d">
-        <item quantity="one">"Catalogo dell’editore non ancora disponibile: %1$s."</item>
-        <item quantity="many">"%2$d cataloghi dell’editore non ancora disponibili: %1$s."</item>
-        <item quantity="other">"%2$d cataloghi dell’editore non ancora disponibili: %1$s."</item>
+        <item quantity="one">"Impossibile aggiornare il catalogo dell’editore: %1$s."</item>
+        <item quantity="many">"Impossibile aggiornare %2$d cataloghi dell’editore: %1$s."</item>
+        <item quantity="other">"Impossibile aggiornare %2$d cataloghi dell’editore: %1$s."</item>
     </plurals>
     <plurals name="pen_titles_installed">
         <item quantity="one">"%1$d titolo installato"</item>

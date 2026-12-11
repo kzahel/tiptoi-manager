@@ -62,9 +62,11 @@ fun ManagerApp.librarySnapshot(refreshing: Boolean = false): LibrarySnapshot {
         cachedDownloads = cachedDownloads,
         cachedDownloadIds = cachedDownloadIds,
         transfers = transfers,
-        catalogLanguages = catalogLanguages.collectAsComposeState().value,
+        catalogLanguages = libraryState.activeLanguages,
+        entryLanguages = libraryState.entryLanguages,
+        cachedCatalog = if (demo) libraryState.catalog else libraryState.cachedCatalog,
+        unavailableCatalogs = libraryState.unavailableCatalogs,
         audioRetention = phoneState.audioRetention,
-        metadataNotice = libraryState.metadataNotice,
         refreshing = refreshing,
         demoMode = demo,
     )
@@ -82,13 +84,15 @@ fun ManagerApp.titleDetailModel(route: AppRoute.TitleDetail, selectedEdition: In
 @Composable
 fun ManagerApp.penScreenModel(session: PenSessionState, dismissedTapIds: Set<Int>): PenScreenModel {
     val profile = session.viewedProfile
+    val libraryState = library.state.collectAsComposeState().value
+    val entries = if (session.demoMode) libraryState.catalog else libraryState.cachedCatalog
     val transfers = transferQueue.collectAsComposeState().value
     return buildPenScreenModel(
         profiles = session.knownProfiles,
         viewedProfileId = session.selectedProfileId,
         connectedIdentityKey = session.displayConnection?.identity?.key,
         plan = profile?.let { PenPlan.create(it, targets(it)) },
-        tapRequests = if (session.viewedPen != null) pendingTapRequests else emptyList(),
+        tapRequests = if (session.viewedPen != null) pendingTapRequests(entries) else emptyList(),
         dismissedTapIds = dismissedTapIds,
         lookup = observedTitleLookup(),
         transfers = transfers,

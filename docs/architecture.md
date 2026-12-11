@@ -40,15 +40,15 @@ Swift sources mirror the same domain contracts and safety invariants under `ios/
 [`services/catalog/`](../services/catalog/README.md) is a standalone Python
 3.11+ service. It keeps public Ravensburger snapshots and exact-URL probe
 results in SQLite and serves compiled JSON from memory. Under
-[D21](decisions.md), the planned HTTPS host is `tiptoi.graehlarts.com`.
+[D21](decisions.md), the HTTPS host is `tiptoi.graehlarts.com`.
 `GET` and `HEAD` on `/v1/manifest.json` and `/v1/catalog/<locale>.json`
 publish the populated locale list, public book metadata and download records.
 The service supports gzip and weak ETags. It accepts no user or pen uploads
 and serves no audio or cover bytes. See the [v1 catalog contract](topics/book-metadata.md#read-only-catalog-service-d21).
 
-Android and the iOS MVP currently fetch the German CSV and anonymous German
-catalog directly from Ravensburger. The v1 service is ready for Slice 4 client
-wiring. Pi deployment and mobile integration are pending.
+Android loads DE, FR, IT, NL and RU from v1. On a German hosted refresh failure,
+it tries the German CSV and anonymous German catalog directly from Ravensburger.
+The iOS MVP uses the direct German source.
 
 ## Hard Invariants (Must Not Regress)
 
@@ -81,13 +81,10 @@ contracts:
    Filesystem `COLUMN_LAST_MODIFIED` is not playback history. Never advertise
    true least-recently-played (LRU) eviction without hardware evidence.
 6. **Strict network & privacy boundaries** ([book-metadata](topics/book-metadata.md)):
-   The shipped Android network allowlists cover direct HTTPS requests to
-   Ravensburger (`cdn.ravensburger.de`, `api.tiptoi.ravensburger.com`,
-   `www.ravensburger.de`, `ravensburger.cloud`). The German catalog is
-   anonymous. Authorization headers never follow redirects. D21 permits the
-   read-only Graehl Arts catalog endpoints for public metadata. Audio,
-   cover bytes and on-demand publisher details use allowlisted Ravensburger
-   URLs. Never send pen identity, inventory or household selections over the
+   Android allowlists the read-only Graehl Arts locale endpoints under D21.
+   Audio, cover bytes and on-demand publisher details use allowlisted
+   Ravensburger URLs. The direct German catalog fallback is anonymous.
+   Authorization headers never follow redirects. Never send pen identity, inventory or household selections over the
    network. Android requires
    `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_DATA_SYNC` for active transfers.
    `WAKE_LOCK` lets the service hold a bounded CPU wake lock while the queue is
@@ -131,6 +128,6 @@ keeping the pure domain logic intact.
    The UI ships in EN/DE/FR/**IT** (M3 Slice 6). Compose copy is string
    resources resolved through `UiText` in the in-app language, which
    `AppLocales` and `res/xml/locales_config.xml` advertise. Catalog
-   endpoints, caches and refresh are keyed by `CatalogLanguage`. The app
-   currently enables only `de_DE`. D21's public index supports five locales
-   for the planned Slice 4 integration.
+   endpoints, caches and refresh are keyed by `CatalogLanguage`. The Android
+   catalog supports five locales and refreshes a loaded cache conditionally
+   when it reaches its 24-hour check interval.

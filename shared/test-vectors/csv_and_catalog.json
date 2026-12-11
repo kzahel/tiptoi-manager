@@ -236,6 +236,345 @@
     ],
     "emptyCatalogJson": "{\"products\":[]}"
   },
+  "catalogV1": {
+    "expectedLocale": "fr_FR",
+    "payload": {
+      "schemaVersion": 1,
+      "locale": "fr_FR",
+      "updatedAt": "2026-12-11T08:00:00Z",
+      "sourceUpdatedAt": "2026-12-11T09:00:00Z",
+      "files": [
+        {
+          "filename": "Livre_ImagierFerme.gme",
+          "audioId": 302,
+          "version": "20241203",
+          "url": "https://cdn.ravensburger.de/db/applications/Livre_ImagierFerme.gme",
+          "sizeBytes": 24576000,
+          "support": false
+        },
+        {
+          "filename": "WissenManage.gme",
+          "audioId": 14999,
+          "version": "20241203",
+          "url": "https://cdn.ravensburger.de/db/applications/WissenManage.gme",
+          "sizeBytes": 64,
+          "support": true
+        },
+        {
+          "filename": "Livre_ImagierFerme_Complement.gme",
+          "audioId": 302,
+          "version": "",
+          "url": "https://files.tiptoi.ravensburger.cloud/applications/Livre_ImagierFerme_Complement.gme",
+          "sizeBytes": 64,
+          "support": false
+        },
+        {
+          "filename": "A_la_decouverte_de_la_musique.gme",
+          "audioId": 274,
+          "version": "20241203",
+          "url": "https://files.tiptoi.ravensburger.cloud/applications/A_la_decouverte_de_la_musique.gme",
+          "sizeBytes": 54280449,
+          "support": false
+        },
+        {
+          "filename": "Livre_ImagierFerme.gme",
+          "audioId": 302,
+          "version": "20241203",
+          "url": "https://cdn.ravensburger.de/db/applications/Livre_ImagierFerme.gme",
+          "sizeBytes": 999,
+          "support": false
+        },
+        {
+          "filename": "Outside.gme",
+          "audioId": 55,
+          "version": "20241203",
+          "url": "https://tiptoi.graehlarts.com/applications/Outside.gme",
+          "sizeBytes": 64,
+          "support": false
+        },
+        {
+          "filename": "../Hidden.gme",
+          "audioId": 31,
+          "version": "20241203",
+          "url": "https://files.tiptoi.ravensburger.cloud/applications/Hidden.gme",
+          "sizeBytes": 64,
+          "support": false
+        },
+        {
+          "filename": "BadId.gme",
+          "audioId": 1000,
+          "version": "20241203",
+          "url": "https://files.tiptoi.ravensburger.cloud/applications/BadId.gme",
+          "sizeBytes": 64,
+          "support": false
+        },
+        {
+          "filename": "TooSmall.gme",
+          "audioId": 42,
+          "version": "20241203",
+          "url": "https://files.tiptoi.ravensburger.cloud/applications/TooSmall.gme",
+          "sizeBytes": 27,
+          "support": false
+        },
+        {
+          "filename": "BadVersion.gme",
+          "audioId": 43,
+          "version": null,
+          "url": "https://files.tiptoi.ravensburger.cloud/applications/BadVersion.gme",
+          "sizeBytes": 64,
+          "support": false
+        },
+        {
+          "filename": "CoercedId.gme",
+          "audioId": "44",
+          "version": "20241203",
+          "url": "https://files.tiptoi.ravensburger.cloud/applications/CoercedId.gme",
+          "sizeBytes": 64,
+          "support": false
+        }
+      ],
+      "products": [
+        {
+          "article": "00027",
+          "title": "<b>tiptoi®</b> - Mon imagier - À la ferme",
+          "series": "Mon <em>imagier</em>",
+          "description": "<p>Découvrez les animaux &amp; les sons.</p><script>discard()</script>",
+          "shortDescription": " <strong>À la ferme</strong> ",
+          "ageFrom": 3,
+          "ageTo": 4,
+          "categories": [
+            "<b>Livres</b>",
+            "Livres",
+            "Famille",
+            "",
+            "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+          ],
+          "thumbUrl": "https://ravensburger.cloud/images/produktseiten/210/00027.jpg",
+          "coverUrl": "https://ravensburger.cloud/images/produktseiten/360/00027.jpg",
+          "shopUrl": "https://www.ravensburger.fr/fr-FR/pdp/00027",
+          "files": [
+            {
+              "filename": "Livre_ImagierFerme.gme",
+              "catalogFileId": "459"
+            },
+            {
+              "filename": "LIVRE_IMAGIERFERME.GME",
+              "catalogFileId": "duplicate"
+            },
+            {
+              "filename": "Livre_ImagierFerme_Complement.gme",
+              "catalogFileId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            {
+              "filename": "../Hidden.gme"
+            }
+          ]
+        },
+        {
+          "article": "00456",
+          "title": "À la découverte de la musique",
+          "series": null,
+          "description": "Les instruments.",
+          "shortDescription": "",
+          "ageFrom": 0,
+          "ageTo": -1,
+          "categories": [
+            "Jeux",
+            "Puzzles"
+          ],
+          "thumbUrl": "https://cdn.ravensburger.de/images/210/music.jpg",
+          "coverUrl": "https://example.invalid/images/music.jpg",
+          "shopUrl": "https://www.ravensburger.de/fr-FR/pdp/00456",
+          "files": [
+            {
+              "filename": "A_la_decouverte_de_la_musique.gme",
+              "catalogFileId": null
+            }
+          ]
+        },
+        {
+          "article": "bad-article",
+          "title": "Unsafe article",
+          "files": [
+            {
+              "filename": "Livre_ImagierFerme.gme",
+              "catalogFileId": "459"
+            }
+          ]
+        },
+        {
+          "article": "04567",
+          "title": "<script>discard()</script>",
+          "files": [
+            {
+              "filename": "Livre_ImagierFerme.gme",
+              "catalogFileId": "459"
+            }
+          ]
+        },
+        {
+          "article": "04568",
+          "title": "Unsafe filename",
+          "files": [
+            {
+              "filename": ".Hidden.gme"
+            }
+          ]
+        }
+      ]
+    },
+    "expectedFiles": [
+      {
+        "id": 274,
+        "version": "20241203",
+        "url": "https://files.tiptoi.ravensburger.cloud/applications/A_la_decouverte_de_la_musique.gme",
+        "filename": "A_la_decouverte_de_la_musique.gme",
+        "size": 54280449
+      },
+      {
+        "id": 302,
+        "version": "20241203",
+        "url": "https://cdn.ravensburger.de/db/applications/Livre_ImagierFerme.gme",
+        "filename": "Livre_ImagierFerme.gme",
+        "size": 24576000
+      },
+      {
+        "id": 302,
+        "version": "",
+        "url": "https://files.tiptoi.ravensburger.cloud/applications/Livre_ImagierFerme_Complement.gme",
+        "filename": "Livre_ImagierFerme_Complement.gme",
+        "size": 64
+      },
+      {
+        "id": 14999,
+        "version": "20241203",
+        "url": "https://cdn.ravensburger.de/db/applications/WissenManage.gme",
+        "filename": "WissenManage.gme",
+        "size": 64
+      }
+    ],
+    "expectedBooks": [
+      {
+        "article": "00027",
+        "title": "tiptoi® - Mon imagier - À la ferme",
+        "series": "Mon imagier",
+        "description": "Découvrez les animaux & les sons.",
+        "shortDescription": "À la ferme",
+        "ageFrom": 3,
+        "ageTo": 4,
+        "thumbUrl": "https://ravensburger.cloud/images/produktseiten/210/00027.jpg",
+        "coverUrl": "https://ravensburger.cloud/images/produktseiten/360/00027.jpg",
+        "shopUrl": "https://www.ravensburger.fr/fr-FR/pdp/00027",
+        "publisherUrl": "https://www.ravensburger.fr/fr-FR/pdp/00027",
+        "categories": [
+          "Livres",
+          "Famille"
+        ],
+        "audioFiles": [
+          {
+            "filename": "Livre_ImagierFerme.gme",
+            "catalogFileId": "459"
+          },
+          {
+            "filename": "Livre_ImagierFerme_Complement.gme",
+            "catalogFileId": null
+          }
+        ]
+      },
+      {
+        "article": "00456",
+        "title": "À la découverte de la musique",
+        "series": null,
+        "description": "Les instruments.",
+        "shortDescription": "",
+        "ageFrom": null,
+        "ageTo": null,
+        "thumbUrl": "https://cdn.ravensburger.de/images/210/music.jpg",
+        "coverUrl": null,
+        "shopUrl": null,
+        "publisherUrl": "https://www.ravensburger.de/de-DE/pdp/00456",
+        "categories": [
+          "Jeux",
+          "Puzzles"
+        ],
+        "audioFiles": [
+          {
+            "filename": "A_la_decouverte_de_la_musique.gme",
+            "catalogFileId": null
+          }
+        ]
+      }
+    ],
+    "invalid": [
+      {
+        "name": "unsupported_schema_version",
+        "expectedLocale": "fr_FR",
+        "payload": {
+          "schemaVersion": 2,
+          "locale": "fr_FR",
+          "files": [
+            {
+              "filename": "A_la_decouverte_de_la_musique.gme",
+              "audioId": 274,
+              "version": "20241203",
+              "url": "https://files.tiptoi.ravensburger.cloud/applications/A_la_decouverte_de_la_musique.gme",
+              "sizeBytes": 54280449,
+              "support": false
+            }
+          ],
+          "products": []
+        }
+      },
+      {
+        "name": "empty_files",
+        "expectedLocale": "fr_FR",
+        "payload": {
+          "schemaVersion": 1,
+          "locale": "fr_FR",
+          "files": [],
+          "products": []
+        }
+      },
+      {
+        "name": "no_usable_files",
+        "expectedLocale": "fr_FR",
+        "payload": {
+          "schemaVersion": 1,
+          "locale": "fr_FR",
+          "files": [
+            {
+              "filename": "A_la_decouverte_de_la_musique.gme",
+              "audioId": 274,
+              "version": "20241203",
+              "url": "https://files.tiptoi.ravensburger.cloud/applications/A_la_decouverte_de_la_musique.gme",
+              "sizeBytes": 0,
+              "support": false
+            }
+          ],
+          "products": []
+        }
+      },
+      {
+        "name": "mismatched_locale",
+        "expectedLocale": "de_DE",
+        "payload": {
+          "schemaVersion": 1,
+          "locale": "fr_FR",
+          "files": [
+            {
+              "filename": "A_la_decouverte_de_la_musique.gme",
+              "audioId": 274,
+              "version": "20241203",
+              "url": "https://files.tiptoi.ravensburger.cloud/applications/A_la_decouverte_de_la_musique.gme",
+              "sizeBytes": 54280449,
+              "support": false
+            }
+          ],
+          "products": []
+        }
+      }
+    ]
+  },
   "isbn": [
     {
       "value": "978-3-473-49230-5",
@@ -342,6 +681,138 @@
       },
       {
         "url": "https://cdn.ravensburger.de/db/applications/a b.gme",
+        "allowed": false
+      },
+      {
+        "url": "https://files.tiptoi.ravensburger.cloud/applications/Book.gme",
+        "allowed": true
+      },
+      {
+        "url": "https://tiptoi.graehlarts.com/applications/Book.gme",
+        "allowed": false
+      }
+    ],
+    "hostedCatalog": [
+      {
+        "url": "https://tiptoi.graehlarts.com/v1/catalog/de_DE.json",
+        "allowed": true
+      },
+      {
+        "url": "https://tiptoi.graehlarts.com/v1/catalog/fr_FR.json",
+        "allowed": true
+      },
+      {
+        "url": "https://tiptoi.graehlarts.com/v1/catalog/it_IT.json",
+        "allowed": true
+      },
+      {
+        "url": "https://tiptoi.graehlarts.com/v1/catalog/nl_NL.json",
+        "allowed": true
+      },
+      {
+        "url": "https://tiptoi.graehlarts.com/v1/catalog/ru_RU.json",
+        "allowed": true
+      },
+      {
+        "url": "https://tiptoi.graehlarts.com:443/v1/catalog/de_DE.json",
+        "allowed": true
+      },
+      {
+        "url": "http://tiptoi.graehlarts.com/v1/catalog/de_DE.json",
+        "allowed": false
+      },
+      {
+        "url": "https://tiptoi.graehlarts.com:8443/v1/catalog/de_DE.json",
+        "allowed": false
+      },
+      {
+        "url": "https://tiptoi.graehlarts.com/v1/catalog/de_DE.json?cache=no",
+        "allowed": false
+      },
+      {
+        "url": "https://tiptoi.graehlarts.com/v1/catalog/de_DE.json#fragment",
+        "allowed": false
+      },
+      {
+        "url": "https://user@tiptoi.graehlarts.com/v1/catalog/de_DE.json",
+        "allowed": false
+      },
+      {
+        "url": "https://tiptoi.graehlarts.com/v1/catalog/es_ES.json",
+        "allowed": false
+      },
+      {
+        "url": "https://tiptoi.graehlarts.com/v1/manifest.json",
+        "allowed": false
+      },
+      {
+        "url": "https://tiptoi.graehlarts.com/v1/catalog/de_DE.json/",
+        "allowed": false
+      },
+      {
+        "url": "https://tiptoi%2Egraehlarts.com/v1/catalog/de_DE.json",
+        "allowed": false
+      },
+      {
+        "url": "https://tiptoi.graehlarts.com/v1/catalog/%64e_DE.json",
+        "allowed": false
+      }
+    ],
+    "gmeDownload": [
+      {
+        "url": "https://cdn.ravensburger.de/db/applications/Book.gme",
+        "allowed": true
+      },
+      {
+        "url": "https://files.tiptoi.ravensburger.cloud/applications/Book.gme",
+        "allowed": true
+      },
+      {
+        "url": "https://files.tiptoi.ravensburger.cloud/applications/L%27imagier%20des%20animaux.GME",
+        "allowed": true
+      },
+      {
+        "url": "https://cdn.ravensburger.de/applications/Book.gme",
+        "allowed": false
+      },
+      {
+        "url": "https://files.tiptoi.ravensburger.cloud/db/applications/Book.gme",
+        "allowed": false
+      },
+      {
+        "url": "https://cdn.ravensburger.de/db/applications/sub/../Book.gme",
+        "allowed": false
+      },
+      {
+        "url": "https://files.tiptoi.ravensburger.cloud/applications/./Book.gme",
+        "allowed": false
+      },
+      {
+        "url": "https://cdn.ravensburger.de/db/applications/%2e%2E/Book.gme",
+        "allowed": false
+      },
+      {
+        "url": "https://files.tiptoi.ravensburger.cloud/applications/sub%2fBook.gme",
+        "allowed": false
+      },
+      {
+        "url": "https://files.tiptoi.ravensburger.cloud/applications/sub%5CBook.gme",
+        "allowed": false
+      },
+      {
+        "url": "https://cdn.ravensburger.de/db/applications/Book.gme?x=1",
+        "allowed": false
+      },
+      {
+        "url": "https://files.tiptoi.ravensburger.cloud/applications/Book.gme#fragment",
+        "allowed": false
+      },
+      {
+        "url": "https://tiptoi.graehlarts.com/applications/Book.gme",
+        "allowed": false
+      },
+      {
+        "url": "https://files.tiptoi.ravensburger.cloud/applications/Book.rav",
         "allowed": false
       }
     ],
@@ -472,6 +943,30 @@
       },
       {
         "url": "https://www.ravensburger.de/de-DE/pdp/492 30",
+        "allowed": false
+      },
+      {
+        "url": "https://www.ravensburger.fr/fr-FR/pdp/00027",
+        "allowed": true
+      },
+      {
+        "url": "https://www.ravensburger.it/it-IT/pdp/00010",
+        "allowed": true
+      },
+      {
+        "url": "https://www.ravensburger.nl/nl-NL/pdp/00020",
+        "allowed": true
+      },
+      {
+        "url": "https://www.ravensburger.fr/it-IT/pdp/00010",
+        "allowed": false
+      },
+      {
+        "url": "https://www.ravensburger.it/nl-NL/pdp/00020",
+        "allowed": false
+      },
+      {
+        "url": "https://www.ravensburger.nl/00020/product.html",
         "allowed": false
       }
     ]

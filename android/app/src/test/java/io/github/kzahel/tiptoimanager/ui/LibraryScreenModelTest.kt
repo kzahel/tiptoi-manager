@@ -82,7 +82,7 @@ class LibraryScreenModelTest {
             ?: books(filename, id).sortedBy { it.article.toLong() }.firstOrNull { it.thumbUrl != null }
         override fun cover(book: BookInfo) = book.thumbUrl?.let(CoverArt::Remote)
         override fun coverOverride(filename: String) = overrides[filename.lowercase()]
-        override fun publisherDetails(article: String) = pages[article]
+        override fun publisherDetails(book: BookInfo) = pages[book.article]
     }
 
     private val catalog = listOf(farm, witch, logic, support)
@@ -183,20 +183,21 @@ class LibraryScreenModelTest {
         assertEquals(emptySet<String>(), model.names(LibraryBrowseState(query = "witch", filter = LibraryFilter.BOOKS)).toSet())
     }
 
-    @Test fun catalogLanguagesNeverSilentlyHideGermanTitles() {
+    @Test fun catalogLanguagesUseEntryProvenanceAndKeepUnlistedPenFiles() {
         val pen = profile("a", "Blue", files = listOf(file("Mondbasis.gme", 777)))
-        val german = library(snapshot(profiles = listOf(pen)))
-        assertNull(german.languageNotice)
-        assertEquals(5, german.visible(LibraryBrowseState()).size)
+        val french = catalog.first()
+        val provenance = catalog.associateWith { if (it == french) CatalogLanguage.FR else CatalogLanguage.DE }
+        val frenchOnly = snapshot(profiles = listOf(pen), languages = setOf(CatalogLanguage.FR)).copy(
+            entryLanguages = provenance,
+            unavailableCatalogs = setOf(CatalogLanguage.DE, CatalogLanguage.FR),
+        )
+        val model = library(frenchOnly)
+        assertEquals(CatalogLanguage.FR, model.items.single { it.filename == french.filename }.language)
+        assertEquals(setOf(french.filename, "Mondbasis.gme"), model.names().toSet())
+        assertEquals(setOf(CatalogLanguage.FR), model.unavailableCatalogs)
 
-        val germanAndFrench = library(snapshot(profiles = listOf(pen), languages = setOf(CatalogLanguage.DE, CatalogLanguage.FR)))
-        assertEquals(CatalogLanguageNotice(listOf(CatalogLanguage.FR), liveHidden = false), germanAndFrench.languageNotice)
-        assertEquals(5, germanAndFrench.visible(LibraryBrowseState()).size)
-
-        val italianOnly = library(snapshot(profiles = listOf(pen), languages = setOf(CatalogLanguage.IT)))
-        assertEquals(CatalogLanguageNotice(listOf(CatalogLanguage.IT), liveHidden = true), italianOnly.languageNotice)
-        assertEquals(listOf("Mondbasis.gme"), italianOnly.names())
-
+        val germanAndFrench = frenchOnly.copy(catalogLanguages = setOf(CatalogLanguage.DE, CatalogLanguage.FR))
+        assertEquals(5, library(germanAndFrench).visible(LibraryBrowseState()).size)
         assertEquals(CatalogLanguage.DEFAULT, library(snapshot(languages = emptySet())).catalogLanguages)
     }
 

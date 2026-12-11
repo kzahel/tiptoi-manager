@@ -109,8 +109,8 @@ interface TitleLookup {
     /** The user's local cover photo for this filename, which wins over publisher artwork. */
     fun coverOverride(filename: String): CoverArt? = null
 
-    fun publisherDetails(article: String): PublisherDetails? = null
-    fun publisherDetailsPending(article: String): Boolean = false
+    fun publisherDetails(book: BookInfo): PublisherDetails? = null
+    fun publisherDetailsPending(book: BookInfo): Boolean = false
 }
 
 /** Local override first, then the publisher (or demo) cover of [book], else `null` for fallback art. */
@@ -208,6 +208,6 @@ fun ManagerApp.titleLookup(): TitleLookup = object : TitleLookup {
     // Demo mode never shows the household's own photos.
     override fun coverOverride(filename: String): CoverArt? = if (demo) null else
         coverOverrides.overridePhoto(filename)?.let { (file, stamp) -> CoverArt.Local(file.path, stamp) }
-    override fun publisherDetails(article: String) = if (demo) null else metadata.page(article)
-    override fun publisherDetailsPending(article: String) = article in pendingPublisherPages
+    override fun publisherDetails(book: BookInfo) = if (demo) null else metadata.page(book)
+    override fun publisherDetailsPending(book: BookInfo) = metadata.pageKey(book) in pendingPublisherPages
 }

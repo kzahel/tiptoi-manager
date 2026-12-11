@@ -192,7 +192,7 @@ class BookMetadataTest {
         assertFalse(PublisherHttp.validHttpDate("Fri\r\nX-Injected: 1"))
     }
 
-    @Test fun routesCatalogEndpointsByLanguageAndAllowsOnlyLiveFeeds() {
+    @Test fun keepsDirectFallbackGermanAndRoutesAllFiveHostedFeeds() {
         assertEquals(PublisherUrls.CATALOG, PublisherUrls.catalogUrl(CatalogLanguage.DE))
         assertEquals("https://api.tiptoi.ravensburger.com/api/v2/catalog/de_DE", PublisherUrls.catalogUrl(CatalogLanguage.DE))
         // FR/IT answer HTTP 401 anonymously: no endpoint is resolved and the allowlist refuses them.
@@ -203,11 +203,13 @@ class BookMetadataTest {
         assertFalse(PublisherUrls.catalog("https://api.tiptoi.ravensburger.com/api/v2/catalog/"))
         assertFalse(PublisherUrls.catalog("https://api.tiptoi.ravensburger.com/api/v2/catalog/de_DE/"))
         CatalogLanguage.entries.forEach { language ->
-            assertEquals(language.liveSupported, PublisherUrls.catalogUrl(language)?.let(PublisherUrls::catalog) == true)
+            assertEquals(language == CatalogLanguage.DE, PublisherUrls.catalogUrl(language)?.let(PublisherUrls::catalog) == true)
+            assertEquals("https://tiptoi.graehlarts.com/v1/catalog/${language.code}.json", PublisherUrls.catalogIndexUrl(language))
+            assertTrue(PublisherUrls.catalogIndex(PublisherUrls.catalogIndexUrl(language)))
         }
     }
 
-    @Test fun refreshFetchesOnlySelectedLiveCatalogsAndReportsUnavailableOnes() {
+    @Test fun directRefreshFetchesOnlyGermanAndReportsOtherLanguages() {
         val directory = temporary.newFolder()
         val fetcher = FakeCatalog(PublisherResponse(false, catalog.toByteArray(), null))
         val store = BookMetadataStore(directory, fetcher = fetcher)
@@ -221,7 +223,7 @@ class BookMetadataTest {
         val all = store.refresh(CatalogLanguage.entries.toSet())
         assertEquals(listOf(PublisherUrls.CATALOG to null), fetcher.requests)
         assertEquals(setOf(CatalogLanguage.DE), all.refreshed)
-        assertEquals(setOf(CatalogLanguage.FR, CatalogLanguage.IT), all.unavailable)
+        assertEquals(CatalogLanguage.entries.toSet() - CatalogLanguage.DE, all.unavailable)
         assertEquals(3, store.books.size)
         // German keeps the original cache names, so existing installs need no migration.
         assertEquals(catalog, File(directory, "catalog.json").readText())

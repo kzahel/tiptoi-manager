@@ -264,25 +264,7 @@ class SharedTestVectorsTest {
         val pub = root.getJSONObject("publisherCatalog")
         val books = BookMetadataParser.parseCatalog(pub.getString("json"))
         assertEquals(pub.getJSONArray("expectedArticles").strings(), books.map { it.article })
-        val expectedBooks = pub.getJSONArray("expectedBooks").objects()
-        assertEquals(expectedBooks.size, books.size)
-        for ((index, expected) in expectedBooks.withIndex()) {
-            val actual = books[index]
-            assertEquals(expected.getString("article"), actual.article)
-            assertEquals(expected.getString("title"), actual.title)
-            assertEquals(expected.optStringOrNull("series"), actual.series)
-            assertEquals(expected.getString("description"), actual.description)
-            assertEquals(expected.getString("shortDescription"), actual.shortDescription)
-            assertEquals(expected.optIntOrNull("ageFrom"), actual.ageFrom)
-            assertEquals(expected.optIntOrNull("ageTo"), actual.ageTo)
-            assertEquals(expected.optStringOrNull("thumbUrl"), actual.thumbUrl)
-            assertEquals(expected.optStringOrNull("coverUrl"), actual.coverUrl)
-            assertEquals(expected.getJSONArray("categories").strings(), actual.categories)
-            val expectedAudio = expected.getJSONArray("audioFiles").objects().map {
-                AudioReference(it.getString("filename"), it.optStringOrNull("catalogFileId"))
-            }
-            assertEquals(expectedAudio, actual.audioFiles)
-        }
+        assertEquals(pub.getJSONArray("expectedBooks").objects().map(::parseBook), books)
         for (join in pub.getJSONArray("filenameJoins").objects()) {
             val matched = BookMetadataParser.matching(books, join.getString("filename")).map { it.article }
             assertEquals(join.getString("filename"), join.getJSONArray("expectedArticles").strings(), matched)
@@ -296,17 +278,19 @@ class SharedTestVectorsTest {
         }
 
         val allow = root.getJSONObject("urlAllowlists")
-        for (case in allow.getJSONArray("catalogDownload").objects()) {
-            assertEquals(case.getString("url"), case.getBoolean("allowed"), Catalog.allowedUrl(case.getString("url")))
-        }
-        for (case in allow.getJSONArray("publisherCatalog").objects()) {
-            assertEquals(case.getString("url"), case.getBoolean("allowed"), PublisherUrls.catalog(case.getString("url")))
-        }
-        for (case in allow.getJSONArray("publisherImage").objects()) {
-            assertEquals(case.getString("url"), case.getBoolean("allowed"), PublisherUrls.image(case.getString("url")))
-        }
-        for (case in allow.getJSONArray("publisherPage").objects()) {
-            assertEquals(case.getString("url"), case.getBoolean("allowed"), PublisherUrls.page(case.getString("url")))
+        val checks = mapOf(
+            "catalogDownload" to Catalog::allowedUrl,
+            "gmeDownload" to Catalog::allowedGmeUrl,
+            "hostedCatalog" to PublisherUrls::catalogIndex,
+            "publisherCatalog" to PublisherUrls::catalog,
+            "publisherImage" to PublisherUrls::image,
+            "publisherPage" to PublisherUrls::page,
+        )
+        for ((kind, check) in checks) {
+            for (case in allow.getJSONArray(kind).objects()) {
+                val url = case.getString("url")
+                assertEquals("$kind: $url", case.getBoolean("allowed"), check(url))
+            }
         }
 
         val unicode = root.getJSONObject("unicodeParity")
@@ -328,6 +312,41 @@ class SharedTestVectorsTest {
         val distinctIds = unicode.getJSONObject("csvDistinctAudioIdsSameFile")
         val parsedDistinct = Catalog.parse(distinctIds.getString("csv"))
         assertEquals(distinctIds.getJSONArray("expectedIds").ints(), parsedDistinct.map { it.id })
+    }
+
+    private fun parseBook(expected: JSONObject) = BookInfo(
+        article = expected.getString("article"),
+        title = expected.getString("title"),
+        series = expected.optStringOrNull("series"),
+        description = expected.getString("description"),
+        shortDescription = expected.getString("shortDescription"),
+        ageFrom = expected.optIntOrNull("ageFrom"),
+        ageTo = expected.optIntOrNull("ageTo"),
+        thumbUrl = expected.optStringOrNull("thumbUrl"),
+        coverUrl = expected.optStringOrNull("coverUrl"),
+        audioFiles = expected.getJSONArray("audioFiles").objects().map {
+            AudioReference(it.getString("filename"), it.optStringOrNull("catalogFileId"))
+        },
+        categories = expected.getJSONArray("categories").strings(),
+        shopUrl = expected.optStringOrNull("shopUrl"),
+    )
+
+    @Test fun hostedCatalogV1Vectors() {
+        val vector = loadJson("csv_and_catalog.json").getJSONObject("catalogV1")
+        val payload = vector.getJSONObject("payload")
+        val parsed = BookMetadataParser.parseCatalogV1(payload.toString(), vector.getString("expectedLocale"))
+        assertEquals(payload.getString("locale"), parsed.locale)
+        assertEquals(payload.getString("updatedAt"), parsed.updatedAt)
+        assertEquals(payload.getString("sourceUpdatedAt"), parsed.sourceUpdatedAt)
+        assertEquals(vector.getJSONArray("expectedFiles").objects().map(::parseEntry), parsed.entries)
+        val expectedBooks = vector.getJSONArray("expectedBooks").objects()
+        assertEquals(expectedBooks.map(::parseBook), parsed.books)
+        assertEquals(expectedBooks.map { it.getString("publisherUrl") }, parsed.books.map { it.publisherUrl })
+        for (case in vector.getJSONArray("invalid").objects()) {
+            assertThrows(case.getString("name"), IllegalArgumentException::class.java) {
+                BookMetadataParser.parseCatalogV1(case.getJSONObject("payload").toString(), case.getString("expectedLocale"))
+            }
+        }
     }
 
     @Test fun downloadLogVectors() {

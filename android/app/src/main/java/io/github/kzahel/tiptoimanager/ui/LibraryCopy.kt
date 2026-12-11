@@ -34,7 +34,6 @@ internal object LibraryCopy {
     val EMPTY_LIBRARY_TITLE get() = t(R.string.ui_load_your_library)
     val EMPTY_LIBRARY_BODY get() = t(R.string.lib_empty_library_body)
     val REFRESHING get() = t(R.string.lib_refreshing)
-    val METADATA_NOTICE_TITLE get() = t(R.string.lib_metadata_notice_title)
 
     // Status badges and card actions
     val BADGE_ON_PEN get() = t(R.string.lib_badge_on_pen)
@@ -52,11 +51,7 @@ internal object LibraryCopy {
     val FEED_LIVE get() = t(R.string.lib_feed_live)
     val FEED_PENDING get() = t(R.string.lib_feed_pending)
     val LAST_LANGUAGE get() = t(R.string.lib_last_language)
-    /** Selected regional feeds without an anonymous publisher source yet (only shown while German is selected). */
-    fun pendingNotice(pending: List<CatalogLanguage>) =
-        t(R.string.ui_two_sentences, catalogUnavailableText(pending), t(R.string.lib_german_still_listed))
-    val LIVE_HIDDEN_NOTICE get() = t(R.string.lib_live_hidden_notice)
-    val CHANGE get() = t(R.string.lib_change)
+    fun catalogFailure(languages: Set<CatalogLanguage>) = catalogUnavailableText(languages)
 
     // Title Details: primary action area
     fun installingOn(pen: String?) = if (pen != null) t(R.string.lib_installing_on_1_s, pen) else t(R.string.ui_working)

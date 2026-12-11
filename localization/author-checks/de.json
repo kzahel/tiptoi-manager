@@ -1,5 +1,5 @@
 {
-  "author": "antigravity-catalog-ux",
+  "author": "3b718771-f2ea-4403-9ade-56e7babdeed2",
   "locale": "de",
   "resources": {
     "app_cover_failed": {
@@ -53,9 +53,9 @@
       "translationHash": "2de4f5713fa1119c463e2aea58f19d1588aed1916e059339d8ce6a2dd2e8625f"
     },
     "catalog_feeds_unavailable_1_s_2_d": {
-      "sourceHash": "49642908cc35e58d214ec2bc78430d1d0ad3feac61a4479c0d6bb241c4374db4",
+      "sourceHash": "db166a4b5922a037e66b8bc52b18e53fee0009d6cdc275d49188e05261f76ee1",
       "terminologyHash": "9aabfcc5b52ad4448c7a9e254b6e35451beccd21117a535bd5d775931c354431",
-      "translationHash": "02ab13ccdb186398b25ffb03c0b5f3ac6a6053cca081629c5d26fd1dd06f79de"
+      "translationHash": "509832f356fc8bceeee85ea5e5d848af3a967cc2bed77540a725f42fd63d4fc2"
     },
     "catalog_items": {
       "sourceHash": "1a0af910844bc178ccb7a882ece92c713730a8e4e9f6bc35e69ec012622d97d5",
@@ -76,6 +76,16 @@
       "sourceHash": "f105e3d0a805d8148fbacd272769c133a12498230f78b6de84840302182efb4d",
       "terminologyHash": "9aabfcc5b52ad4448c7a9e254b6e35451beccd21117a535bd5d775931c354431",
       "translationHash": "a97f62cd9e05050810a9989e5aa70f73272ce80cbc1a416d900abb5e30c54831"
+    },
+    "catalog_language_nl": {
+      "sourceHash": "7fc3075508848ab06a6707781f5dca28d079e3b778b3fe13adf43bd96c51b30d",
+      "terminologyHash": "9aabfcc5b52ad4448c7a9e254b6e35451beccd21117a535bd5d775931c354431",
+      "translationHash": "52904499ddb69300c67ed8fd3ea3847a903cb6e8ac5f674de5d7683cda0e212b"
+    },
+    "catalog_language_ru": {
+      "sourceHash": "a48de438a09fecaf3ce6f5ee274703c0016a7e594238032444861991c535f1ad",
+      "terminologyHash": "9aabfcc5b52ad4448c7a9e254b6e35451beccd21117a535bd5d775931c354431",
+      "translationHash": "3e26b6e79219751dc27cbb21fcb63235d8fc8632205443962b84c2dfeddfb7a6"
     },
     "connect_allow_access": {
       "sourceHash": "d0efa75568e1332579719cd9de5c42b0557d46697db12326723b2e4674fbefd3",
@@ -698,9 +708,9 @@
       "translationHash": "4b50e6d28ada34e13b9d14193958c8060804f1b83b5c1044dc94ab6f01ec40b6"
     },
     "help_privacy_body": {
-      "sourceHash": "88a293abd789fc41b3c4104c84da59fb70321f9c8a775c770c2e5f7af4914ae5",
+      "sourceHash": "5221fcb8360c40e9023e0f06b9c8a9b8bcd23f1d6460703bbf0749550233b9b8",
       "terminologyHash": "81819620086be5a233a35b624ba8847931190823de8d51625e375ecfdb5f8936",
-      "translationHash": "90783d31adf32163d4f6650fe01efd28ac9eb54159b7bccf1488cd6553bbf17b"
+      "translationHash": "f5ce6bb2039ecc68703b472ceb123ed1f94e030430887175d88716f835e7ea86"
     },
     "help_privacy_title": {
       "sourceHash": "248216207110b8950518c40f17974ccfc8e4f0aa96cb4795b671ded7dbba9ab8",

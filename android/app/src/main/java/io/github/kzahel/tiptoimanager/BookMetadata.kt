@@ -22,50 +22,134 @@ private fun plain(value: String?): String = value?.let { Jsoup.parse(it).text().
 data class AudioReference(val filename: String, val catalogFileId: String? = null)
 data class BookInfo(val article: String, val title: String, val series: String?, val description: String,
     val shortDescription: String, val ageFrom: Int?, val ageTo: Int?, val thumbUrl: String?, val coverUrl: String?,
-    val audioFiles: List<AudioReference>, val categories: List<String> = emptyList()) {
-    val publisherUrl: String get() = "https://www.ravensburger.de/de-DE/pdp/$article"
+    val audioFiles: List<AudioReference>, val categories: List<String> = emptyList(), val shopUrl: String? = null) {
+    val publisherUrl: String get() = shopUrl ?: "https://www.ravensburger.de/de-DE/pdp/$article"
 }
+
+data class CatalogV1Payload(
+    val locale: String,
+    val updatedAt: String?,
+    val sourceUpdatedAt: String?,
+    val entries: List<CatalogEntry>,
+    val books: List<BookInfo>,
+)
 data class PublisherDetails(val isbn: String?, val pages: Int?, val coverUrl: String?, val fetchedAt: Long)
 
 object PublisherUrls {
     private const val CATALOG_HOST = "api.tiptoi.ravensburger.com"
-    private const val CATALOG_PATH = "/api/v2/catalog/"
-    /** Anonymous German catalog used by the official tiptoi Manager 5.3; no OAuth is required. */
-    const val CATALOG = "https://$CATALOG_HOST$CATALOG_PATH" + "de_DE"
+    private const val CATALOG_PATH = "/api/v2/catalog/de_DE"
+    private const val INDEX_HOST = "tiptoi.graehlarts.com"
+    private const val INDEX_PATH = "/v1/catalog/"
+    private val imageHosts = setOf("cdn.ravensburger.de", "ravensburger.cloud")
+    private val pagePrefixes = mapOf(
+        "www.ravensburger.de" to "/de-DE/pdp/",
+        "www.ravensburger.fr" to "/fr-FR/pdp/",
+        "www.ravensburger.it" to "/it-IT/pdp/",
+        "www.ravensburger.nl" to "/nl-NL/pdp/",
+    )
+    private val legacyGermanPage = Regex("/[0-9]+/product\\.html")
 
-    /**
-     * Endpoint for one catalog language, or `null` while that regional feed has no anonymous,
-     * publisher-supported source ([CatalogLanguage.liveSupported]). Only `de_DE` is live today;
-     * `fr_FR`/`it_IT` answer HTTP 401 without credentials and are never requested.
-     */
-    fun catalogUrl(language: CatalogLanguage): String? =
-        if (language.liveSupported) "https://$CATALOG_HOST$CATALOG_PATH${language.code}" else null
+    /** Anonymous German fallback. */
+    const val CATALOG = "https://$CATALOG_HOST$CATALOG_PATH"
 
-    /** Strict allowlist: exactly a live language's catalog address, without query or credentials. */
+    fun catalogUrl(language: CatalogLanguage): String? = CATALOG.takeIf { language == CatalogLanguage.DE }
+
     fun catalog(value: String): Boolean = valid(value) { uri ->
-        uri.host == CATALOG_HOST && uri.rawQuery == null &&
-            CatalogLanguage.entries.any { it.liveSupported && uri.rawPath == CATALOG_PATH + it.code }
+        uri.host == CATALOG_HOST && uri.rawQuery == null && uri.rawPath == CATALOG_PATH
     }
+
+    fun catalogIndexUrl(language: CatalogLanguage): String = "https://$INDEX_HOST$INDEX_PATH${language.code}.json"
+
+    fun catalogIndex(value: String): Boolean = valid(value) { uri ->
+        uri.host == INDEX_HOST && uri.rawQuery == null &&
+            CatalogLanguage.entries.any { it.liveSupported && uri.rawPath == "$INDEX_PATH${it.code}.json" }
+    }
+
     fun image(value: String): Boolean = valid(value) { uri ->
-        uri.host in setOf("cdn.ravensburger.de", "ravensburger.cloud") && uri.path.startsWith("/images/")
+        uri.host in imageHosts && uri.rawPath.startsWith("/images/") && uri.hasSafePublisherPath()
     }
+
     fun page(value: String): Boolean = valid(value) { uri ->
-        uri.host == "www.ravensburger.de" &&
-            (uri.path.startsWith("/de-DE/pdp/") || Regex("/[0-9]+/product\\.html").matches(uri.path))
+        val prefix = pagePrefixes[uri.host] ?: return@valid false
+        uri.hasSafePublisherPath() &&
+            ((uri.rawPath.startsWith(prefix) && uri.rawPath.length > prefix.length) ||
+                (uri.host == "www.ravensburger.de" && legacyGermanPage.matches(uri.rawPath)))
     }
+
     private fun valid(value: String, predicate: (URI) -> Boolean): Boolean = runCatching {
         val uri = URI(value)
-        uri.scheme == "https" && uri.userInfo == null && uri.fragment == null &&
-            (uri.port == -1 || uri.port == 443) && predicate(uri)
+        uri.hasAllowedHttpsAuthority() && predicate(uri)
     }.getOrDefault(false)
 }
 
 object BookMetadataParser {
+    private val articlePattern = Regex("[0-9]{1,8}")
+
+    private fun JSONObject.string(key: String): String? = opt(key) as? String
+
+    private fun JSONObject.integer(key: String): Long? = when (val value = opt(key)) {
+        is Int -> value.toLong()
+        is Long -> value
+        else -> null
+    }
+
+    fun parseCatalogV1(json: String, expectedLocale: String? = null): CatalogV1Payload {
+        val payload = JSONObject(json)
+        val locale = payload.string("locale")
+        require(payload.integer("schemaVersion") == 1L && !locale.isNullOrBlank() &&
+            (expectedLocale == null || expectedLocale == locale)) {
+            t(R.string.error_publisher_catalog_has_an_unexpected_size)
+        }
+        val files = payload.optJSONArray("files")
+        val products = payload.optJSONArray("products")
+        require(files != null && files.length() in 1..10_000 && products != null && products.length() <= 10_000) {
+            t(R.string.error_publisher_catalog_has_an_unexpected_size)
+        }
+        val entries = files.objects().mapNotNull(::parseV1File).distinctBy(CatalogEntry::fileKey)
+            .sortedWith(compareBy(
+                { it.title.lowercase(Locale.ROOT) }, { it.filename.lowercase(Locale.ROOT) },
+                { it.filename }, { it.id }, { it.version }, { it.url },
+            ))
+        require(entries.isNotEmpty()) { t(R.string.error_the_catalog_contained_no_supported_content) }
+        return CatalogV1Payload(locale, payload.string("updatedAt"), payload.string("sourceUpdatedAt"),
+            entries, products.objects().mapNotNull(::parseV1Product))
+    }
+
+    private fun parseV1File(file: JSONObject): CatalogEntry? {
+        val id = file.integer("audioId")?.takeIf { it in 1..999 || it == 14999L } ?: return null
+        val size = file.integer("sizeBytes")?.takeIf { it in 28..2_000_000_000L } ?: return null
+        val filename = file.string("filename")?.takeIf(Catalog::safeFilename) ?: return null
+        val url = file.string("url")?.takeIf(Catalog::allowedGmeUrl) ?: return null
+        val version = file.string("version") ?: return null
+        return CatalogEntry(id.toInt(), version, url, filename, size)
+    }
+
+    private fun parseV1Product(product: JSONObject): BookInfo? {
+        val article = product.string("article")?.takeIf(articlePattern::matches) ?: return null
+        val title = plain(product.string("title")).takeIf { it.isNotBlank() } ?: return null
+        val files = product.optJSONArray("files")?.objects().orEmpty().mapNotNull { file ->
+            val filename = file.string("filename")?.takeIf(Catalog::safeFilename) ?: return@mapNotNull null
+            AudioReference(filename, file.string("catalogFileId")?.takeIf { it.isNotBlank() && it.length <= 64 })
+        }.distinctBy { it.filename.lowercase(Locale.ROOT) }
+        if (files.isEmpty()) return null
+        val categories = product.optJSONArray("categories")?.let { array ->
+            (0 until array.length()).asSequence().mapNotNull { array.opt(it) as? String }
+                .map(::plain).filter { it.isNotBlank() && it.length <= 64 }.distinct().take(16).toList()
+        }.orEmpty()
+        fun age(key: String): Int? = product.integer(key)?.takeIf { it in 1..Int.MAX_VALUE.toLong() }?.toInt()
+        return BookInfo(
+            article, title, plain(product.string("series")).ifBlank { null }, plain(product.string("description")),
+            plain(product.string("shortDescription")), age("ageFrom"), age("ageTo"),
+            product.string("thumbUrl")?.takeIf(PublisherUrls::image), product.string("coverUrl")?.takeIf(PublisherUrls::image),
+            files, categories, product.string("shopUrl")?.takeIf(PublisherUrls::page),
+        )
+    }
+
     fun parseCatalog(json: String): List<BookInfo> {
         val products = JSONObject(json).getJSONArray("products")
         require(products.length() in 1..10_000) { t(R.string.error_publisher_catalog_has_an_unexpected_size) }
         return products.objects().mapNotNull { product ->
-            val article = product.text("id")?.takeIf { it.matches(Regex("[0-9]{1,8}")) } ?: return@mapNotNull null
+            val article = product.text("id")?.takeIf { articlePattern.matches(it) } ?: return@mapNotNull null
             val title = plain(product.text("name")).takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val files = product.optJSONArray("gameFiles")?.objects().orEmpty().mapNotNull { file ->
                 val filename = (file.text("fileName") ?: file.text("url")?.let(::basename))
@@ -128,27 +212,34 @@ object BookMetadataParser {
 }
 
 /** A publisher response; [notModified] is only possible for a conditional request. */
-class PublisherResponse(val notModified: Boolean, val body: ByteArray, val lastModified: String?)
+class PublisherResponse(
+    val notModified: Boolean,
+    val body: ByteArray,
+    val lastModified: String?,
+    val etag: String? = null,
+)
 
 /** Fetches the publisher catalog, optionally conditionally. Injectable for tests. */
 fun interface CatalogFetcher {
     fun fetch(url: String, ifModifiedSince: String?): PublisherResponse
 }
 
-/** Requests are direct to the publisher. Authentication never follows a redirect. */
+/** Each request and redirect must pass the caller's allowlist. */
 object PublisherHttp {
     const val AGENT = "PenLibrary/0.1 (+https://github.com/kzahel/tiptoi-manager)"
     fun get(url: String, limit: Int, allowed: (String) -> Boolean, authorization: String? = null,
-            form: String? = null): ByteArray = request(url, limit, allowed, authorization, form, null).body
+            form: String? = null): ByteArray = request(url, limit, allowed, authorization, form, null, null).body
 
-    /** `GET` with `If-Modified-Since`; returns [PublisherResponse.notModified] on HTTP 304. */
-    fun conditionalGet(url: String, limit: Int, allowed: (String) -> Boolean, ifModifiedSince: String?): PublisherResponse =
-        request(url, limit, allowed, null, null, ifModifiedSince?.takeIf(::validHttpDate))
+    fun conditionalGet(url: String, limit: Int, allowed: (String) -> Boolean, ifModifiedSince: String? = null,
+                       ifNoneMatch: String? = null): PublisherResponse =
+        request(url, limit, allowed, null, null, ifModifiedSince?.takeIf(::validHttpDate), ifNoneMatch?.takeIf(::validEtag))
 
     internal fun validHttpDate(value: String): Boolean = value.length in 1..64 && value.all { it in ' '..'~' }
 
+    internal fun validEtag(value: String): Boolean = value.length in 1..128 && value.all { it in ' '..'~' }
+
     private fun request(url: String, limit: Int, allowed: (String) -> Boolean, authorization: String?,
-                        form: String?, ifModifiedSince: String?): PublisherResponse {
+                        form: String?, ifModifiedSince: String?, ifNoneMatch: String?): PublisherResponse {
         var current = url
         repeat(5) {
             require(allowed(current)) { t(R.string.error_unexpected_publisher_address) }
@@ -159,6 +250,7 @@ object PublisherHttp {
             connection.setRequestProperty("User-Agent", AGENT)
             if (authorization != null) connection.setRequestProperty("Authorization", authorization)
             if (ifModifiedSince != null) connection.setRequestProperty("If-Modified-Since", ifModifiedSince)
+            if (ifNoneMatch != null) connection.setRequestProperty("If-None-Match", ifNoneMatch)
             try {
                 if (form != null) {
                     connection.requestMethod = "POST"; connection.doOutput = true
@@ -167,12 +259,13 @@ object PublisherHttp {
                 }
                 val code = connection.responseCode
                 val lastModified = connection.getHeaderField("Last-Modified")?.trim()?.takeIf(::validHttpDate)
+                val etag = connection.getHeaderField("ETag")?.takeIf(::validEtag)
                 if (code in listOf(301, 302, 303, 307, 308)) {
                     check(authorization == null && form == null) { t(R.string.error_publisher_authentication_redirected_unexpectedly) }
                     val next = connection.getHeaderField("Location") ?: error(t(R.string.error_missing_redirect_address))
                     current = URI(current).resolve(next).toString()
-                } else if (code == 304 && ifModifiedSince != null) {
-                    return PublisherResponse(true, ByteArray(0), lastModified)
+                } else if (code == 304 && (ifModifiedSince != null || ifNoneMatch != null)) {
+                    return PublisherResponse(true, ByteArray(0), lastModified, etag)
                 } else {
                     check(code == 200) { t(R.string.error_publisher_data_unavailable_http_1_d, code) }
                     val output = ByteArrayOutputStream()
@@ -185,7 +278,7 @@ object PublisherHttp {
                             output.write(buffer, 0, n)
                         }
                     }
-                    return PublisherResponse(false, output.toByteArray(), lastModified)
+                    return PublisherResponse(false, output.toByteArray(), lastModified, etag)
                 }
             } finally { connection.disconnect() }
         }
@@ -197,11 +290,8 @@ object PublisherHttp {
 data class CatalogRefresh(val refreshed: Set<CatalogLanguage>, val unavailable: Set<CatalogLanguage>)
 
 /**
- * Publisher metadata per [CatalogLanguage]. Each live language has its own cached catalog and
- * `If-Modified-Since` validator; German keeps the original `catalog.json`/`catalog-meta.json`
- * names so existing caches stay valid. Languages without an anonymous feed are reported as
- * unavailable and never requested. [clientId] and [clientSecret] are retained only for source
- * compatibility with existing build configuration; no OAuth is used.
+ * Publisher metadata across cached locales. German can also use the original anonymous catalog
+ * and cache names. [clientId] and [clientSecret] remain for source compatibility.
  */
 class BookMetadataStore(
     private val directory: File,
@@ -217,23 +307,20 @@ class BookMetadataStore(
         private set
     private val pages = ConcurrentHashMap<String, PublisherDetails>()
     val attemptedPages: MutableSet<String> = ConcurrentHashMap.newKeySet()
-    private fun catalogFile(language: CatalogLanguage) =
-        File(directory, if (language == CatalogLanguage.DE) "catalog.json" else "catalog-${language.code}.json")
-    private fun catalogMetaFile(language: CatalogLanguage) =
-        File(directory, if (language == CatalogLanguage.DE) "catalog-meta.json" else "catalog-meta-${language.code}.json")
+    private val catalogFile = File(directory, "catalog.json")
+    private val catalogMetaFile = File(directory, "catalog-meta.json")
+    private var germanFallback = emptyList<BookInfo>()
 
     @Synchronized
-    private fun publish(language: CatalogLanguage, parsed: List<BookInfo>) {
+    internal fun publish(language: CatalogLanguage, parsed: List<BookInfo>) {
         byLanguage = byLanguage + (language to parsed)
         books = CatalogLanguage.entries.flatMap { byLanguage[it].orEmpty() }
     }
 
-    fun loadCached() {
+    fun loadCached(publishGerman: Boolean = true) {
         directory.mkdirs()
-        CatalogLanguage.entries.forEach { language ->
-            val file = catalogFile(language)
-            if (file.exists()) runCatching { publish(language, BookMetadataParser.parseCatalog(file.readText())) }
-        }
+        germanFallback = runCatching { BookMetadataParser.parseCatalog(catalogFile.readText()) }.getOrDefault(emptyList())
+        if (publishGerman) publish(CatalogLanguage.DE, germanFallback)
         directory.listFiles()?.filter { it.name.startsWith("page-") && it.extension == "json" }?.forEach { file ->
             runCatching {
                 val value = JSONObject(file.readText())
@@ -243,50 +330,38 @@ class BookMetadataStore(
         }
     }
 
-    /**
-     * Refreshes every selected live catalog with `If-Modified-Since` when a validated cached copy
-     * exists. HTTP 304 keeps the cache; an empty, invalid or failed response leaves cached
-     * metadata untouched and is rethrown after the other selected catalogs were tried. Selected
-     * languages without an anonymous feed are returned as [CatalogRefresh.unavailable].
-     */
+    /** Refresh the direct German feed when selected; no other direct feed is available. */
     fun refresh(languages: Set<CatalogLanguage> = CatalogLanguage.DEFAULT): CatalogRefresh {
-        directory.mkdirs()
-        val selected = languages.sortedBy { it.ordinal }
-        val refreshed = mutableSetOf<CatalogLanguage>()
-        var failure: Throwable? = null
-        selected.forEach { language ->
-            val url = PublisherUrls.catalogUrl(language) ?: return@forEach
-            try { refresh(language, url); refreshed += language }
-            catch (error: Exception) { if (failure == null) failure = error }
-        }
-        failure?.let { throw it }
-        return CatalogRefresh(refreshed, selected.filter { PublisherUrls.catalogUrl(it) == null }.toSet())
+        val selected = CatalogLanguage.DE in languages
+        if (selected) publish(CatalogLanguage.DE, refreshGerman())
+        return CatalogRefresh(if (selected) CatalogLanguage.DEFAULT else emptySet(), languages - CatalogLanguage.DE)
     }
 
-    private fun refresh(language: CatalogLanguage, url: String) {
-        val catalogFile = catalogFile(language)
-        val catalogMetaFile = catalogMetaFile(language)
+    @Synchronized
+    internal fun refreshGerman(): List<BookInfo> {
+        val url = PublisherUrls.CATALOG
         // The validator only counts if the cache still holds exactly the bytes it was saved with.
-        val since = if (byLanguage[language].orEmpty().isNotEmpty() && catalogFile.isFile)
+        val since = if (germanFallback.isNotEmpty() && catalogFile.isFile)
             cachedLastModified(catalogMetaFile, url, sha256(catalogFile.readBytes())) else null
         val response = fetcher.fetch(url, since)
         if (response.notModified) {
             check(since != null) { t(R.string.error_publisher_data_unavailable_http_1_d, 304) }
-            attemptedPages.clear()
-            return
+        } else {
+            check(response.body.size <= CATALOG_LIMIT) { t(R.string.error_publisher_response_was_too_large) }
+            val parsed = BookMetadataParser.parseCatalog(response.body.toString(Charsets.UTF_8))
+            check(parsed.isNotEmpty()) { t(R.string.error_publisher_catalog_contained_no_matching_content) }
+            // Drop the old validator first so an interrupted save can only cause a full refetch.
+            catalogMetaFile.delete()
+            atomicWrite(catalogFile, response.body)
+            response.lastModified?.takeIf(PublisherHttp::validHttpDate)?.let { value ->
+                val meta = JSONObject().put("url", url).put("lastModified", value)
+                    .put("sha256", sha256(response.body))
+                atomicWrite(catalogMetaFile, meta.toString().toByteArray(Charsets.UTF_8))
+            }
+            germanFallback = parsed
         }
-        check(response.body.size <= CATALOG_LIMIT) { t(R.string.error_publisher_response_was_too_large) }
-        val parsed = BookMetadataParser.parseCatalog(response.body.toString(Charsets.UTF_8))
-        check(parsed.isNotEmpty()) { t(R.string.error_publisher_catalog_contained_no_matching_content) }
-        // Drop the old validator first so an interrupted save can only cause a full refetch.
-        catalogMetaFile.delete()
-        atomicWrite(catalogFile, response.body)
-        response.lastModified?.takeIf(PublisherHttp::validHttpDate)?.let { value ->
-            val meta = JSONObject().put("url", url).put("lastModified", value)
-                .put("sha256", sha256(response.body))
-            atomicWrite(catalogMetaFile, meta.toString().toByteArray(Charsets.UTF_8))
-        }
-        publish(language, parsed); attemptedPages.clear()
+        attemptedPages.clear()
+        return germanFallback
     }
 
     private fun cachedLastModified(metaFile: File, url: String, catalogSha256: String): String? = runCatching {
@@ -302,7 +377,16 @@ class BookMetadataStore(
     fun forFile(filename: String, id: Int?): List<BookInfo> = BookMetadataParser.matching(books, filename)
     fun forEntry(entry: CatalogEntry): List<BookInfo> = forFile(entry.filename, entry.id)
     fun page(article: String): PublisherDetails? = pages[article]
-    fun pageFresh(article: String): Boolean = pages[article]?.let { System.currentTimeMillis() - it.fetchedAt < 7 * 86_400_000L } == true
+    fun page(book: BookInfo): PublisherDetails? = pages[pageKey(book)]
+
+    internal fun pageKey(book: BookInfo): String {
+        val url = book.publisherUrl
+        val germanPdp = "https://www.ravensburger.de/de-DE/pdp/${book.article}"
+        return if (url == germanPdp) book.article else sha256("${book.article}|$url".toByteArray(Charsets.UTF_8))
+    }
+
+    fun pageFresh(book: BookInfo): Boolean =
+        page(book)?.let { System.currentTimeMillis() - it.fetchedAt < 7 * 86_400_000L } == true
 
     companion object { const val CATALOG_LIMIT = 20_000_000 }
 
@@ -311,8 +395,9 @@ class BookMetadataStore(
         val details = BookMetadataParser.parsePage(html, book.article)
         val json = JSONObject().put("isbn", details.isbn).put("pages", details.pages)
             .put("cover", details.coverUrl).put("fetchedAt", details.fetchedAt)
-        atomicWrite(File(directory, "page-${book.article}.json"), json.toString().toByteArray(Charsets.UTF_8))
-        pages[book.article] = details
+        val key = pageKey(book)
+        atomicWrite(File(directory, "page-$key.json"), json.toString().toByteArray(Charsets.UTF_8))
+        pages[key] = details
         return details
     }
 }

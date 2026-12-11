@@ -91,9 +91,11 @@ fun catalogLanguageName(language: CatalogLanguage): String = when (language) {
     CatalogLanguage.DE -> t(R.string.catalog_language_de)
     CatalogLanguage.FR -> t(R.string.catalog_language_fr)
     CatalogLanguage.IT -> t(R.string.catalog_language_it)
+    CatalogLanguage.NL -> t(R.string.catalog_language_nl)
+    CatalogLanguage.RU -> t(R.string.catalog_language_ru)
 }
 
-/** Honest notice for selected catalog languages whose publisher feed is not available anonymously yet. */
+/** Localized notice naming the catalogs that failed to refresh. */
 fun catalogUnavailableText(languages: Collection<CatalogLanguage>): String {
     val sorted = languages.distinct().sortedBy { it.ordinal }
     return p(R.plurals.catalog_feeds_unavailable_1_s_2_d, sorted.size, sorted.joinToString(", ", transform = ::catalogLanguageName), sorted.size)

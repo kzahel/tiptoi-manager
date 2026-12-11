@@ -96,15 +96,28 @@ class ManagerApp : Application() {
     val themePreference get() = penSession.themePreference
     val catalogLanguages get() = penSession.catalogLanguages
     fun setThemePreference(value: ThemePreference) = penSession.setThemePreference(value)
-    fun setCatalogLanguages(value: Set<CatalogLanguage>) = penSession.setCatalogLanguages(value)
+    fun setCatalogLanguages(value: Set<CatalogLanguage>) {
+        val previous = catalogLanguages.value
+        penSession.setCatalogLanguages(value)
+        val selected = catalogLanguages.value
+        library.setActiveLanguages(selected)
+        if (!demoMode && library.hasStaleCatalog(selected - previous)) {
+            executor.execute {
+                library.refreshIfStale()
+                main.post { covers.clearFailures() }
+            }
+        }
+    }
 
     /** Missing-title taps for the connected pen, matched against the cached catalog without guessing. */
     val pendingTapRequests: List<ResolvedTapRequest>
-        get() {
-            val connection = displayConnection ?: return emptyList()
-            return resolveTapRequests(connection.pendingTapAudioIds, catalog,
-                connection.files.map { SavedPenFile(it.name, it.size, it.id, it.problem, it.modifiedAt) })
-        }
+        get() = pendingTapRequests(if (demoMode) catalog else library.cachedCatalog)
+
+    internal fun pendingTapRequests(entries: List<CatalogEntry>): List<ResolvedTapRequest> {
+        val connection = displayConnection ?: return emptyList()
+        return resolveTapRequests(connection.pendingTapAudioIds, entries,
+            connection.files.map { SavedPenFile(it.name, it.size, it.id, it.problem, it.modifiedAt) })
+    }
 
     val downloads get() = phoneStorage.downloads
     val backups get() = phoneStorage.backups
@@ -119,7 +132,6 @@ class ManagerApp : Application() {
     val metadata get() = library.metadata
     val covers get() = library.covers
     val coverOverrides get() = library.coverOverrides
-    val metadataNotice get() = library.state.value.metadataNotice
     val pendingPublisherPages get() = library.state.value.pendingPublisherPages
     fun catalogEntry(filename: String, id: Int?) = library.catalogEntry(filename, id)
     fun books(filename: String, id: Int?) = library.books(filename, id)
@@ -202,7 +214,7 @@ class ManagerApp : Application() {
             val knownCount = profiles.all.size
             if (knownCount > 0) recordUsage { recordKnownPenCount(knownCount) }
             localAudio.load()
-            library.load()
+            library.load(penSession.catalogLanguages.value)
             status = if (catalog.isEmpty()) t(R.string.msg_refresh_the_catalog_to_browse_books) else t(R.string.msg_catalog_loaded_from_this_phone)
             val sessionId = penSession.state.value.connectionId
             discover()?.let {
@@ -405,8 +417,10 @@ class ManagerApp : Application() {
         onSuccess = { recordUsage { recordCatalogRefresh(true) } },
         onFailure = { recordUsage { recordCatalogRefresh(false) } },
     ) {
-        val unavailable = library.refresh(catalogLanguages.value)
+        val selected = catalogLanguages.value
+        val unavailable = library.refresh(selected)
         main.post { covers.clearFailures() }
+        check(!unavailable.containsAll(selected)) { catalogUnavailableText(unavailable) }
         val refreshed = p(R.plurals.msg_catalog_refreshed_1_d_content_files_including_companion_files, catalog.size, catalog.size)
         status = if (unavailable.isEmpty()) refreshed else t(R.string.ui_two_sentences, refreshed, catalogUnavailableText(unavailable))
     }
@@ -486,7 +500,7 @@ class ManagerApp : Application() {
         if (!autoInstallGuard.claim(key) || (!profile.autoInstallQueued && !profile.autoInstallTapped)) return
         val targets = targets(profile)
         val liveFiles = live.files.map { SavedPenFile(it.name, it.size, it.id, it.problem, it.modifiedAt) }
-        val entries = catalog
+        val entries = library.cachedCatalog
         val picks = planAutoInstalls(profile, liveFiles, live.free, PenPlan.create(profile, targets), targets,
             resolveTapRequests(live.pendingTapAudioIds, entries, liveFiles), entries)
         picks.forEach { putOnPen(it.entry, profile.id, live, AUTO_INSTALL_RESERVE, automatic = true) }

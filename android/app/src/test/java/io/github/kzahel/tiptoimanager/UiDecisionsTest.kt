@@ -42,10 +42,9 @@ class UiDecisionsTest {
         assertEquals("de_DE", CatalogLanguage.serializeSet(emptySet()))
         val all = CatalogLanguage.entries.toSet()
         assertEquals(all, CatalogLanguage.parseSet(CatalogLanguage.serializeSet(all)))
-        assertTrue(CatalogLanguage.DE.liveSupported)
-        assertFalse(CatalogLanguage.FR.liveSupported || CatalogLanguage.IT.liveSupported)
-        assertEquals(setOf(CatalogLanguage.DE), CatalogLanguage.onlySelectable(setOf(CatalogLanguage.FR, CatalogLanguage.IT)))
-        assertEquals(setOf(CatalogLanguage.DE), CatalogLanguage.onlySelectable(setOf(CatalogLanguage.DE, CatalogLanguage.FR)))
+        assertTrue(all.all { it.liveSupported })
+        assertEquals(setOf(CatalogLanguage.FR, CatalogLanguage.RU), CatalogLanguage.onlySelectable(setOf(CatalogLanguage.FR, CatalogLanguage.RU)))
+        assertEquals("de_DE,fr_FR,it_IT,nl_NL,ru_RU", CatalogLanguage.serializeSet(all))
     }
 
     @Test fun demoTitlesAreBooksWhateverTheLocalizedSeriesSays() {
@@ -67,6 +66,17 @@ class UiDecisionsTest {
         assertEquals(ProductKind.BOOK, classifyProductKind(book("Mein großer Adventskalender", categories = listOf("Bücher", "Adventskalender")), "a.gme", 209, true))
         assertEquals(ProductKind.AUDIO, classifyProductKind(book("TKKG 171", categories = listOf("Hörbücher")), "a.gme", 5, true))
         assertEquals(ProductKind.TITLE, classifyProductKind(book("Der interaktive Globus", categories = listOf("Globus")), "Globus.gme", 6, true))
+    }
+
+    @Test fun classifiesRegionalPublisherCategories() {
+        for (category in listOf("Livres", "Boeken", "Libri", "Книги")) {
+            assertEquals(category, ProductKind.BOOK,
+                classifyProductKind(book("Title", categories = listOf(category)), "Title.gme", 77, true))
+        }
+        for (category in listOf("Jeux", "Figurines", "Puzzles", "Spellen", "Speelfiguren", "Puzzels", "Giochi", "Animali", "Игры", "Пазлы")) {
+            assertEquals(category, ProductKind.GAME,
+                classifyProductKind(book("Title", categories = listOf(category)), "Title.gme", 77, true))
+        }
     }
 
     @Test fun productKindFallsBackToTitleClues() {

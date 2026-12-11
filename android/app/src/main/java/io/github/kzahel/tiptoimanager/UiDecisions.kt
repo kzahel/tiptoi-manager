@@ -14,12 +14,9 @@ enum class ThemePreference {
     }
 }
 
-/**
- * Publisher catalog feeds, independent of the app UI language. Only `de_DE` is anonymously
- * available today ([liveSupported]); FR/IT feeds need a publisher-supported source first.
- */
+/** Public catalog feeds, independent of the app UI language. */
 enum class CatalogLanguage(val code: String, val liveSupported: Boolean) {
-    DE("de_DE", true), FR("fr_FR", false), IT("it_IT", false);
+    DE("de_DE", true), FR("fr_FR", true), IT("it_IT", true), NL("nl_NL", true), RU("ru_RU", true);
 
     companion object {
         val DEFAULT: Set<CatalogLanguage> = setOf(DE)
@@ -49,8 +46,11 @@ private fun supportFile(filename: String, audioId: Int?) =
     audioId == SUPPORT_AUDIO_ID || filename.equals("WissenManage.gme", true)
 
 private val audioCategories = setOf("hörbücher", "hörbuch", "lieder", "hörspiele")
-private val gameCategories = setOf("spiele", "spielwelten", "spielfiguren", "puzzle")
-private val bookCategories = setOf("bücher", "adventskalender")
+private val gameCategories = setOf(
+    "spiele", "spielwelten", "spielfiguren", "puzzle", "jeux", "figurines", "puzzles",
+    "spellen", "speelfiguren", "puzzels", "giochi", "animali", "игры", "пазлы",
+)
+private val bookCategories = setOf("bücher", "adventskalender", "livres", "boeken", "libri", "книги")
 private val strongAudioClue = Regex("hörbuch|hoerbuch|hörspiel|hoerspiel|audiobook")
 private val gameClue = Regex("""(?:^|[^\p{L}])(?:(?:brett|lern|karten|würfel|gesellschafts)?spiele?|spielwelten?|spielfiguren?|games?|quiz|memory|puzzles?|wettstreit|rallye)(?:$|[^\p{L}])""")
 private val audioClue = Regex("lieder|songs|audio")

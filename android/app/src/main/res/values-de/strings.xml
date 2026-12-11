@@ -483,6 +483,8 @@
     <string name="catalog_language_de">"Deutsch"</string>
     <string name="catalog_language_fr">"Französisch"</string>
     <string name="catalog_language_it">"Italienisch"</string>
+    <string name="catalog_language_nl">"Niederländisch"</string>
+    <string name="catalog_language_ru">"Russisch"</string>
     <string name="pen_step_plug_in">"Einstecken"</string>
     <string name="pen_step_allow">"Zugriff erlauben"</string>
     <string name="pen_step_ready">"Fertig"</string>
@@ -703,11 +705,11 @@
     <string name="more_local_failed">"Das ist keine gültige tiptoi-.gme-Datei."</string>
     <string name="more_local_verify_note">"Die Datei wird unter einem temporären Namen kopiert, zurückgelesen und geprüft, bevor sie ihren endgültigen Namen erhält."</string>
     <string name="help_privacy_title">"Deine Daten bleiben auf diesem Smartphone"</string>
-    <string name="help_privacy_body">"Kein Konto, keine Analyse und kein App-Server. Stiftnamen, Inventare, Auswahlen, Downloads und Sicherungen werden nur auf diesem Smartphone gespeichert. Die App verbindet sich direkt mit den öffentlichen Servern von Ravensburger, um Katalog, Cover und Audio zu laden."</string>
+    <string name="help_privacy_body">"Kein Konto und keine Nutzungsanalyse. Stiftnamen, Inventare, Auswahlen, Downloads und Sicherungen werden nur auf diesem Smartphone gespeichert. Die App lädt den öffentlichen Katalog von tiptoi.graehlarts.com. Cover und Audiodateien kommen direkt von Ravensburger."</string>
     <string name="help_setup_title">"Einrichtung"</string>
     <plurals name="catalog_feeds_unavailable_1_s_2_d">
-        <item quantity="one">"Verlagskatalog noch nicht verfügbar: %1$s."</item>
-        <item quantity="other">"%2$d Verlagskataloge noch nicht verfügbar: %1$s."</item>
+        <item quantity="one">"Verlagskatalog konnte nicht aktualisiert werden: %1$s."</item>
+        <item quantity="other">"%2$d Verlagskataloge konnten nicht aktualisiert werden: %1$s."</item>
     </plurals>
     <plurals name="pen_titles_installed">
         <item quantity="one">"%1$d Titel installiert"</item>

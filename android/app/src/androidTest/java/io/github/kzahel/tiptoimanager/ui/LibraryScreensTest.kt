@@ -8,6 +8,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -204,11 +205,11 @@ class LibraryScreensTest(private val theme: ThemePreference) {
         compose.onNodeWithTag(LibraryTags.LANGUAGE_NOTICE).assertDoesNotExist()
         compose.onNodeWithTag(LibraryTags.LANGUAGE_PILL).performClick()
         compose.onNodeWithTag(LibraryTags.LANGUAGES_SHEET).assertIsDisplayed()
-        // The last live language cannot be unchecked, and upcoming catalogs are disabled ("Coming soon").
+        // The final selected language cannot be unchecked.
         compose.onNodeWithTag(LibraryTags.language(CatalogLanguage.DE)).assertIsOn().assertIsNotEnabled()
-        compose.onAllNodesWithText(LibraryCopy.FEED_PENDING, substring = true).assertCountEquals(2)
-        compose.onNodeWithTag(LibraryTags.language(CatalogLanguage.FR)).assertIsOff().assertIsNotEnabled()
-        compose.onNodeWithTag(LibraryTags.language(CatalogLanguage.IT)).assertIsOff().assertIsNotEnabled()
+        for (language in CatalogLanguage.entries - CatalogLanguage.DE) {
+            compose.onNodeWithTag(LibraryTags.language(language)).performScrollTo().assertIsOff().assertIsEnabled()
+        }
         compose.onNodeWithTag(LibraryTags.LANGUAGES_DONE).performScrollTo().performClick()
         compose.waitForIdle()
 

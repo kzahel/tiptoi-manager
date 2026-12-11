@@ -675,12 +675,13 @@ class MainActivityE2eTest {
         compose.waitUntil(5_000) { app.themePreference.value == ThemePreference.DARK }
         compose.onNodeWithTag(AppTags.theme(ThemePreference.DARK.name)).assertIsSelected()
 
-        // Catalog Languages: German is live & selected; upcoming regional catalogs are disabled.
+        // Catalog Languages: German starts selected and the four regional catalogs can be added.
         compose.onNodeWithTag(AppTags.CATALOG_LANGUAGES).performScrollTo().performClick()
         compose.onNodeWithTag(LibraryTags.LANGUAGES_SHEET).assertIsDisplayed()
         compose.onNodeWithTag(LibraryTags.language(CatalogLanguage.DE)).assertIsOn().assertIsNotEnabled()
-        compose.onNodeWithTag(LibraryTags.language(CatalogLanguage.FR)).assertIsOff().assertIsNotEnabled()
-        compose.onNodeWithTag(LibraryTags.language(CatalogLanguage.IT)).assertIsOff().assertIsNotEnabled()
+        for (language in CatalogLanguage.entries - CatalogLanguage.DE) {
+            compose.onNodeWithTag(LibraryTags.language(language)).performScrollTo().assertIsOff().assertIsEnabled()
+        }
         assertEquals(previousLanguages, app.catalogLanguages.value)
         compose.onNodeWithTag(LibraryTags.LANGUAGES_DONE).performScrollTo().performClick()
         compose.waitUntil(5_000) { gone(LibraryTags.LANGUAGES_SHEET) }

@@ -82,14 +82,11 @@ usage means **stability and effortless basic flows come first**.
   modify `system/download.log` or another USB-readable file? Needs a controlled
   hardware experiment before promising automatic "load what my child just tapped"
   prompts ([gap](../gaps/missing-book-tap-detection-unproven.md)).
-- **Non-German catalogs & cover coverage.** Android and the iOS MVP still
-  use the German station CSV and direct German publisher catalog. Anonymous
-  regional metadata requests can return HTTP 401 when the publisher's
-  Cloudflare cache is cold. The D21 service in [`services/catalog/`](../services/catalog/README.md)
-  can hold last-good DE/FR/IT/NL/RU snapshots and publishes an exact download URL
-  with its verified audio ID and byte size. Pi deployment, Slice 4 Android/iOS
-  wiring, and client verification remain open. The publisher still has gaps in
-  German cover metadata. [Catalog gap and audit](../gaps/catalog-german-only-and-cover-coverage.md)
+- **Non-German catalogs & cover coverage.** The D21 service publishes
+  last-good DE/FR/IT/NL/RU snapshots with verified audio IDs and byte sizes
+  for the exact download URLs. Android uses the hosted catalogs, and iOS
+  still needs integration. The publisher's cover metadata has gaps.
+  [Catalog gap and audit](../gaps/catalog-german-only-and-cover-coverage.md)
 - **Hardware matrix:** Earlier releases exercised USB storage with a
   fourth-generation pen on Pixel 7a and Pixel 9. M3 physical acceptance,
   second-pen compatibility, reboot recovery across devices, and non-SAF

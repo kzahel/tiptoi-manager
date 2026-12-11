@@ -879,6 +879,8 @@
     <string name="catalog_language_de">"German"</string>
     <string name="catalog_language_fr">"French"</string>
     <string name="catalog_language_it">"Italian"</string>
+    <string name="catalog_language_nl">"Dutch"</string>
+    <string name="catalog_language_ru">"Russian"</string>
     <string name="pen_step_plug_in">"Plug in"</string>
     <string name="pen_step_allow">"Allow access"</string>
     <string name="pen_step_ready">"Ready"</string>
@@ -1099,11 +1101,11 @@
     <string name="more_local_failed">"This isn’t a valid tiptoi .gme file."</string>
     <string name="more_local_verify_note">"The file is copied to a temporary name, read back and verified before it gets its final name."</string>
     <string name="help_privacy_title">"Your data stays on this phone"</string>
-    <string name="help_privacy_body">"No account, no analytics and no app server. Pen names, inventories, selections, downloads and backups are stored only on this phone. The app talks directly to Ravensburger’s public servers to load the catalog, covers and audio."</string>
+    <string name="help_privacy_body">"No account or analytics. Pen names, inventories, selections, downloads and backups are stored only on this phone. The app fetches the public catalog from tiptoi.graehlarts.com. Covers and audio come directly from Ravensburger."</string>
     <string name="help_setup_title">"Setup"</string>
     <plurals name="catalog_feeds_unavailable_1_s_2_d">
-        <item quantity="one">"Publisher catalog not available yet: %1$s."</item>
-        <item quantity="other">"%2$d publisher catalogs not available yet: %1$s."</item>
+        <item quantity="one">"Couldn’t refresh the publisher catalog: %1$s."</item>
+        <item quantity="other">"Couldn’t refresh %2$d publisher catalogs: %1$s."</item>
     </plurals>
     <plurals name="pen_titles_installed">
         <item quantity="one">"%1$d title installed"</item>

@@ -498,6 +498,8 @@
     <string name="catalog_language_de">"Allemand"</string>
     <string name="catalog_language_fr">"Français"</string>
     <string name="catalog_language_it">"Italien"</string>
+    <string name="catalog_language_nl">"Néerlandais"</string>
+    <string name="catalog_language_ru">"Russe"</string>
     <string name="pen_step_plug_in">"Brancher"</string>
     <string name="pen_step_allow">"Autoriser l’accès"</string>
     <string name="pen_step_ready">"Prêt"</string>
@@ -719,12 +721,12 @@
     <string name="more_local_failed">"Ce n’est pas un fichier .gme tiptoi valide."</string>
     <string name="more_local_verify_note">"Le fichier est copié sous un nom temporaire, relu et vérifié avant de recevoir son nom définitif."</string>
     <string name="help_privacy_title">"Vos données restent sur ce téléphone"</string>
-    <string name="help_privacy_body">"Pas de compte, pas de statistiques d’utilisation, pas de serveur d’application. Les noms des stylets, inventaires, sélections, téléchargements et sauvegardes sont stockés uniquement sur ce téléphone. L’application communique directement avec les serveurs publics de Ravensburger pour charger le catalogue, les couvertures et l’audio."</string>
+    <string name="help_privacy_body">"Pas de compte ni de statistiques d’utilisation. Les noms des stylets, inventaires, sélections, téléchargements et sauvegardes sont stockés uniquement sur ce téléphone. L’application charge le catalogue public depuis tiptoi.graehlarts.com. Les couvertures et les fichiers audio proviennent directement de Ravensburger."</string>
     <string name="help_setup_title">"Configuration"</string>
     <plurals name="catalog_feeds_unavailable_1_s_2_d">
-        <item quantity="one">"Catalogue de l’éditeur pas encore disponible : %1$s."</item>
-        <item quantity="many">"%2$d catalogues de l’éditeur pas encore disponibles : %1$s."</item>
-        <item quantity="other">"%2$d catalogues de l’éditeur pas encore disponibles : %1$s."</item>
+        <item quantity="one">"Impossible d’actualiser le catalogue de l’éditeur : %1$s."</item>
+        <item quantity="many">"Impossible d’actualiser %2$d catalogues de l’éditeur : %1$s."</item>
+        <item quantity="other">"Impossible d’actualiser %2$d catalogues de l’éditeur : %1$s."</item>
     </plurals>
     <plurals name="pen_titles_installed">
         <item quantity="one">"%1$d titre installé"</item>

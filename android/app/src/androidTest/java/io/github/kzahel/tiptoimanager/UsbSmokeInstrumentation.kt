@@ -119,7 +119,7 @@ class UsbSmokeInstrumentation : Instrumentation() {
                 if (!offline) operation(app) { app.refreshCatalog() }
                 val entry = app.catalog.single { it.id == id }
                 val book = app.book(entry.filename, entry.id) ?: error("No unambiguous publisher metadata matched the audio.")
-                val details = if (offline) app.metadata.page(book.article) ?: error("Publisher details are not cached.")
+                val details = if (offline) app.metadata.page(book) ?: error("Publisher details are not cached.")
                     else app.metadata.fetchPage(book)
                 check(details.isbn != null && BookMetadataParser.validIsbn(details.isbn)) { "No validated publisher ISBN." }
                 val urls = listOfNotNull(book.thumbUrl, details.coverUrl ?: book.coverUrl).distinct()

@@ -80,29 +80,15 @@ data class LibraryItem(
     val coverSeed: Int get() = audioId ?: filename.lowercase().hashCode()
 }
 
-/** Selected catalog languages without a live publisher feed, shown instead of silently hiding titles. */
-data class CatalogLanguageNotice(
-    val pending: List<CatalogLanguage>,
-    /** No live feed is selected, so publisher titles are hidden (custom files stay). */
-    val liveHidden: Boolean,
-)
-
 data class LibraryScreenModel(
     val items: List<LibraryItem> = emptyList(),
     val catalogLoaded: Boolean = false,
     val refreshing: Boolean = false,
-    val metadataNotice: String? = null,
     val catalogLanguages: Set<CatalogLanguage> = CatalogLanguage.DEFAULT,
     val penConnected: Boolean = false,
     val penName: String? = null,
+    val unavailableCatalogs: Set<CatalogLanguage> = emptySet(),
 ) {
-    val languageNotice: CatalogLanguageNotice?
-        get() {
-            val pending = catalogLanguages.filterNot { it.liveSupported }.sortedBy { it.ordinal }
-            val liveHidden = catalogLanguages.none { it.liveSupported }
-            return if (pending.isEmpty() && !liveHidden) null else CatalogLanguageNotice(pending, liveHidden)
-        }
-
     fun visible(browse: LibraryBrowseState): List<LibraryItem> =
         filterLibraryItems(items, browse.query, browse.filter, catalogLanguages)
 
@@ -155,9 +141,11 @@ data class LibrarySnapshot(
     val transfers: TransferQueueSnapshot = TransferQueueSnapshot(),
     val catalogLanguages: Set<CatalogLanguage> = CatalogLanguage.DEFAULT,
     val audioRetention: AudioRetention = AudioRetention.TRANSFER_ONLY,
-    val metadataNotice: String? = null,
     val refreshing: Boolean = false,
     val demoMode: Boolean = false,
+    val entryLanguages: Map<CatalogEntry, CatalogLanguage> = emptyMap(),
+    val cachedCatalog: List<CatalogEntry> = catalog,
+    val unavailableCatalogs: Set<CatalogLanguage> = emptySet(),
 ) {
     val viewed: PenProfile? get() = profiles.find { it.id == viewedProfileId }
 
@@ -206,6 +194,7 @@ fun buildLibraryScreenModel(snapshot: LibrarySnapshot, lookup: TitleLookup): Lib
         else -> null
     }
 
+    val cacheKeyCounts = snapshot.catalog.groupingBy { it.cacheKey }.eachCount()
     val catalogItems = snapshot.catalog.map { entry ->
         val book = lookup.book(entry.filename, entry.id)
         val coverBook = lookup.coverBook(entry.filename, entry.id)
@@ -213,8 +202,10 @@ fun buildLibraryScreenModel(snapshot: LibrarySnapshot, lookup: TitleLookup): Lib
         val nameInUse = files.any { entry.conflictsWithFile(it.name, it.id) }
         val queued = !onPen && targets.any { sameSelection(it, entry) }
         val transferring = snapshot.transfers.forTitle(entry.filename, entry.id, entry) != null
+        val cacheKey = entry.cacheKey
+        val rowKey = if (cacheKeyCounts.getValue(cacheKey) == 1) cacheKey else "$cacheKey:${entry.id}:${entry.filename}"
         LibraryItem(
-            key = "catalog:${entry.cacheKey}",
+            key = "catalog:$rowKey",
             filename = entry.filename,
             audioId = entry.id,
             title = book?.title ?: entry.title,
@@ -223,8 +214,7 @@ fun buildLibraryScreenModel(snapshot: LibrarySnapshot, lookup: TitleLookup): Lib
             sizeBytes = entry.size,
             cover = lookup.resolveCover(entry.filename, coverBook),
             entry = entry,
-            // The public CSV (`tiptoi2.csv`) is the German `de_DE` feed.
-            language = CatalogLanguage.DE,
+            language = snapshot.entryLanguages[entry],
             onPen = onPen,
             queued = queued,
             hasBackup = snapshot.backup(entry.filename, entry.id, entry) != null,
@@ -295,10 +285,10 @@ fun buildLibraryScreenModel(snapshot: LibrarySnapshot, lookup: TitleLookup): Lib
         items = items,
         catalogLoaded = snapshot.catalog.isNotEmpty(),
         refreshing = snapshot.refreshing,
-        metadataNotice = snapshot.metadataNotice,
         catalogLanguages = snapshot.catalogLanguages.ifEmpty { CatalogLanguage.DEFAULT },
         penConnected = connected,
         penName = viewed?.name,
+        unavailableCatalogs = if (snapshot.demoMode) emptySet() else snapshot.unavailableCatalogs.intersect(snapshot.catalogLanguages),
     )
 }
 
@@ -424,6 +414,7 @@ fun buildTitleDetailModel(
     val routeName = route.filename
     val audioId = route.audioId
     val entry = snapshot.catalog.find { it.matchesTitleFile(routeName, audioId) }
+        ?: snapshot.cachedCatalog.find { it.matchesTitleFile(routeName, audioId) }
     val file = files.find { it.name.equals(routeName, true) && it.id == audioId }
         ?: entry?.let { e -> files.find { e.matchesTitleFile(it.name, it.id) } }
     val filename = file?.name ?: entry?.filename ?: routeName
@@ -438,14 +429,14 @@ fun buildTitleDetailModel(
     val book = if (readable) lookup.book(metadataName, audioId) else null
     val coverBook = if (readable) lookup.coverBook(metadataName, audioId) else null
     val editions = editionBooks.map { info ->
-        val page = lookup.publisherDetails(info.article)
+        val page = lookup.publisherDetails(info)
         EditionInfo(
             article = info.article, title = info.title, series = info.series,
             description = info.description.ifBlank { info.shortDescription },
             ageFrom = info.ageFrom, ageTo = info.ageTo,
             cover = lookup.cover(info),
             isbn = page?.isbn, pages = page?.pages,
-            detailsPending = page == null && lookup.publisherDetailsPending(info.article),
+            detailsPending = page == null && lookup.publisherDetailsPending(info),
             publisherUrl = info.publisherUrl,
         )
     }

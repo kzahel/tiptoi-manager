@@ -1,10 +1,9 @@
 # Publisher metadata and covers
 
-The current Android app and iOS MVP use Ravensburger's German download CSV
-for selectable audio URLs, filenames, sizes and versions. An anonymous German
-publisher catalog adds titles, series, descriptions, ages and cover URLs
-([D17](../decisions.md)). The D21 public catalog service is implemented for
-Slice 4 mobile integration.
+Android loads five locales from the D21 public catalog index. The German
+station CSV and anonymous publisher catalog ([D17](../decisions.md)) remain
+the German fallback and the iOS MVP's catalog source until iOS gains D21
+support.
 
 When provided, product category labels take priority over title, series and
 filename clues in the M3 product-kind decision. Older metadata without
@@ -18,9 +17,9 @@ filenames (with a URL-basename fallback when `fileName` is blank, validated by
 is an opaque backend record ID, not the pen's GME audio product ID. The app
 keeps it only as `AudioReference.catalogFileId` and never compares it with
 audio IDs. Metadata joins CSV entries, pen files and backups to publisher
-products by **case-insensitive filename** only. `tiptoi2.csv` and verified
-GME headers remain the sole authority for audio IDs, shared-ID companions and
-transfer safety. Legacy replacement-character pen filenames are repaired to
+products by **case-insensitive filename**. The hosted index gets audio IDs
+from GME headers, with the German CSV supplying verified upstream records for
+its own URLs. Transfers still verify the GME header and checksum. Legacy replacement-character pen filenames are repaired to
 their catalog spelling before lookup. The support file (`WissenManage.gme`,
 ID `14999`) is excluded from metadata.
 
@@ -56,39 +55,34 @@ pages; their audio remains usable. A multi-edition match is labeled explicitly.
 
 ## Network and local caches
 
-- Publisher catalog: `https://api.tiptoi.ravensburger.com/api/v2/catalog/de_DE`
-  (anonymous `GET`, no authorization header, exact host and path allowlist,
-  20 MB response limit). `PublisherUrls.catalogUrl(CatalogLanguage)` resolves
-  the endpoint per catalog language and returns `null` for languages without
-  a reliably accessible anonymous feed (`fr_FR`, `it_IT` can answer HTTP 401).
-  The allowlist accepts only a live language's exact path, so those feeds are
-  never requested.
-- Product pages: `https://www.ravensburger.de/de-DE/pdp/ARTICLE`.
-- Images: HTTPS `/images/` URLs on `cdn.ravensburger.de` or `ravensburger.cloud`.
+On Android, startup loads cached catalogs from disk. Browse shows cached
+entries for the active language selection. Pen-file metadata and tap-ID
+resolution use every cached locale, including inactive ones. An audio ID
+shared by several candidate files remains ambiguous.
 
-Catalog refresh downloads the audio CSV and attempts metadata enrichment
-for every selected live catalog language (M3 Slice 6:
-`LibraryStore.refresh(languages)` → `BookMetadataStore.refresh(languages)`).
-Selected languages without a feed are skipped and returned as
-`CatalogRefresh.unavailable`; the refresh status then adds a localized
-"publisher catalog not available yet" sentence, and the Library keeps its
-pending-feed notice. Each language has its own cache and validator. German
-keeps the original names, so existing installs need no migration: the parsed
-catalog is saved as `catalog.json`. Its `Last-Modified` value,
-endpoint and SHA-256 are saved atomically in `catalog-meta.json`. A future
-live language uses `catalog-<code>.json` / `catalog-meta-<code>.json`, and
-`books` joins all cached languages in `CatalogLanguage` order. Refresh sends
-`If-Modified-Since` only when a cached catalog has loaded and `catalog.json`
-still exists with that exact SHA-256. A missing, truncated or altered file
-forces an unconditional fetch. HTTP `304 Not
-Modified` keeps the cached catalog without a download. A `200` response must
-parse with at least one product that has a usable game file before the cache
-is replaced. An empty `products` array, an invalid payload, an unsolicited
-`304` or a network failure preserves cached metadata and the basic audio
-catalog. Either success clears failed publisher-page attempts. On startup,
-metadata loads from local disk without a catalog request. Opening a book may
-fetch its missing or older-than-seven-days publisher-page details. A failed
-request retains cached data and is not repeatedly retried during rendering.
+- The hosted index accepts only the five exact HTTPS locale paths. Each
+  payload is capped at 20 MB and validated before replacing
+  `catalog-v1-<locale>.json`. The companion `catalog-v1-meta-<locale>.json`
+  ties the request URL, ETag, Last-Modified and last successful check time to
+  the payload's SHA-256. The validator is removed before payload replacement.
+- Selecting a missing or stale locale triggers a background check. A loaded
+  cache is fresh for 24 hours after its last successful check. Explicit
+  refresh checks every selected locale and sends validators for intact cache
+  files. HTTP 304 advances the check time and keeps the payload bytes.
+- If the hosted German request or payload fails, Android tries both
+  `https://cdn.ravensburger.de/db/tiptoi2.csv` and the anonymous
+  `https://api.tiptoi.ravensburger.com/api/v2/catalog/de_DE`. A successful
+  fallback saves `catalog.csv` and `book-metadata/catalog.json` before
+  removing the hosted German payload. A failed fallback keeps the hosted
+  copy. Existing installs with only the legacy files load offline. For the
+  other locales a failed refresh keeps any cached copy and the Library
+  identifies the affected selected languages.
+- Audio URLs use `cdn.ravensburger.de/db/applications/` or
+  `files.tiptoi.ravensburger.cloud/applications/`. Images use HTTPS
+  `/images/` URLs on `cdn.ravensburger.de` or `ravensburger.cloud`.
+  Publisher detail requests use the allowlisted locale path for the
+  German, French, Italian or Dutch site. The original German PDP URL is
+  the default when a product has no usable shop URL.
 
 Covers are fetched when their views are drawn, not for every offscreen row.
 Image downloads have a byte limit, checked dimensions and sampled bitmap
@@ -157,8 +151,9 @@ requested locale. `saved` and `unchanged` indicate a valid publisher response.
 [D21](../decisions.md) adopts `tiptoi.graehlarts.com` as a read-only public
 catalog index. The Python service in [`services/catalog/`](../../services/catalog/README.md)
 can import or poll DE, FR, IT, NL and RU snapshots and serve the latest good
-compiled catalogs through upstream cache misses. Deployment to the Pi and
-Slice 4 Android/iOS wiring are pending. Direct Ravensburger URLs remain the
+compiled catalogs through upstream cache misses. The public endpoint is
+live and Android uses it ([client behavior](#network-and-local-caches)).
+Direct Ravensburger URLs remain the
 source of audio, covers and on-demand publisher page details. The index
 accepts no accounts or user/pen uploads and has no analytics.
 
