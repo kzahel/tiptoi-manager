@@ -22,8 +22,9 @@ Build with tttool 1.11, the macOS Samantha voice, `ffmpeg`, and Python with
 `rocket.mp3` and `tractor.mp3` from the [Funsounds sound library](https://github.com/kzahel/Funsounds/tree/main/public/sounds).
 
 ```sh
-python examples/moon-base/story.py --tttool /path/to/tttool \
-  --effects /path/to/Funsounds/public/sounds .local/moon-base-story
+uv run --locked --group custom-books python examples/moon-base/story.py \
+  --tttool /path/to/tttool --effects /path/to/Funsounds/public/sounds \
+  .local/moon-base-story
 ```
 
 ## One-page print test
@@ -58,7 +59,8 @@ uses the macOS Samantha voice and encodes mono Vorbis at 22,050 Hz. The Fine and
 Bold patterns use 2- and 4-pixel dots on the same 1,200 dpi grid.
 
 ```sh
-python examples/moon-base/build.py --tttool /path/to/tttool .local/moon-base
+uv run --locked --group custom-books python examples/moon-base/build.py \
+  --tttool /path/to/tttool .local/moon-base
 ```
 
 `Moon_Base.yaml` maps each action to its audio clip. `build.py` holds the spoken

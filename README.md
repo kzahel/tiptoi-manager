@@ -72,15 +72,15 @@ Use JDK 17 and an Android SDK with platform 36. From `android/`:
 adb -s YOUR_PHONE install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Bootstrap, localization, and store-asset checks from the repository root:
+Bootstrap, localization, and store-asset checks from the repository root (using
+[uv](https://docs.astral.sh/uv/) with `pyproject.toml` and `uv.lock`):
 
 ```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements-dev.txt
-.venv/bin/python scripts/references.py validate
-.venv/bin/python scripts/i18n.py check
-.venv/bin/python -m unittest discover -s scripts
-.venv/bin/python scripts/check_store.py
+uv sync --locked
+uv run --locked python scripts/references.py validate
+uv run --locked python scripts/i18n.py check
+uv run --locked python -m unittest discover -s scripts
+uv run --locked python scripts/check_store.py
 ```
 
 `repos.yaml` pins read-only upstream reference checkouts under the ignored

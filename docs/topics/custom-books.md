@@ -9,13 +9,13 @@ convenience for keeping the PDF and GME together when sharing the build.
 
 On macOS, unpack [tttool 1.11](https://github.com/entropia/tip-toi-reveng/releases/tag/1.11)
 into an ignored directory under `.local/`. Keep its executable and libraries
-together. Install the Python libraries into the project environment, and have
-`ffmpeg` available for recordings and effects. Poppler provides `pdfinfo` and
-`pdfimages` for the optional print checks.
+together. Use [uv](https://docs.astral.sh/uv/) with the locked `custom-books`
+dependency group in `pyproject.toml` / `uv.lock`, and have `ffmpeg` available
+for recordings and effects. Poppler provides `pdfinfo` and `pdfimages` for the
+optional print checks.
 
 ```sh
-test -x .venv/bin/python || uv venv .venv
-uv pip install --python .venv/bin/python reportlab Pillow soundfile PyYAML
+uv sync --locked --group custom-books
 TTTOOL="/path/to/extracted/tttool-1.11/tttool"
 ```
 
@@ -29,10 +29,12 @@ Use the one-page probe to test a new printer, paper or toner setting. The four-p
 story uses the Fine patterns that scanned on the Brother laser printer.
 
 ```sh
-.venv/bin/python examples/moon-base/build.py --tttool "$TTTOOL" .local/moon-base-probe
+uv run --locked --group custom-books python examples/moon-base/build.py \
+  --tttool "$TTTOOL" .local/moon-base-probe
 
-.venv/bin/python examples/moon-base/story.py --tttool "$TTTOOL" \
-  --effects "$HOME/code/Funsounds/public/sounds" .local/moon-base-story
+uv run --locked --group custom-books python examples/moon-base/story.py \
+  --tttool "$TTTOOL" --effects "$HOME/code/Funsounds/public/sounds" \
+  .local/moon-base-story
 ```
 
 Each build creates a PDF, a GME and a ZIP containing those two files. Both
@@ -56,9 +58,9 @@ Use a fresh output folder for each revision you want to keep.
    the build so a typo cannot silently fall back to TTS.
 
 ```sh
-.venv/bin/python examples/moon-base/story.py --tttool "$TTTOOL" \
-  --effects "$HOME/code/Funsounds/public/sounds" --recordings .local/read-aloud \
-  .local/moon-base-read-aloud
+uv run --locked --group custom-books python examples/moon-base/story.py \
+  --tttool "$TTTOOL" --effects "$HOME/code/Funsounds/public/sounds" \
+  --recordings .local/read-aloud .local/moon-base-read-aloud
 ```
 
 To adapt this to a different book, copy the [example directory](../../examples/moon-base/)

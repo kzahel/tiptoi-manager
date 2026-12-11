@@ -23,13 +23,13 @@ are not needed as implementation dependencies.
 
 ## Commands
 
-After installing `requirements-dev.txt` in a virtual environment:
+Using [uv](https://docs.astral.sh/uv/) and the locked project environment (`pyproject.toml` / `uv.lock`):
 
 ```sh
-python scripts/references.py validate
-python scripts/references.py sync
-python scripts/references.py status
-python scripts/references.py sync --only libaums
+uv run --locked python scripts/references.py validate
+uv run --locked python scripts/references.py sync
+uv run --locked python scripts/references.py status
+uv run --locked python scripts/references.py sync --only libaums
 ```
 
 `validate` checks the manifest and Git ignore rules without network access.

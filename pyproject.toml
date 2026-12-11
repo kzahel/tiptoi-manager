@@ -1,0 +1,18 @@
+[project]
+name = "tiptoi-manager-tools"
+version = "0.0.0"
+description = "Development, validation, and example tooling for Pen Library for tiptoi."
+requires-python = ">=3.12"
+dependencies = [
+    "PyYAML>=6.0.3,<7",
+]
+
+[dependency-groups]
+custom-books = [
+    "Pillow>=11",
+    "reportlab>=4",
+    "soundfile>=0.13",
+]
+
+[tool.uv]
+package = false

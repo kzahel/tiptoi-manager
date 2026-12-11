@@ -92,5 +92,5 @@ Run checks matching the change (do not substitute mock-only tests for physical
 USB acceptance when claiming hardware behavior):
 
 - Android: `cd android && ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`
-- Localization & store: `python3 scripts/i18n.py check && python3 -m unittest discover -s scripts && python3 scripts/check_store.py`
-- Manifest & whitespace: `python3 scripts/references.py validate && git diff --check`
+- Localization & store: `uv run --locked python scripts/i18n.py check && uv run --locked python -m unittest discover -s scripts && uv run --locked python scripts/check_store.py`
+- Manifest & whitespace: `uv run --locked python scripts/references.py validate && git diff --check`
