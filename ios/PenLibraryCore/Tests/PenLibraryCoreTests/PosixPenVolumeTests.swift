@@ -17,6 +17,61 @@ struct PosixPenVolumeTests {
         return dir
     }
 
+    @Test func posixErrorDescriptionIncludesOperationAndErrnoWithoutPrivateValues() {
+        let error = PosixVolumeError.posixFailure(operation: "openat(read)", code: EIO)
+        let detail = String(cString: strerror(EIO))
+        #expect(error.errorDescription == "Storage error in openat(read): errno \(EIO) (\(detail))")
+        #expect(error.localizedDescription == error.errorDescription)
+        #expect(PosixVolumeError.unknownTree("private-tree-id").localizedDescription == "Unknown pen volume.")
+        #expect(PosixVolumeError.notADirectory("/private/mount/path").localizedDescription ==
+            "The pen volume is not an accessible directory.")
+    }
+
+    @Test func filesystemSummaryReportsTypeFlagsAndLocalBitForMountedVolume() throws {
+        let dir = try makeTempDir("posix-filesystem-summary")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let volume = PosixPenVolume()
+        #expect(volume.volumeFilesystemSummary(treeId: "pen") == nil)
+        volume.mount(treeId: "pen", at: dir)
+
+        var info = statfs()
+        try #require(statfs(dir.path, &info) == 0)
+        let typeName = withUnsafeBytes(of: info.f_fstypename) { bytes in
+            String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+        }
+        let flags = String(info.f_flags, radix: 16)
+        let isLocal = (info.f_flags & UInt32(MNT_LOCAL)) != 0
+        #expect(volume.volumeFilesystemSummary(treeId: "pen") == "\(typeName) (flags=0x\(flags), local=\(isLocal))")
+        #expect(volume.readBackDiagnostics.lastError == nil)
+    }
+
+    @Test func diagnosticsKeepLatestRefusalAndErrnoAcrossSuccessfulOperations() throws {
+        let dir = try makeTempDir("posix-last-error")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let volume = PosixPenVolume()
+        volume.mount(treeId: "private-tree-id", at: dir)
+        let stage = try volume.createTemp(treeId: "private-tree-id", name: ".tiptoi-manager-private.part")
+        let stageURL = dir.appendingPathComponent(stage.name)
+        #expect(volume.readBackDiagnostics.lastError == nil)
+
+        // Keep the original inode allocated while replacing the file at the registered name.
+        try FileManager.default.moveItem(at: stageURL, to: dir.appendingPathComponent("original.part"))
+        try Data("replacement".utf8).write(to: stageURL)
+        #expect(try volume.openRead(docId: stage.id, bypassCache: false) == nil)
+        #expect(volume.readBackDiagnostics.lastError == "openRead(identityMismatch)")
+        #expect(try volume.delete(docId: stage.id) == false)
+        #expect(volume.readBackDiagnostics.lastError == "delete(identityMismatch)")
+
+        try FileManager.default.removeItem(at: stageURL)
+        #expect(try volume.openRead(docId: stage.id, bypassCache: false) == nil)
+        let expected = PosixVolumeError.posixFailure(operation: "openat(read)", code: ENOENT).localizedDescription
+        #expect(volume.readBackDiagnostics.lastError == expected)
+        #expect(try volume.list(treeId: "private-tree-id").count == 1)
+        #expect(volume.readBackDiagnostics.lastError == expected)
+    }
+
     @Test func capacityCrossChecksVolumeAvailableCapacityKeyAndStatfs() throws {
         let dir = try makeTempDir("posix-cap")
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -91,7 +146,11 @@ struct PosixPenVolumeTests {
             try writeChunk(InMemoryPenVolume.gme(productId: 99))
         }
         #expect(try volume.rename(docId: stage2.id, newName: "Book.gme") == nil)
+        #expect(volume.readBackDiagnostics.lastError ==
+            PosixVolumeError.posixFailure(operation: "renameatx_np", code: EEXIST).localizedDescription)
         #expect(try volume.rename(docId: stage2.id, newName: "bOOK.GME") == nil)
+        #expect(volume.readBackDiagnostics.lastError ==
+            PosixVolumeError.posixFailure(operation: "rename", code: EEXIST).localizedDescription)
         // Original bytes remain untouched
         #expect(try Data(contentsOf: dir.appendingPathComponent("Book.gme")) == payload)
         // Cleanup staging file succeeds
@@ -256,6 +315,7 @@ struct PosixPenVolumeTests {
         #expect(throws: PosixVolumeError.fileIdentityChanged(".tiptoi-manager-write.part")) {
             try volume.writeSynced(docId: stageForWrite.id) { try $0(Data("overwrite".utf8)) }
         }
+        #expect(volume.readBackDiagnostics.lastError == "writeSynced(identityMismatch)")
         #expect(try Data(contentsOf: stageForWriteURL) == foreignPayload)
         try FileManager.default.removeItem(at: stageForWriteURL)
 
@@ -268,6 +328,7 @@ struct PosixPenVolumeTests {
         try FileManager.default.removeItem(at: stageForRenameURL)
         try tamperedBytes.write(to: stageForRenameURL)
         #expect(try volume.rename(docId: stageForRename.id, newName: "Final.gme") == nil)
+        #expect(volume.readBackDiagnostics.lastError == "rename(identityMismatch)")
         #expect(!FileManager.default.fileExists(atPath: penDir.appendingPathComponent("Final.gme").path))
         // Cleanup delete using stale docId must also refuse to delete the swapped-in inode.
         #expect(try volume.delete(docId: stageForRename.id) == false)
@@ -547,6 +608,8 @@ struct PosixPenVolumeTests {
             }
             #expect(vol.readBackDiagnostics.lastReadUsedNoCache == false)
             #expect(vol.readBackDiagnostics.lastNoCacheErrno == disallowedErrno)
+            #expect(vol.readBackDiagnostics.lastError ==
+                PosixVolumeError.posixFailure(operation: "fcntl(F_NOCACHE)", code: disallowedErrno).localizedDescription)
             #expect(try vol.delete(docId: stage.id) == true)
         }
     }

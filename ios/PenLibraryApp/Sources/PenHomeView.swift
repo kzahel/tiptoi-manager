@@ -26,6 +26,11 @@ public struct PenHomeView: View {
         .background(palette.background)
         .navigationTitle(l10n.s("app_tab_pen"))
         .toolbar {
+            if model.transferSnapshot.isBusy || !model.transferSnapshot.recent.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    TransferToolbarButton()
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     model.penPath.append(.connectWizard)

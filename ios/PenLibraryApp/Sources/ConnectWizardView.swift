@@ -123,10 +123,18 @@ public struct ConnectWizardView: View {
                 }
             }
             .padding(16)
+            .padding(.bottom, tabBarClearance)
         }
         .background(palette.background)
         .navigationTitle(l10n.s("ui_connect_setup"))
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var tabBarClearance: CGFloat {
+        if #available(iOS 26.0, *) {
+            return 96
+        }
+        return 24
     }
 
     private var effectiveStep: ConnectStep {

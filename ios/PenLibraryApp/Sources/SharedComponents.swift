@@ -151,6 +151,25 @@ public struct StatusBannerView: View {
 
 // MARK: - Floating Transfer Pill & Queue Sheet
 
+struct TransferToolbarButton: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.l10n) private var l10n
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = PenPalette.forScheme(colorScheme)
+        let failed = model.transferSnapshot.recent.first?.state == .failed
+        Button {
+            model.showTransferSheet = true
+        } label: {
+            Image(systemName: failed ? "exclamationmark.triangle" : "arrow.up.arrow.down.circle")
+        }
+        .tint(failed ? palette.error : palette.primary)
+        .accessibilityLabel(l10n.s("label_transfers"))
+        .accessibilityIdentifier("toolbar.transfers")
+    }
+}
+
 public struct FloatingTransferPill: View {
     @Environment(AppModel.self) private var model
     @Environment(\.l10n) private var l10n

@@ -435,7 +435,7 @@ public struct CatalogLanguagesSheet: View {
                 selected = model.catalogLanguages
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.fraction(0.86), .large])
     }
 
     private func toggle(_ lang: CatalogLanguage) {

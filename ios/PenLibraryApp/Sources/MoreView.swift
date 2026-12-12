@@ -200,6 +200,13 @@ public struct MoreView: View {
         .scrollContentBackground(.hidden)
         .background(palette.background)
         .navigationTitle(l10n.s("app_tab_more"))
+        .toolbar {
+            if model.transferSnapshot.isBusy || !model.transferSnapshot.recent.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    TransferToolbarButton()
+                }
+            }
+        }
         .sheet(isPresented: Binding(
             get: { model.showAppLanguageSheet },
             set: { model.showAppLanguageSheet = $0 }
@@ -437,6 +444,9 @@ public struct DebugDiagnosticsView: View {
     public init() {}
 
     public var body: some View {
+        let volumeFS = model.sessionState.pen.flatMap {
+            model.posixVolume.volumeFilesystemSummary(treeId: $0.treeId)
+        }
         let diag = model.posixVolume.readBackDiagnostics
         let stats = model.usageStats.snapshot
         List {
@@ -453,12 +463,39 @@ public struct DebugDiagnosticsView: View {
             }
 
             Section("POSIX F_NOCACHE & Rename Diagnostics") {
+                LabeledContent("Volume FS", value: volumeFS ?? "unavailable")
                 LabeledContent("F_NOCACHE attempts", value: "\(diag.noCacheAttempts)")
                 LabeledContent("F_NOCACHE successes", value: "\(diag.noCacheSuccesses)")
                 LabeledContent("Last used F_NOCACHE", value: diag.lastReadUsedNoCache.map(String.init) ?? "n/a")
+                LabeledContent("Last F_NOCACHE errno", value: diag.lastNoCacheErrno.map(String.init) ?? "none")
+                LabeledContent("Last POSIX error", value: diag.lastError ?? "none")
                 LabeledContent("Exclusive finalization used", value: diag.renameUsedExclusivePrimitive.map(String.init) ?? "n/a")
                 LabeledContent("linkat fallback used", value: diag.lastRenameUsedLinkAt.map(String.init) ?? "n/a")
                 LabeledContent("Coordinated fallback used", value: diag.lastRenameFallbackUsedCoordinator.map(String.init) ?? "n/a")
+            }
+
+            Section("Recent Transfers") {
+                if model.transferSnapshot.recent.isEmpty {
+                    Text("No recent transfers in this session")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(Array(model.transferSnapshot.recent.prefix(5)), id: \.id) { item in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("\(item.action) · \(item.filename) · \(item.state.rawValue)")
+                                .font(.caption.weight(.semibold))
+                            Text("Stage: \(item.stage)")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            if let err = item.error {
+                                Text("Error: \(err)")
+                                    .font(.caption2)
+                                    .foregroundStyle(.red)
+                                    .textSelection(.enabled)
+                            }
+                        }
+                    }
+                }
             }
 
             Section("Local On-Device Stats") {

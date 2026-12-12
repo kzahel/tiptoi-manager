@@ -103,9 +103,15 @@ device:
   - `BookCoverView` wraps image overlays in `Color.clear.overlay { ... }.clipped()`
     so landscape Ravensburger game/puzzle boxes never blow out grid columns or
     adjacent list rows.
-  - Compact-height sheets (`AppLanguageSheet`, `CatalogLanguagesSheet`,
-    `DestructiveConfirmSheet`) provide `.large` (and `.fraction(0.72)` for the
-    5-option language sheet) so nothing clips on SE screens.
+- The app language sheet opens at `.fraction(0.72)` and the five-locale
+  catalog sheet opens at `.fraction(0.86)`. Both can expand to `.large`.
+  The connection wizard pads its scroll content below the Files picker for
+  the floating tab bar on iOS 26 and later.
+- Pen and More keep transfer history available in the toolbar after the queue
+  drains. Failed and manually completed transfers show banners. Debug
+  diagnostics show the mounted filesystem type, flags, and local bit, the
+  latest storage failure without paths or identities, and recent transfer
+  stages and errors.
 - **Remaining physical-pen checks:** Run `PenLibraryApp` end-to-end against a
   physical 4th-gen tiptoi pen over powered Lightning-to-USB-3 (and optionally
   USB-C iPhone/iPad) to confirm external FAT32/`userfsd` rename fallback,

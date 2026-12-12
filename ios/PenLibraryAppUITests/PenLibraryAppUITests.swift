@@ -14,6 +14,12 @@ final class PenLibraryAppUITests: XCTestCase {
         }
     }
 
+    private func scrollUp(_ app: XCUIApplication) {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.77))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.15)
+    }
+
     func testLaunchThreeTabsDemoBrowseThemeAndLiveLanguageSwitch() {
         let app = XCUIApplication()
         app.launchArguments = ["--reset-state", "--language", "en", "--theme", "light"]
@@ -50,10 +56,28 @@ final class PenLibraryAppUITests: XCTestCase {
         let detailTitle = app.staticTexts["titleDetail.title"]
         XCTAssertTrue(detailTitle.waitForExistence(timeout: 5))
 
-        // 4. Switch to More tab, toggle Dark theme, switch App Language live to Italiano & Deutsch
+        // 4. Switch to More and reveal the catalog and appearance controls.
         tapElement(tabBar.buttons.element(boundBy: 2))
+        XCTAssertTrue(app.navigationBars["More"].waitForExistence(timeout: 5))
         let themePicker = app.segmentedControls["more.themePicker"]
+        if !themePicker.exists || themePicker.frame.maxY > tabBar.frame.minY {
+            scrollUp(app)
+        }
         XCTAssertTrue(themePicker.waitForExistence(timeout: 5))
+
+        let catalogRow = app.buttons["more.catalogLanguagesRow"]
+        XCTAssertTrue(catalogRow.waitForExistence(timeout: 5))
+        tapElement(catalogRow)
+        let catalogDone = app.buttons["catalogLang.done"]
+        XCTAssertTrue(catalogDone.waitForExistence(timeout: 5))
+        for locale in ["DE", "FR", "IT", "NL", "RU"] {
+            let row = app.buttons["catalogLang.row.\(locale)"]
+            XCTAssertTrue(row.exists, "Expected \(locale) in the initial catalog sheet")
+            XCTAssertLessThanOrEqual(row.frame.maxY, app.frame.maxY, "Expected all of \(locale) to be visible")
+        }
+        tapElement(catalogDone)
+
+        // Toggle the appearance and switch the app language live.
         tapElement(themePicker.buttons.element(boundBy: 2)) // Dark
         tapElement(themePicker.buttons.element(boundBy: 1)) // Light
 
@@ -76,8 +100,8 @@ final class PenLibraryAppUITests: XCTestCase {
         XCTAssertTrue(tabBar.buttons["Pen"].waitForExistence(timeout: 5))
 
         let helpRow = app.buttons["more.helpAboutRow"]
-        if !helpRow.exists {
-            app.swipeUp()
+        if !helpRow.exists || helpRow.frame.maxY > tabBar.frame.minY {
+            scrollUp(app)
         }
         XCTAssertTrue(helpRow.waitForExistence(timeout: 5))
         tapElement(helpRow)

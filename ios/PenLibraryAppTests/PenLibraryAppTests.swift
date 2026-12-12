@@ -68,8 +68,8 @@ final class PenLibraryAppTests: XCTestCase {
         XCTAssertEqual(en.plural("msg_1_s_scanned_2_d_files", "Pen 1", 4), "Pen 1 scanned. 4 files.")
         XCTAssertEqual(en.plural("pen_tap_ambiguous", 42, 1), "The pen asked for audio ID 42, which matches 1 file. Pick the right one in the Library — it is never installed automatically.")
         XCTAssertEqual(en.plural("pen_tap_ambiguous", 42, 3), "The pen asked for audio ID 42, which matches 3 files. Pick the right one in the Library — it is never installed automatically.")
-        XCTAssertEqual(en.plural("catalog_feeds_unavailable_1_s_2_d", "French", 1), "Publisher catalog not available yet: French.")
-        XCTAssertEqual(en.plural("catalog_feeds_unavailable_1_s_2_d", "French, Italian", 2), "2 publisher catalogs not available yet: French, Italian.")
+        XCTAssertEqual(en.plural("catalog_feeds_unavailable_1_s_2_d", "French", 1), "Couldn’t refresh the publisher catalog: French.")
+        XCTAssertEqual(en.plural("catalog_feeds_unavailable_1_s_2_d", "French, Italian", 2), "Couldn’t refresh 2 publisher catalogs: French, Italian.")
     }
 
     func testFreshInstallDefaults() {
@@ -500,6 +500,55 @@ final class PenLibraryAppTests: XCTestCase {
         // Drain MainActor queue so any queued background observer Task runs.
         try? await Task.sleep(for: .milliseconds(50))
         XCTAssertTrue(model.sessionState.demoMode, "Stale background observer snapshot must never overwrite newer Demo state")
+    }
+
+    func testFailedTransferShowsErrorBannerEvenWhenQueueIsIdle() async throws {
+        let model = makeModel(args: ["--language", "en"])
+        XCTAssertNil(model.bannerMessage)
+
+        let failure = PosixVolumeError.posixFailure(operation: "fsync", code: EIO)
+        let id = model.transferQueue.enqueue(action: "Install", filename: "Failed.gme", title: "Failed") { _ in
+            throw failure
+        }
+
+        try await waitUntil { model.transferSnapshot.recent.first?.id == id }
+        let item = try XCTUnwrap(model.transferSnapshot.recent.first)
+        XCTAssertFalse(model.transferSnapshot.isBusy)
+        XCTAssertEqual(item.state, .failed)
+        XCTAssertEqual(model.bannerMessage, failure.localizedDescription)
+        XCTAssertTrue(model.bannerIsError)
+    }
+
+    func testCompletedManualTransferShowsSuccessBannerWithoutReplayingHistory() async throws {
+        let model = makeModel(args: ["--language", "en"])
+        let release = DispatchSemaphore(value: 0)
+        let started = expectation(description: "manual transfer running")
+        let id = model.transferQueue.enqueue(action: "Install", filename: "Story.gme", title: "Story") { _ in
+            started.fulfill()
+            release.wait()
+            return "Installed Story.gme"
+        }
+        await fulfillment(of: [started], timeout: 5.0)
+        XCTAssertNil(model.bannerMessage)
+        release.signal()
+
+        try await waitUntil { model.transferSnapshot.recent.first?.id == id }
+        let item = try XCTUnwrap(model.transferSnapshot.recent.first)
+        XCTAssertFalse(model.transferSnapshot.isBusy)
+        XCTAssertEqual(item.state, .completed)
+        XCTAssertEqual(model.bannerMessage, model.l10n.transferRecentSubtitle(item))
+        XCTAssertFalse(model.bannerIsError)
+
+        model.dismissBanner()
+        let automaticID = model.transferQueue.enqueue(
+            action: "Install", filename: "Automatic.gme", title: "Automatic", automatic: true
+        ) { _ in
+            "Installed Automatic.gme"
+        }
+
+        try await waitUntil { model.transferSnapshot.recent.first?.id == automaticID }
+        XCTAssertEqual(model.transferSnapshot.recent.first?.state, .completed)
+        XCTAssertNil(model.bannerMessage)
     }
 
     func testTransferMessagesUpdateLiveOnLanguageSwitch() {

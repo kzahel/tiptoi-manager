@@ -32,7 +32,7 @@ public struct VolumeCapacityReport: Equatable, Hashable, Sendable {
     }
 }
 
-/// Diagnostic counters recorded by `PosixPenVolume` for `F_NOCACHE` read-back and atomic rename verification.
+/// Diagnostic counters recorded by `PosixPenVolume` for `F_NOCACHE` read-back and atomic rename verification, plus the latest storage failure.
 public struct PosixReadBackDiagnostics: Equatable, Hashable, Sendable {
     public let noCacheAttempts: Int
     public let noCacheSuccesses: Int
@@ -41,6 +41,7 @@ public struct PosixReadBackDiagnostics: Equatable, Hashable, Sendable {
     public let renameUsedExclusivePrimitive: Bool?
     public let lastRenameUsedLinkAt: Bool?
     public let lastRenameFallbackUsedCoordinator: Bool?
+    public let lastError: String?
 
     public init(
         noCacheAttempts: Int = 0,
@@ -49,7 +50,8 @@ public struct PosixReadBackDiagnostics: Equatable, Hashable, Sendable {
         lastNoCacheErrno: Int32? = nil,
         renameUsedExclusivePrimitive: Bool? = nil,
         lastRenameUsedLinkAt: Bool? = nil,
-        lastRenameFallbackUsedCoordinator: Bool? = nil
+        lastRenameFallbackUsedCoordinator: Bool? = nil,
+        lastError: String? = nil
     ) {
         self.noCacheAttempts = noCacheAttempts
         self.noCacheSuccesses = noCacheSuccesses
@@ -58,10 +60,11 @@ public struct PosixReadBackDiagnostics: Equatable, Hashable, Sendable {
         self.renameUsedExclusivePrimitive = renameUsedExclusivePrimitive
         self.lastRenameUsedLinkAt = lastRenameUsedLinkAt
         self.lastRenameFallbackUsedCoordinator = lastRenameFallbackUsedCoordinator
+        self.lastError = lastError
     }
 }
 
-public enum PosixVolumeError: Error, Equatable, Sendable {
+public enum PosixVolumeError: Error, Equatable, Sendable, LocalizedError {
     case unknownTree(String)
     case invalidFilename(String)
     case notADirectory(String)
@@ -69,6 +72,26 @@ public enum PosixVolumeError: Error, Equatable, Sendable {
     case fileAlreadyExists(String)
     case fileIdentityChanged(String)
     case posixFailure(operation: String, code: Int32)
+
+    public var errorDescription: String? {
+        switch self {
+        case .unknownTree:
+            return "Unknown pen volume."
+        case .invalidFilename:
+            return "Invalid pen filename."
+        case .notADirectory:
+            return "The pen volume is not an accessible directory."
+        case .notARegularFile:
+            return "The pen entry is not a regular file."
+        case .fileAlreadyExists:
+            return "The pen file already exists."
+        case .fileIdentityChanged:
+            return "The pen file changed during the operation."
+        case let .posixFailure(operation, code):
+            let detail = String(cString: strerror(code))
+            return "Storage error in \(operation): errno \(code) (\(detail))"
+        }
+    }
 }
 
 /// Real filesystem `LocalStorageOps` implementation for app-private phone storage.
@@ -171,6 +194,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         var renameUsedExclusivePrimitive: Bool? = nil
         var lastRenameUsedLinkAt: Bool? = nil
         var lastRenameFallbackUsedCoordinator: Bool? = nil
+        var lastError: String? = nil
     }
 
     private static let fat32FallbackAllowedFilesystemTypes: Set<String> = [
@@ -240,9 +264,22 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
                 lastNoCacheErrno: s.lastNoCacheErrno,
                 renameUsedExclusivePrimitive: s.renameUsedExclusivePrimitive,
                 lastRenameUsedLinkAt: s.lastRenameUsedLinkAt,
-                lastRenameFallbackUsedCoordinator: s.lastRenameFallbackUsedCoordinator
+                lastRenameFallbackUsedCoordinator: s.lastRenameFallbackUsedCoordinator,
+                lastError: s.lastError
             )
         }
+    }
+
+    /// Read-only filesystem summary (`f_fstypename`, `f_flags`, `MNT_LOCAL`) for a mounted `treeId`.
+    public func volumeFilesystemSummary(treeId: String) -> String? {
+        guard let dir = state.withLock({ $0.mounts[treeId]?.dir }),
+              let info = try? filesystemInfo(dirfd: dir.fd)
+        else {
+            return nil
+        }
+        let isLocal = (info.flags & UInt32(MNT_LOCAL)) != 0
+        let flagsHex = String(info.flags, radix: 16)
+        return "\(info.typeName) (flags=0x\(flagsHex), local=\(isLocal))"
     }
 
     /// Registers and pins a mounted pen root directory under `treeId`. Re-mounting under the same `treeId`
@@ -251,6 +288,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         let normalized = rootURL.standardizedFileURL
         let token = UUID().uuidString.lowercased()
         let (dir, openErr) = Self.openPinnedDirectory(at: normalized)
+        if let openErr { posixFailure("open(root)", code: openErr) }
         state.withLock { s in
             s.mounts[treeId] = MountRecord(token: token, rootURL: normalized, dir: dir, openErrno: openErr)
         }
@@ -267,17 +305,24 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
             return false
         }
         var pinnedStat = stat()
-        guard fstat(dir.fd, &pinnedStat) == 0,
-              (pinnedStat.st_mode & S_IFMT) == S_IFDIR
-        else {
+        guard fstat(dir.fd, &pinnedStat) == 0 else {
+            posixFailure("fstat(mount)", code: errno)
+            return false
+        }
+        guard (pinnedStat.st_mode & S_IFMT) == S_IFDIR else {
+            recordFailure("isMountHealthy(identityMismatch)")
             return false
         }
         let targetURL = (expectedURL ?? mount.rootURL).standardizedFileURL
         var pathStat = stat()
-        guard stat(targetURL.path, &pathStat) == 0,
-              (pathStat.st_mode & S_IFMT) == S_IFDIR,
+        guard stat(targetURL.path, &pathStat) == 0 else {
+            posixFailure("stat(mount)", code: errno)
+            return false
+        }
+        guard (pathStat.st_mode & S_IFMT) == S_IFDIR,
               FileIdentity(pathStat) == FileIdentity(pinnedStat)
         else {
+            recordFailure("isMountHealthy(identityMismatch)")
             return false
         }
         // Confirm the pinned directory is still traversable (catches unmounted/stale USB volumes).
@@ -304,6 +349,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
     public func unmount(treeId: String, ifTokenMatches expectedToken: String?) {
         state.withLock { s in
             if let expectedToken, let current = s.mounts[treeId], current.token != expectedToken {
+                s.lastError = "unmount(identityMismatch)"
                 return
             }
             s.mounts.removeValue(forKey: treeId)
@@ -318,7 +364,11 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         queryCapacity(at: url, dirfd: nil)
     }
 
-    private static func queryCapacity(at url: URL, dirfd: Int32?) -> VolumeCapacityReport {
+    private static func queryCapacity(
+        at url: URL,
+        dirfd: Int32?,
+        onStatfsFailure: (Int32) -> Void = { _ in }
+    ) -> VolumeCapacityReport {
         let resourceValues = try? url.resourceValues(forKeys: [
             .volumeTotalCapacityKey,
             .volumeAvailableCapacityKey,
@@ -345,6 +395,8 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
             let (rawAvail, availOverflow) = blockSize.multipliedReportingOverflow(by: UInt64(fs.f_bavail))
             let availClamped = availOverflow ? Int64.max : Int64(min(rawAvail, UInt64(Int64.max)))
             statfsAvailable = max(0, availClamped)
+        } else {
+            onStatfsFailure(errno)
         }
 
         let resolvedTotal: Int64?
@@ -379,7 +431,10 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         var entries: [VolumeEntry] = []
         for name in names {
             var st = stat()
-            guard fstatat(dir.fd, name, &st, AT_SYMLINK_NOFOLLOW) == 0 else { continue }
+            guard fstatat(dir.fd, name, &st, AT_SYMLINK_NOFOLLOW) == 0 else {
+                posixFailure("fstatat(list)", code: errno)
+                continue
+            }
             guard (st.st_mode & S_IFMT) == S_IFREG else { continue }
 
             let docId = registerDoc(treeId: treeId, mountToken: token, name: name, statInfo: st)
@@ -389,22 +444,29 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
     }
 
     public func openRead(docId: String, bypassCache: Bool) throws -> (any PenVolumeReader)? {
-        guard let (record, dir) = resolveDoc(docId: docId) else { return nil }
+        guard let (record, dir) = resolveDoc(docId: docId, operation: "openRead") else { return nil }
         let fd = openAtRetryingEINTR(dir.fd, record.name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
         if fd < 0 {
             let err = errno
+            let failure = posixFailure("openat(read)", code: err)
             if err == ENOENT || err == ELOOP {
                 return nil
             }
-            throw PosixVolumeError.posixFailure(operation: "openat(read)", code: err)
+            throw failure
         }
 
         var st = stat()
-        guard fstat(fd, &st) == 0,
-              (st.st_mode & S_IFMT) == S_IFREG,
+        guard fstat(fd, &st) == 0 else {
+            let err = errno
+            _ = close(fd)
+            posixFailure("fstat(read)", code: err)
+            return nil
+        }
+        guard (st.st_mode & S_IFMT) == S_IFREG,
               FileIdentity(st) == record.identity
         else {
             _ = close(fd)
+            recordFailure("openRead(identityMismatch)")
             return nil
         }
 
@@ -423,7 +485,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
                         s.lastNoCacheErrno = forced
                     }
                     _ = close(fd)
-                    throw PosixVolumeError.posixFailure(operation: "fcntl(F_NOCACHE)", code: forced)
+                    throw posixFailure("fcntl(F_NOCACHE)", code: forced)
                 }
             } else {
                 while true {
@@ -444,7 +506,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
                         s.lastNoCacheErrno = err
                     }
                     _ = close(fd)
-                    throw PosixVolumeError.posixFailure(operation: "fcntl(F_NOCACHE)", code: err)
+                    throw posixFailure("fcntl(F_NOCACHE)", code: err)
                 }
             }
             #else
@@ -459,25 +521,29 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
             }
         }
 
-        return PosixFileReader(fd: fd, usedNoCache: usedNoCache)
+        return PosixFileReader(fd: fd, usedNoCache: usedNoCache) { [weak self] operation, code in
+            self?.posixFailure(operation, code: code)
+        }
     }
 
     public func createTemp(treeId: String, name: String) throws -> VolumeEntry {
-        try validatePlainFilename(name)
+        try validatePlainFilename(name, operation: "createTemp")
         return try withMutationLock {
             let (_, token, dir) = try resolveMount(treeId: treeId)
 
             if try hasCaseInsensitiveChild(in: dir.fd, named: name) {
+                posixFailure("createTemp", code: EEXIST)
                 throw PosixVolumeError.fileAlreadyExists(name)
             }
 
             let fd = openAtRetryingEINTR(dir.fd, name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode: 0o644)
             guard fd >= 0 else {
                 let err = errno
+                let failure = posixFailure("openat(createTemp)", code: err)
                 if err == EEXIST {
                     throw PosixVolumeError.fileAlreadyExists(name)
                 }
-                throw PosixVolumeError.posixFailure(operation: "openat(createTemp)", code: err)
+                throw failure
             }
             var st = stat()
             let statResult = fstat(fd, &st)
@@ -487,7 +553,8 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
             guard statResult == 0, closeResult == 0, (st.st_mode & S_IFMT) == S_IFREG else {
                 _ = unlinkat(dir.fd, name, 0)
                 let code = statResult != 0 ? statErr : (closeResult != 0 ? closeErr : EIO)
-                throw PosixVolumeError.posixFailure(operation: "fstat(createTemp)", code: code)
+                let operation = statResult == 0 && closeResult != 0 ? "close(createTemp)" : "fstat(createTemp)"
+                throw posixFailure(operation, code: code)
             }
 
             let docId = registerDoc(treeId: treeId, mountToken: token, name: name, statInfo: st)
@@ -496,13 +563,13 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
     }
 
     public func writeSynced(docId: String, writer: (_ writeChunk: (Data) throws -> Void) throws -> Void) throws {
-        guard let (record, dir) = resolveDoc(docId: docId) else {
+        guard let (record, dir) = resolveDoc(docId: docId, operation: "writeSynced") else {
             throw PosixVolumeError.notARegularFile(docId)
         }
         // Open WITHOUT O_TRUNC so we never truncate a replaced file before verifying (st_dev, st_ino).
         let fd = openAtRetryingEINTR(dir.fd, record.name, O_WRONLY | O_NOFOLLOW | O_CLOEXEC)
         guard fd >= 0 else {
-            throw PosixVolumeError.posixFailure(operation: "openat(write)", code: errno)
+            throw posixFailure("openat(write)", code: errno)
         }
 
         var closed = false
@@ -513,17 +580,23 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         }
 
         var st = stat()
-        guard fstat(fd, &st) == 0, (st.st_mode & S_IFMT) == S_IFREG else {
+        guard fstat(fd, &st) == 0 else {
+            posixFailure("fstat(write)", code: errno)
+            throw PosixVolumeError.notARegularFile(record.name)
+        }
+        guard (st.st_mode & S_IFMT) == S_IFREG else {
+            recordFailure("writeSynced(identityMismatch)")
             throw PosixVolumeError.notARegularFile(record.name)
         }
         guard FileIdentity(st) == record.identity else {
+            recordFailure("writeSynced(identityMismatch)")
             throw PosixVolumeError.fileIdentityChanged(record.name)
         }
 
         while ftruncate(fd, 0) != 0 {
             let err = errno
             if err == EINTR { continue }
-            throw PosixVolumeError.posixFailure(operation: "ftruncate", code: err)
+            throw posixFailure("ftruncate", code: err)
         }
 
         try writer { chunk in
@@ -537,10 +610,10 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
                     if written < 0 {
                         let err = errno
                         if err == EINTR { continue }
-                        throw PosixVolumeError.posixFailure(operation: "write", code: err)
+                        throw posixFailure("write", code: err)
                     }
                     if written == 0 {
-                        throw PosixVolumeError.posixFailure(operation: "write", code: EIO)
+                        throw posixFailure("write", code: EIO)
                     }
                     offset += written
                     remaining -= written
@@ -551,28 +624,30 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         while fsync(fd) != 0 {
             let err = errno
             if err == EINTR { continue }
-            throw PosixVolumeError.posixFailure(operation: "fsync", code: err)
+            throw posixFailure("fsync", code: err)
         }
 
         closed = true
         guard close(fd) == 0 else {
-            throw PosixVolumeError.posixFailure(operation: "close", code: errno)
+            throw posixFailure("close", code: errno)
         }
     }
 
     public func rename(docId: String, newName: String) throws -> VolumeEntry? {
-        try validatePlainFilename(newName)
+        try validatePlainFilename(newName, operation: "rename")
         return try withMutationLock {
-            guard let (record, dir) = resolveDoc(docId: docId) else {
+            guard let (record, dir) = resolveDoc(docId: docId, operation: "rename") else {
                 return nil
             }
             if record.name.rawScalarEqual(newName) {
+                posixFailure("rename", code: EEXIST)
                 return nil
             }
 
             // Scan for case-variant collisions across case-sensitive & FAT32 filesystems FIRST.
             // Exact-name collisions proceed to renameatx_np(..., RENAME_EXCL) so the kernel refuses them atomically.
             if try hasCaseInsensitiveVariant(in: dir.fd, named: newName, excludingExactNames: [record.name, newName]) {
+                posixFailure("rename", code: EEXIST)
                 return nil
             }
 
@@ -580,10 +655,14 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
 
             // Re-verify source is still the exact regular file (st_dev, st_ino) right before renameatx_np(RENAME_EXCL).
             var srcStat = stat()
-            guard fstatat(dir.fd, record.name, &srcStat, AT_SYMLINK_NOFOLLOW) == 0,
-                  (srcStat.st_mode & S_IFMT) == S_IFREG,
+            guard fstatat(dir.fd, record.name, &srcStat, AT_SYMLINK_NOFOLLOW) == 0 else {
+                posixFailure("fstatat(rename)", code: errno)
+                return nil
+            }
+            guard (srcStat.st_mode & S_IFMT) == S_IFREG,
                   FileIdentity(srcStat) == record.identity
             else {
+                recordFailure("rename(identityMismatch)")
                 return nil
             }
 
@@ -606,6 +685,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
                 }
             } else if err == EEXIST {
                 // Atomic kernel refusal: never fall back on EEXIST!
+                posixFailure("renameatx_np", code: err)
                 state.withLock {
                     $0.renameUsedExclusivePrimitive = true
                     $0.lastRenameUsedLinkAt = false
@@ -635,7 +715,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
                         let unlinkErr = errno
                         if unlinkErr == EINTR { continue }
                         if unlinkErr == ENOENT { break }
-                        throw RenamedEntryUnavailable(underlying: PosixVolumeError.posixFailure(operation: "unlinkat(linkatFallback)", code: unlinkErr))
+                        throw RenamedEntryUnavailable(underlying: posixFailure("unlinkat(linkatFallback)", code: unlinkErr))
                     }
                     state.withLock {
                         $0.renameUsedExclusivePrimitive = true
@@ -643,6 +723,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
                         $0.lastRenameFallbackUsedCoordinator = false
                     }
                 } else if linkErr == EEXIST {
+                    posixFailure("linkat", code: linkErr)
                     state.withLock {
                         $0.renameUsedExclusivePrimitive = true
                         $0.lastRenameUsedLinkAt = true
@@ -655,11 +736,12 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
                     // mount ((f_flags & MNT_LOCAL) == 0) or an explicit msdos/exfat filesystem.
                     // Local non-FAT32 filesystems MUST fail closed.
                     guard try isEligibleForCoordinatedFat32Fallback(dirfd: dir.fd) else {
-                        throw PosixVolumeError.posixFailure(operation: "renameatx_np", code: err)
+                        throw posixFailure("renameatx_np", code: err)
                     }
 
                     let mountRootURL = state.withLock { $0.mounts[record.treeId]?.rootURL }
                     guard let rootURL = mountRootURL else {
+                        recordFailure("rename(identityMismatch)")
                         throw PosixVolumeError.unknownTree(record.treeId)
                     }
 
@@ -684,33 +766,41 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
                         do {
                             var dstStat = stat()
                             if fstatat(dir.fd, newName, &dstStat, AT_SYMLINK_NOFOLLOW) == 0 {
+                                self.posixFailure("renameFallback", code: EEXIST)
                                 fallbackOutcome = .success(false)
                                 return
                             }
                             let statErr = errno
                             guard statErr == ENOENT else {
-                                fallbackOutcome = .failure(PosixVolumeError.posixFailure(operation: "fstatat(renameFallback)", code: statErr))
+                                fallbackOutcome = .failure(self.posixFailure("fstatat(renameFallback)", code: statErr))
                                 return
                             }
                             if try self.hasCaseInsensitiveChild(in: dir.fd, named: newName, excludingExact: record.name) {
+                                self.posixFailure("renameFallback", code: EEXIST)
                                 fallbackOutcome = .success(false)
                                 return
                             }
                             var recheckSrc = stat()
-                            guard fstatat(dir.fd, record.name, &recheckSrc, AT_SYMLINK_NOFOLLOW) == 0,
-                                  (recheckSrc.st_mode & S_IFMT) == S_IFREG,
+                            guard fstatat(dir.fd, record.name, &recheckSrc, AT_SYMLINK_NOFOLLOW) == 0 else {
+                                self.posixFailure("fstatat(renameFallback)", code: errno)
+                                fallbackOutcome = .success(false)
+                                return
+                            }
+                            guard (recheckSrc.st_mode & S_IFMT) == S_IFREG,
                                   FileIdentity(recheckSrc) == record.identity
                             else {
+                                self.recordFailure("rename(identityMismatch)")
                                 fallbackOutcome = .success(false)
                                 return
                             }
                             guard renameat(dir.fd, record.name, dir.fd, newName) == 0 else {
                                 let renameErr = errno
+                                let failure = self.posixFailure("renameat", code: renameErr)
                                 if renameErr == EEXIST {
                                     fallbackOutcome = .success(false)
                                     return
                                 }
-                                fallbackOutcome = .failure(PosixVolumeError.posixFailure(operation: "renameat", code: renameErr))
+                                fallbackOutcome = .failure(failure)
                                 return
                             }
                             fallbackOutcome = .success(true)
@@ -720,10 +810,10 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
                     }
 
                     if let coordError {
-                        throw PosixVolumeError.posixFailure(operation: "NSFileCoordinator(renameFallback)", code: Int32(coordError.code))
+                        throw posixFailure("NSFileCoordinator(renameFallback)", code: Int32(coordError.code))
                     }
                     guard coordinatorRan else {
-                        throw PosixVolumeError.posixFailure(operation: "NSFileCoordinator(renameFallback)", code: ECANCELED)
+                        throw posixFailure("NSFileCoordinator(renameFallback)", code: ECANCELED)
                     }
                     state.withLock {
                         $0.renameUsedExclusivePrimitive = false
@@ -734,24 +824,31 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
                     guard moved else { return nil }
                 } else {
                     // Unexpected linkat failure (e.g. EIO, ENOSPC, EACCES) -> fail closed!
-                    throw PosixVolumeError.posixFailure(operation: "linkat", code: linkErr)
+                    throw posixFailure("linkat", code: linkErr)
                 }
             } else {
                 // Never fall back for unexpected errors (e.g. EIO, EACCES, EXDEV).
-                throw PosixVolumeError.posixFailure(operation: "renameatx_np", code: err)
+                throw posixFailure("renameatx_np", code: err)
             }
             #else
             var dstStat = stat()
-            if fstatat(dir.fd, newName, &dstStat, AT_SYMLINK_NOFOLLOW) == 0 || errno != ENOENT {
+            if fstatat(dir.fd, newName, &dstStat, AT_SYMLINK_NOFOLLOW) == 0 {
+                posixFailure("rename", code: EEXIST)
+                return nil
+            }
+            if errno != ENOENT {
+                posixFailure("fstatat(rename)", code: errno)
                 return nil
             }
             if try hasCaseInsensitiveChild(in: dir.fd, named: newName, excludingExact: record.name) {
+                posixFailure("rename", code: EEXIST)
                 return nil
             }
             guard renameat(dir.fd, record.name, dir.fd, newName) == 0 else {
                 let renameErr = errno
+                let failure = posixFailure("renameat", code: renameErr)
                 if renameErr == EEXIST { return nil }
-                throw PosixVolumeError.posixFailure(operation: "renameat", code: renameErr)
+                throw failure
             }
             state.withLock { $0.renameUsedExclusivePrimitive = false }
             #endif
@@ -762,14 +859,17 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
             onBeforePostRenameStat?()
 
             var finalStat = stat()
-            guard fstatat(dir.fd, newName, &finalStat, AT_SYMLINK_NOFOLLOW) == 0,
-                  (finalStat.st_mode & S_IFMT) == S_IFREG
-            else {
-                throw RenamedEntryUnavailable(underlying: PosixVolumeError.posixFailure(operation: "fstatat(renamed)", code: errno))
+            guard fstatat(dir.fd, newName, &finalStat, AT_SYMLINK_NOFOLLOW) == 0 else {
+                throw RenamedEntryUnavailable(underlying: posixFailure("fstatat(renamed)", code: errno))
+            }
+            guard (finalStat.st_mode & S_IFMT) == S_IFREG else {
+                recordFailure("rename(identityMismatch)")
+                throw RenamedEntryUnavailable(underlying: PosixVolumeError.notARegularFile(newName))
             }
 
             let newIdentity = FileIdentity(finalStat)
             guard newIdentity == record.identity else {
+                recordFailure("rename(identityMismatch)")
                 throw RenamedEntryUnavailable(underlying: PosixVolumeError.fileIdentityChanged(newName))
             }
             state.withLock { s in
@@ -785,20 +885,23 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
 
     public func delete(docId: String) throws -> Bool {
         withMutationLock {
-            guard let (record, dir) = resolveDoc(docId: docId) else {
+            guard let (record, dir) = resolveDoc(docId: docId, operation: "delete") else {
                 return false
             }
             var st = stat()
             guard fstatat(dir.fd, record.name, &st, AT_SYMLINK_NOFOLLOW) == 0 else {
+                posixFailure("fstatat(delete)", code: errno)
                 return false
             }
             // Strictly refuse deleting symlinks, directories, special files, or a different inode.
             guard (st.st_mode & S_IFMT) == S_IFREG,
                   FileIdentity(st) == record.identity
             else {
+                recordFailure("delete(identityMismatch)")
                 return false
             }
             guard unlinkat(dir.fd, record.name, 0) == 0 else {
+                posixFailure("unlinkat(delete)", code: errno)
                 return false
             }
             bestEffortSyncDirectory(dirfd: dir.fd)
@@ -809,12 +912,16 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
 
     public func freeBytes(treeId: String, entries _: [VolumeEntry]) throws -> Int64? {
         let (root, _, dir) = try resolveMount(treeId: treeId)
-        return Self.queryCapacity(at: root, dirfd: dir.fd).availableBytes
+        return Self.queryCapacity(at: root, dirfd: dir.fd) {
+            posixFailure("fstatfs(capacity)", code: $0)
+        }.availableBytes
     }
 
     public func totalBytes(treeId: String, entries _: [VolumeEntry]) throws -> Int64? {
         let (root, _, dir) = try resolveMount(treeId: treeId)
-        return Self.queryCapacity(at: root, dirfd: dir.fd).totalBytes
+        return Self.queryCapacity(at: root, dirfd: dir.fd) {
+            posixFailure("fstatfs(capacity)", code: $0)
+        }.totalBytes
     }
 
     public func readSystemFile(treeId: String, relativePath: String) throws -> Data? {
@@ -835,7 +942,10 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
                 return nil
             }
             var st = stat()
-            guard fstatat(currentFd, matchedName, &st, AT_SYMLINK_NOFOLLOW) == 0 else { return nil }
+            guard fstatat(currentFd, matchedName, &st, AT_SYMLINK_NOFOLLOW) == 0 else {
+                posixFailure("fstatat(readSystemFile)", code: errno)
+                return nil
+            }
             let fileType = st.st_mode & S_IFMT
             // Strictly refuse symlinks anywhere in `system/`.
             guard fileType != S_IFLNK else { return nil }
@@ -843,11 +953,17 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
                 guard fileType == S_IFREG else { return nil }
                 guard Int64(st.st_size) <= Int64(PendingTapRequests.maxLogBytes) else { return nil }
                 let fd = openAtRetryingEINTR(currentFd, matchedName, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
-                guard fd >= 0 else { return nil }
+                guard fd >= 0 else {
+                    posixFailure("openat(readSystemFile)", code: errno)
+                    return nil
+                }
                 defer { _ = close(fd) }
                 var openStat = stat()
-                guard fstat(fd, &openStat) == 0,
-                      (openStat.st_mode & S_IFMT) == S_IFREG,
+                guard fstat(fd, &openStat) == 0 else {
+                    posixFailure("fstat(readSystemFile)", code: errno)
+                    return nil
+                }
+                guard (openStat.st_mode & S_IFMT) == S_IFREG,
                       Int64(openStat.st_size) <= Int64(PendingTapRequests.maxLogBytes)
                 else { return nil }
                 let limit = PendingTapRequests.maxLogBytes
@@ -860,7 +976,9 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
                         return read(fd, base.advanced(by: total), remaining)
                     }
                     if n < 0 {
-                        if errno == EINTR { continue }
+                        let err = errno
+                        if err == EINTR { continue }
+                        posixFailure("read(systemFile)", code: err)
                         return nil
                     }
                     if n == 0 { break }
@@ -871,7 +989,10 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
             } else {
                 guard fileType == S_IFDIR else { return nil }
                 let nextFd = openAtRetryingEINTR(currentFd, matchedName, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-                guard nextFd >= 0 else { return nil }
+                guard nextFd >= 0 else {
+                    posixFailure("openat(readSystemFile directory)", code: errno)
+                    return nil
+                }
                 ownedFds.append(nextFd)
                 currentFd = nextFd
             }
@@ -881,6 +1002,18 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
 
     // MARK: - Helpers
 
+    // Keep diagnostic context limited to fixed operation names and POSIX error codes.
+    private func recordFailure(_ summary: String) {
+        state.withLock { $0.lastError = summary }
+    }
+
+    @discardableResult
+    private func posixFailure(_ operation: String, code: Int32) -> PosixVolumeError {
+        let failure = PosixVolumeError.posixFailure(operation: operation, code: code)
+        recordFailure(failure.localizedDescription)
+        return failure
+    }
+
     private static func isUnsupportedNoCacheErrno(_ code: Int32) -> Bool {
         code == ENOTSUP
     }
@@ -888,7 +1021,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
     private func filesystemInfo(dirfd: Int32) throws -> (typeName: String, flags: UInt32) {
         var sfs = statfs()
         guard fstatfs(dirfd, &sfs) == 0 else {
-            throw PosixVolumeError.posixFailure(operation: "fstatfs(renameFallback)", code: errno)
+            throw posixFailure("fstatfs", code: errno)
         }
         let realType = withUnsafePointer(to: &sfs.f_fstypename) { ptr in
             ptr.withMemoryRebound(to: CChar.self, capacity: Int(MFSTYPENAMELEN)) {
@@ -921,10 +1054,11 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
                 return (nil, err)
             }
             var st = stat()
-            guard fstat(fd, &st) == 0, (st.st_mode & S_IFMT) == S_IFDIR else {
-                let err = errno
+            let statResult = fstat(fd, &st)
+            guard statResult == 0, (st.st_mode & S_IFMT) == S_IFDIR else {
+                let err = statResult == 0 ? ENOTDIR : errno
                 _ = close(fd)
-                return (nil, err == 0 ? ENOTDIR : err)
+                return (nil, err)
             }
             return (PinnedDirectory(fd: fd), nil)
         }
@@ -936,10 +1070,11 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
                 return (mount.rootURL, mount.token, dir)
             }
             let err = mount.openErrno ?? ENOTDIR
+            let failure = posixFailure("open(root)", code: err)
             if err == ENOTDIR || err == ELOOP || err == ENOENT {
                 throw PosixVolumeError.notADirectory(mount.rootURL.path)
             }
-            throw PosixVolumeError.posixFailure(operation: "open(root)", code: err)
+            throw failure
         }
 
         let implicit: (URL, String)?
@@ -954,15 +1089,17 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         }
 
         guard let (url, token) = implicit else {
+            recordFailure("resolveMount(unknownTree)")
             throw PosixVolumeError.unknownTree(treeId)
         }
         let (dir, openErr) = Self.openPinnedDirectory(at: url)
         guard let dir else {
             let err = openErr ?? ENOTDIR
+            let failure = posixFailure("open(root)", code: err)
             if err == ENOTDIR || err == ELOOP || err == ENOENT {
                 throw PosixVolumeError.notADirectory(url.path)
             }
-            throw PosixVolumeError.posixFailure(operation: "open(root)", code: err)
+            throw failure
         }
         return state.withLock { s in
             if let existing = s.mounts[treeId], let existingDir = existing.dir {
@@ -982,13 +1119,16 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         return docId
     }
 
-    private func resolveDoc(docId: String) -> (DocRecord, PinnedDirectory)? {
+    private func resolveDoc(docId: String, operation: String) -> (DocRecord, PinnedDirectory)? {
         state.withLock { s in
             guard let record = s.docs[docId],
                   let mount = s.mounts[record.treeId],
                   mount.token == record.mountToken,
                   let dir = mount.dir
-            else { return nil }
+            else {
+                s.lastError = "\(operation)(identityMismatch)"
+                return nil
+            }
             return (record, dir)
         }
     }
@@ -1011,17 +1151,22 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         // directory scans never share a seek cursor or traverse paths from `/`.
         let scanFd = openAtRetryingEINTR(dirfd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard scanFd >= 0 else {
-            throw PosixVolumeError.posixFailure(operation: "openat(.)", code: errno)
+            throw posixFailure("openat(.)", code: errno)
         }
         guard let dir = fdopendir(scanFd) else {
             let err = errno
             _ = close(scanFd)
-            throw PosixVolumeError.posixFailure(operation: "fdopendir", code: err)
+            throw posixFailure("fdopendir", code: err)
         }
         defer { _ = closedir(dir) }
 
         var names: [String] = []
-        while let direntPtr = readdir(dir) {
+        while true {
+            errno = 0
+            guard let direntPtr = readdir(dir) else {
+                if errno != 0 { posixFailure("readdir", code: errno) }
+                break
+            }
             let name = withUnsafePointer(to: &direntPtr.pointee.d_name) { namePtr in
                 namePtr.withMemoryRebound(to: CChar.self, capacity: Int(MAXNAMLEN) + 1) {
                     String(cString: $0)
@@ -1033,12 +1178,13 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         return names
     }
 
-    private func validatePlainFilename(_ name: String) throws {
+    private func validatePlainFilename(_ name: String, operation: String) throws {
         guard !name.isEmpty,
               name != ".",
               name != "..",
               name.unicodeScalars.allSatisfy({ $0 != "/" && $0 != "\\" && $0.value != 0 })
         else {
+            recordFailure("\(operation)(invalidFilename)")
             throw PosixVolumeError.invalidFilename(name)
         }
     }
@@ -1094,7 +1240,10 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
     private func bestEffortSyncDirectory(dirfd: Int32) {
         guard dirfd >= 0 else { return }
         while fsync(dirfd) != 0 {
-            if errno != EINTR { break }
+            let err = errno
+            if err == EINTR { continue }
+            if err != EINVAL && err != ENOTSUP { posixFailure("fsync(dir)", code: err) }
+            break
         }
     }
 
@@ -1107,10 +1256,12 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
     private final class PosixFileReader: PenVolumeReader {
         let usedNoCache: Bool
         private var fd: Int32
+        private let onFailure: (String, Int32) -> Void
 
-        init(fd: Int32, usedNoCache: Bool) {
+        init(fd: Int32, usedNoCache: Bool, onFailure: @escaping (String, Int32) -> Void) {
             self.fd = fd
             self.usedNoCache = usedNoCache
+            self.onFailure = onFailure
         }
 
         deinit {
@@ -1129,6 +1280,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
                 if n < 0 {
                     let err = errno
                     if err == EINTR { continue }
+                    onFailure("read", err)
                     throw PosixVolumeError.posixFailure(operation: "read", code: err)
                 }
                 if n == 0 {
@@ -1140,7 +1292,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
 
         func close() {
             if fd >= 0 {
-                _ = Darwin.close(fd)
+                if Darwin.close(fd) != 0 { onFailure("close(read)", errno) }
                 fd = -1
             }
         }

@@ -213,6 +213,7 @@ public final class AppModel {
     private var appliedLibraryRevision: UInt64 = 0
     private var appliedPhoneRevision: UInt64 = 0
     private var appliedTransferRevision: UInt64 = 0
+    private var notifiedFinishedTransferIDs: Set<Int64>
     private var appliedThemeRevision: UInt64 = 0
     private var appliedCatalogLangRevision: UInt64 = 0
     private var appliedCoverOverridesRevision: UInt64 = 0
@@ -412,6 +413,7 @@ public final class AppModel {
         self.phoneState = initialPhone.value
         self.appliedPhoneRevision = initialPhone.revision
         self.transferSnapshot = initialQueue.value
+        self.notifiedFinishedTransferIDs = Set(initialQueue.value.recent.map(\.id))
         self.appliedTransferRevision = initialQueue.revision
         self.themePreference = initialTheme.value
         self.appliedThemeRevision = initialTheme.revision
@@ -1850,7 +1852,7 @@ public final class AppModel {
         bannerIsError = isError
         bannerDismissTask?.cancel()
         bannerDismissTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(4))
+            try? await Task.sleep(for: .seconds(isError ? 8 : 4))
             guard !Task.isCancelled else { return }
             self?.bannerMessage = nil
         }
@@ -1890,14 +1892,26 @@ public final class AppModel {
             phoneState = p.value
         }
         let q = transferQueue.state.snapshotWithRevision()
-        if q.revision >= appliedTransferRevision {
-            appliedTransferRevision = q.revision
-            transferSnapshot = q.value
-        }
+        applyTransferSnapshot(q.value, revision: q.revision)
         let o = library.coverOverrides.revision.snapshotWithRevision()
         if o.revision >= appliedCoverOverridesRevision {
             appliedCoverOverridesRevision = o.revision
             coverOverridesRevision = o.value
+        }
+    }
+
+    private func applyTransferSnapshot(_ snapshot: TransferQueueSnapshot, revision: UInt64) {
+        guard revision > appliedTransferRevision else { return }
+        appliedTransferRevision = revision
+        transferSnapshot = snapshot
+
+        // Recent history is newest-first. If several outcomes arrive together, show the newest
+        // failure so it gets the full banner duration. The history retains the other outcomes.
+        let finished = snapshot.recent.filter { notifiedFinishedTransferIDs.insert($0.id).inserted }
+        if let failed = finished.first(where: { $0.state == .failed }) {
+            showBanner(l10n.transferRecentSubtitle(failed), isError: true)
+        } else if let completed = finished.first(where: { $0.state == .completed && !$0.automatic }) {
+            showBanner(l10n.transferRecentSubtitle(completed))
         }
     }
 
@@ -1948,8 +1962,7 @@ public final class AppModel {
         let qId = transferQueue.state.addRevisionedListener { [weak self] next, rev in
             deliverOnMain {
                 guard let self, rev > self.appliedTransferRevision else { return }
-                self.appliedTransferRevision = rev
-                self.transferSnapshot = next
+                self.applyTransferSnapshot(next, revision: rev)
                 if !next.isBusy {
                     self.retryDeferredReconnectIfReady()
                 }
