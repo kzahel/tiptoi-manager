@@ -159,14 +159,16 @@ requested locale. `saved` and `unchanged` indicate a valid publisher response.
 
 ## Read-only catalog service (D21)
 
-[D21](../decisions.md) adopts `tiptoi.graehlarts.com` as a read-only public
-catalog index. The Python service in [`services/catalog/`](../../services/catalog/README.md)
-can import or poll DE, FR, IT, NL and RU snapshots and serve the latest good
+The [D21](../decisions.md) public catalog index serves v1 JSON at
+`tiptoi.graehlarts.com`. The Python service in [`services/catalog/`](../../services/catalog/README.md)
+imports or polls DE, FR, IT, NL and RU snapshots and serves the latest good
 compiled catalogs through upstream cache misses. Android and iOS use the
-live endpoint ([client behavior](#network-and-local-caches)).
-Direct Ravensburger URLs remain the
-source of audio, covers and on-demand publisher page details. The index
-accepts no accounts or user/pen uploads and has no analytics.
+live endpoint ([client behavior](#network-and-local-caches)). Physical-device
+verification remains open. [Catalog coverage gap](../../gaps/catalog-german-only-and-cover-coverage.md)
+
+Direct Ravensburger URLs remain the source of audio, covers and on-demand
+publisher page details. The index accepts no accounts or user/pen uploads
+and has no analytics.
 
 - `/v1/manifest.json` contains `schemaVersion: 1`, `updatedAt` and the list
   of populated locales with their catalog paths, update times, file and

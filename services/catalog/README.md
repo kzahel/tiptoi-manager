@@ -2,9 +2,12 @@
 
 This service compiles public Ravensburger feeds into versioned metadata JSON.
 It uses the Python 3.11+ standard library and SQLite, and points clients
-directly to publisher downloads and covers. [D21](../../docs/decisions.md)
-designates `tiptoi.graehlarts.com` as the future HTTPS host. Pi deployment
-and Slice 4 mobile wiring are pending. See the [v1 contract](../../docs/topics/book-metadata.md#read-only-catalog-service-d21).
+directly to publisher downloads and covers. Under [D21](../../docs/decisions.md),
+the service runs at `tiptoi.graehlarts.com` and serves v1 JSON to Android
+and iOS. See the [v1 contract](../../docs/topics/book-metadata.md#read-only-catalog-service-d21).
+Physical-device verification remains open and is tracked in the
+[acceptance ledger](../../docs/acceptance.md) and the
+[catalog coverage gap](../../gaps/catalog-german-only-and-cover-coverage.md).
 
 From the repository root:
 
@@ -34,6 +37,9 @@ CSV and GME probe maintenance keep their schedules. `--no-poller` serves the
 database snapshot offline. SIGINT and SIGTERM let in-flight publisher requests
 finish. A second Ctrl-C exits immediately. SQLite uses WAL, so use SQLite's
 backup mechanism or stop the service before copying its data.
+
+When packaging the service from macOS, set `COPYFILE_DISABLE=1` on the
+archiving command to keep AppleDouble `._*` files out of server deployments.
 
 - `/v1/manifest.json` lists populated locales and their catalog paths.
 - `/v1/catalog/<locale>.json` contains playable downloads and publisher
