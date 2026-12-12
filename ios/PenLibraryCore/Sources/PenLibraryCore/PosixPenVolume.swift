@@ -583,8 +583,15 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         }
 
         var closed = false
+        var verifiedForWrite = false
+        var refreshedIdentity = false
         defer {
             if !closed {
+                if verifiedForWrite && !refreshedIdentity {
+                    // Best-effort refresh from the already-verified open descriptor on error/cancel
+                    // so FAT32 first-cluster inode reallocation does not strand the staged .part file.
+                    refreshIdentityFromVerifiedDescriptorBestEffort(fd: fd, docId: docId, expected: record)
+                }
                 _ = close(fd)
             }
         }
@@ -602,6 +609,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
             recordFailure("writeSynced(identityMismatch)")
             throw PosixVolumeError.fileIdentityChanged(record.name)
         }
+        verifiedForWrite = true
 
         while ftruncate(fd, 0) != 0 {
             let err = errno
@@ -669,10 +677,37 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
             s.docs[docId] = current
             s.lastWriteUpdatedInode = inodeChanged
         }
+        refreshedIdentity = true
 
         closed = true
         guard close(fd) == 0 else {
             throw posixFailure("close", code: errno)
+        }
+    }
+
+    private func refreshIdentityFromVerifiedDescriptorBestEffort(fd: Int32, docId: String, expected record: DocRecord) {
+        var postStat = stat()
+        guard fstat(fd, &postStat) == 0,
+              (postStat.st_mode & S_IFMT) == S_IFREG,
+              postStat.st_dev == record.identity.dev
+        else { return }
+        let newIdentity = documentIdentity(postStat)
+        state.withLock { s in
+            guard var current = s.docs[docId],
+                  current.matchesLocation(treeId: record.treeId, mountToken: record.mountToken, name: record.name),
+                  current.identity == record.identity,
+                  s.mounts[record.treeId]?.token == record.mountToken
+            else { return }
+            let inodeChanged = newIdentity != record.identity
+            if inodeChanged {
+                s.docs = s.docs.filter { id, candidate in
+                    id == docId || candidate.identity != newIdentity ||
+                        !candidate.matchesLocation(treeId: record.treeId, mountToken: record.mountToken, name: record.name)
+                }
+            }
+            current.identity = newIdentity
+            s.docs[docId] = current
+            s.lastWriteUpdatedInode = inodeChanged
         }
     }
 

@@ -134,6 +134,26 @@ struct PosixPenVolumeTests {
         #expect(try Data(contentsOf: originalURL) == payload)
     }
 
+    @Test func abortedWriteRefreshesInodeFromVerifiedDescriptorSoStageCleanupSucceeds() throws {
+        let dir = try makeTempDir("posix-abort-write-inode")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let volume = PosixPenVolume(simulatedInode: { $0.st_ino &* 2 &+ ($0.st_size == 0 ? 0 : 1) })
+        volume.mount(treeId: "pen", at: dir)
+        let stage = try volume.createTemp(treeId: "pen", name: ".tiptoi-manager-aborted.part")
+        let stageURL = dir.appendingPathComponent(stage.name)
+
+        #expect(throws: TransferCancelledError.self) {
+            try volume.writeSynced(docId: stage.id) { writeChunk in
+                try writeChunk(Data(repeating: 0xAB, count: 4096))
+                throw TransferCancelledError()
+            }
+        }
+        #expect(volume.readBackDiagnostics.lastWriteUpdatedInode == true)
+        #expect(try volume.delete(docId: stage.id) == true)
+        #expect(!FileManager.default.fileExists(atPath: stageURL.path))
+    }
+
     @Test func debugCleanupRemovesOnlyMatchingRegularRootFilesAndRefusesBusyTransfers() throws {
         let dir = try makeTempDir("posix-debug-cleanup")
         defer { try? FileManager.default.removeItem(at: dir) }
