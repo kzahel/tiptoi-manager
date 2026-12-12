@@ -76,7 +76,10 @@ device:
     commit Apple Team IDs, signing certificates, or device UDIDs.
 - **Non-overwriting rename contract in `PosixPenVolume`:**
   - Pins the volume root directory descriptor (`open(root, O_RDONLY | O_DIRECTORY)`)
-    and binds every handle to `(mountToken, st_dev, st_ino, name)`.
+    and binds every handle to `(mountToken, st_dev, st_ino, name)`. After
+    `fsync`, refreshes the inode from the same verified open file descriptor.
+    The document ID stays stable across the FAT32 first-cluster allocation,
+    so read-back, the pre-rename listing, and rename can verify the same file.
   - Primary atomic primitive: `renameatx_np(..., RENAME_EXCL)` (atomic
     no-replace; refuses `EEXIST` without fallback).
   - Secondary fallback when `RENAME_EXCL` returns `ENOTSUP` or `EINVAL`:
@@ -89,9 +92,11 @@ device:
     `(st_dev, st_ino)` recheck + `renameat`) **only** when both `RENAME_EXCL`
     (`ENOTSUP`/`EINVAL`) and `linkat` (`ENOTSUP`/`EPERM`/`EINVAL`) fail with
     unsupported errors **and** `fstatfs` confirms a non-local mount
-    (`(f_flags & MNT_LOCAL) == 0`) or `msdos`/`exfat` filesystem. Local
-    non-FAT32 mounts fail closed; local `userfs`/`lifs` mounts do not qualify
-    by filesystem name alone.
+    (`(f_flags & MNT_LOCAL) == 0`), an `msdos`/`exfat` filesystem, or a
+    `lifs`/`userfs` filesystem with `(f_flags & MNT_REMOVABLE) != 0`. Local
+    APFS, HFS, and non-removable `lifs`/`userfs` mounts fail closed. A
+    fourth-generation tiptoi pen on iOS 27.2.1 reported
+    `lifs (flags=0x1470121c, local=true, removable=true)`.
 - **iOS 27 SE (`375×667 pt`) verification notes:**
   - Verified on physical iPhone SE (iOS 27.2.1) without a physical pen attached
     (synthetic disposable folder in `Documents/` picked via real
@@ -109,9 +114,12 @@ device:
   the floating tab bar on iOS 26 and later.
 - Pen and More keep transfer history available in the toolbar after the queue
   drains. Failed and manually completed transfers show banners. Debug
-  diagnostics show the mounted filesystem type, flags, and local bit, the
-  latest storage failure without paths or identities, and recent transfer
-  stages and errors.
+  diagnostics show the mounted filesystem type, flags, local and removable
+  bits, whether the last synced write refreshed the inode, the latest storage
+  failure without paths or identities, and recent transfer stages and errors.
+  Debug builds also count orphaned `.tiptoi-manager-*.part` regular files in
+  the connected pen root. The explicit cleanup button removes those files
+  while transfers are idle and reports the number removed.
 - **Remaining physical-pen checks:** Run `PenLibraryApp` end-to-end against a
   physical 4th-gen tiptoi pen over powered Lightning-to-USB-3 (and optionally
   USB-C iPhone/iPad) to confirm external FAT32/`userfsd` rename fallback,

@@ -27,7 +27,7 @@ struct PosixPenVolumeTests {
             "The pen volume is not an accessible directory.")
     }
 
-    @Test func filesystemSummaryReportsTypeFlagsAndLocalBitForMountedVolume() throws {
+    @Test func filesystemSummaryReportsTypeFlagsLocalAndRemovableBits() throws {
         let dir = try makeTempDir("posix-filesystem-summary")
         defer { try? FileManager.default.removeItem(at: dir) }
 
@@ -42,9 +42,142 @@ struct PosixPenVolumeTests {
         }
         let flags = String(info.f_flags, radix: 16)
         let isLocal = (info.f_flags & UInt32(MNT_LOCAL)) != 0
-        #expect(volume.volumeFilesystemSummary(treeId: "pen") == "\(typeName) (flags=0x\(flags), local=\(isLocal))")
+        let isRemovable = (info.f_flags & UInt32(MNT_REMOVABLE)) != 0
+        #expect(volume.volumeFilesystemSummary(treeId: "pen") ==
+            "\(typeName) (flags=0x\(flags), local=\(isLocal), removable=\(isRemovable))")
         #expect(volume.readBackDiagnostics.lastError == nil)
+
+        #if DEBUG
+        let lifsVolume = PosixPenVolume(forceFilesystemTypeName: "lifs", forceMountFlags: 0x1470121c)
+        lifsVolume.mount(treeId: "pen", at: dir)
+        #expect(lifsVolume.volumeFilesystemSummary(treeId: "pen") ==
+            "lifs (flags=0x1470121c, local=true, removable=true)")
+        #endif
     }
+
+    #if DEBUG
+    @Test func firstWriteInodeChangePreservesStageIdentityThroughReadBackListAndRename() throws {
+        let dir = try makeTempDir("posix-first-write")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        // Model a synthetic inode for empty files and a cluster inode for nonempty files.
+        let volume = PosixPenVolume(simulatedInode: { $0.st_ino &* 2 &+ ($0.st_size == 0 ? 0 : 1) })
+        volume.mount(treeId: "pen", at: dir)
+        let stage = try volume.createTemp(treeId: "pen", name: ".tiptoi-manager-first-write.part")
+        let payload = InMemoryPenVolume.gme(productId: 42, size: 64 * 1024)
+        try volume.writeSynced(docId: stage.id) { writeChunk in
+            try writeChunk(payload)
+            // A list during the write can observe the cluster inode before the descriptor is synced.
+            _ = try volume.list(treeId: "pen")
+        }
+        #expect(volume.readBackDiagnostics.lastWriteUpdatedInode == true)
+
+        let reader = try #require(try volume.openRead(docId: stage.id, bypassCache: true))
+        do {
+            defer { reader.close() }
+            #expect(reader.usedNoCache)
+            var readBack = Data()
+            while let chunk = try reader.read(maxBytes: 32 * 1024) {
+                readBack.append(chunk)
+            }
+            #expect(readBack == payload)
+        }
+        #expect(volume.readBackDiagnostics.noCacheAttempts == 1)
+
+        let listed = try #require(try volume.list(treeId: "pen").first)
+        #expect(listed.name == stage.name)
+        #expect(listed.id == stage.id)
+        let renamed = try #require(try volume.rename(docId: stage.id, newName: "Verified.gme"))
+        #expect(renamed.id == stage.id)
+        #expect(try Data(contentsOf: dir.appendingPathComponent(renamed.name)) == payload)
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent(stage.name).path))
+    }
+
+    @Test(arguments: [false, true])
+    func replacedStageIsRefusedAfterInodeRefresh(swapDuringWrite: Bool) throws {
+        let dir = try makeTempDir("posix-first-write-swap")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let volume = PosixPenVolume(simulatedInode: { $0.st_ino &* 2 &+ ($0.st_size == 0 ? 0 : 1) })
+        volume.mount(treeId: "pen", at: dir)
+        let stage = try volume.createTemp(treeId: "pen", name: ".tiptoi-manager-swapped.part")
+        let stageURL = dir.appendingPathComponent(stage.name)
+        let originalURL = dir.appendingPathComponent("original.part")
+        let payload = InMemoryPenVolume.gme(productId: 42, size: 64 * 1024)
+        let replacement = Data("external replacement".utf8)
+        func swapStage() throws {
+            // Leave the original inode allocated to guarantee a distinct replacement inode.
+            try FileManager.default.moveItem(at: stageURL, to: originalURL)
+            try replacement.write(to: stageURL)
+        }
+
+        try volume.writeSynced(docId: stage.id) { writeChunk in
+            try writeChunk(payload)
+            if swapDuringWrite { try swapStage() }
+        }
+        if !swapDuringWrite { try swapStage() }
+        #expect(volume.readBackDiagnostics.lastWriteUpdatedInode == true)
+        #expect(try volume.openRead(docId: stage.id, bypassCache: true) == nil)
+        #expect(volume.readBackDiagnostics.noCacheAttempts == 0)
+        #expect(volume.readBackDiagnostics.lastError == "openRead(identityMismatch)")
+
+        let entries = try volume.list(treeId: "pen")
+        let listed = try #require(entries.first(where: { $0.name == stage.name }))
+        #expect(listed.id != stage.id)
+        #expect(!entries.contains(where: { $0.id == stage.id && $0.name == stage.name }))
+        #expect(try volume.rename(docId: stage.id, newName: "Refused.gme") == nil)
+        #expect(volume.readBackDiagnostics.lastError == "rename(identityMismatch)")
+        #expect(try volume.delete(docId: stage.id) == false)
+        #expect(volume.readBackDiagnostics.lastError == "delete(identityMismatch)")
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("Refused.gme").path))
+        #expect(try Data(contentsOf: stageURL) == replacement)
+        #expect(try Data(contentsOf: originalURL) == payload)
+    }
+
+    @Test func debugCleanupRemovesOnlyMatchingRegularRootFilesAndRefusesBusyTransfers() throws {
+        let dir = try makeTempDir("posix-debug-cleanup")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let volume = PosixPenVolume()
+        volume.mount(treeId: "pen", at: dir)
+        let token = try #require(volume.mountToken(for: "pen"))
+        let orphans = [".tiptoi-manager-first.part", ".tiptoi-manager-second.part"]
+        let keep = [
+            ".tiptoi.log", "Book.gme", ".tiptoi-manager-book.gme", "unrelated.part",
+            ".TIPTOI-manager-uppercase-prefix.part", ".tiptoi-manager-uppercase-suffix.PART",
+        ]
+        let bytes = Data("disposable fixture".utf8)
+        for name in orphans + keep { try bytes.write(to: dir.appendingPathComponent(name)) }
+
+        let link = dir.appendingPathComponent(".tiptoi-manager-link.part")
+        let book = dir.appendingPathComponent("Book.gme")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: book)
+        let subdir = dir.appendingPathComponent(".tiptoi-manager-directory.part", isDirectory: true)
+        try FileManager.default.createDirectory(at: subdir, withIntermediateDirectories: false)
+        let nested = subdir.appendingPathComponent(".tiptoi-manager-nested.part")
+        try bytes.write(to: nested)
+
+        #expect(try volume.debugOrphanedStagingFileCount(treeId: "pen", mountToken: token) == 2)
+        #expect(throws: PosixPenVolume.DebugStagingCleanupError.busy) {
+            _ = try volume.debugRemoveOrphanedStagingFiles(treeId: "pen", mountToken: token) { true }
+        }
+        #expect(throws: PosixVolumeError.unknownTree("pen")) {
+            _ = try volume.debugRemoveOrphanedStagingFiles(treeId: "pen", mountToken: "stale") { false }
+        }
+        #expect(try volume.debugOrphanedStagingFileCount(treeId: "pen", mountToken: token) == 2)
+
+        #expect(try volume.debugRemoveOrphanedStagingFiles(treeId: "pen", mountToken: token) { false } == 2)
+        #expect(try volume.debugOrphanedStagingFileCount(treeId: "pen", mountToken: token) == 0)
+        for name in orphans {
+            #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent(name).path))
+        }
+        for name in keep {
+            #expect(try Data(contentsOf: dir.appendingPathComponent(name)) == bytes)
+        }
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == book.path)
+        #expect(try Data(contentsOf: nested) == bytes)
+    }
+    #endif
 
     @Test func diagnosticsKeepLatestRefusalAndErrnoAcrossSuccessfulOperations() throws {
         let dir = try makeTempDir("posix-last-error")
@@ -112,6 +245,7 @@ struct PosixPenVolumeTests {
             _ = try volume.createTemp(treeId: "pen", name: ".TIPTOI-MANAGER-ABC.PART")
         }
 
+        #expect(volume.readBackDiagnostics.lastWriteUpdatedInode == nil)
         // Write chunks + fsync
         let payload = InMemoryPenVolume.gme(productId: 42, size: 128 * 1024)
         try volume.writeSynced(docId: stage.id) { writeChunk in
@@ -119,6 +253,8 @@ struct PosixPenVolumeTests {
             try writeChunk(payload.prefix(half))
             try writeChunk(payload.suffix(payload.count - half))
         }
+
+        #expect(volume.readBackDiagnostics.lastWriteUpdatedInode == false)
 
         // Read back with F_NOCACHE enabled
         let reader = try #require(try volume.openRead(docId: stage.id, bypassCache: true))
@@ -445,12 +581,14 @@ struct PosixPenVolumeTests {
             #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent(".tiptoi-manager-linkat-ok-\(fallbackErrno).part").path))
         }
 
-        // 3. Local non-FAT32 mounts (real APFS, or local userfs with MNT_LOCAL) MUST FAIL CLOSED
-        //    when both RENAME_EXCL and linkat return ENOTSUP/EINVAL/EPERM.
+        // 3. Ineligible local mounts fail closed when both atomic primitives are unsupported.
         for (fallbackErrno, linkErrno, fsType, flags) in [
             (ENOTSUP, ENOTSUP, nil as String?, nil as UInt32?),
             (EINVAL, EPERM, nil as String?, nil as UInt32?),
             (ENOTSUP, ENOTSUP, "userfs", UInt32(MNT_LOCAL)),
+            (ENOTSUP, ENOTSUP, "lifs", UInt32(MNT_LOCAL)),
+            (ENOTSUP, ENOTSUP, "hfs", UInt32(MNT_LOCAL)),
+            (ENOTSUP, ENOTSUP, "apfs", UInt32(MNT_LOCAL | MNT_REMOVABLE)),
         ] {
             let localFailClosed = PosixPenVolume(
                 forceRenameExclErrno: fallbackErrno,
@@ -469,13 +607,15 @@ struct PosixPenVolumeTests {
             #expect(try localFailClosed.delete(docId: stage.id) == true)
         }
 
-        // 4. Simulated external FAT32/exFAT or non-local removable mounts ((f_flags & MNT_LOCAL) == 0)
-        //    when BOTH RENAME_EXCL and linkat are unsupported use the NSFileCoordinator-wrapped guarded fallback.
+        // 4. FAT, non-local, and removable lifs/userfs mounts can use the coordinated fallback
+        //    when both atomic primitives are unsupported.
         for (fsType, fallbackErrno, linkErrno, flags) in [
             ("msdos", ENOTSUP, ENOTSUP, nil as UInt32?),
             ("exfat", EINVAL, EPERM, nil as UInt32?),
             ("userfs", EINVAL, ENOTSUP, UInt32(0)),
             ("lifs", ENOTSUP, EINVAL, UInt32(0)),
+            ("lifs", ENOTSUP, ENOTSUP, UInt32(MNT_LOCAL | MNT_REMOVABLE)),
+            ("userfs", ENOTSUP, ENOTSUP, UInt32(MNT_LOCAL | MNT_REMOVABLE)),
         ] {
             let fat32Volume = PosixPenVolume(
                 forceRenameExclErrno: fallbackErrno,
@@ -484,11 +624,12 @@ struct PosixPenVolumeTests {
                 forceMountFlags: flags
             )
             fat32Volume.mount(treeId: "pen", at: dir)
-            let stage = try fat32Volume.createTemp(treeId: "pen", name: ".tiptoi-manager-\(fsType)-\(fallbackErrno).part")
+            let suffix = "\(fsType)-\(fallbackErrno)-\(flags ?? 0)"
+            let stage = try fat32Volume.createTemp(treeId: "pen", name: ".tiptoi-manager-\(suffix).part")
             try fat32Volume.writeSynced(docId: stage.id) { try $0(payload2) }
             #expect(try fat32Volume.rename(docId: stage.id, newName: "Alpha.gme") == nil)
             #expect(try fat32Volume.rename(docId: stage.id, newName: "aLpHa.GME") == nil)
-            let targetName = "Beta-\(fsType)-\(fallbackErrno).gme"
+            let targetName = "Beta-\(suffix).gme"
             let renamed = try #require(try fat32Volume.rename(docId: stage.id, newName: targetName))
             #expect(renamed.name == targetName)
             #expect(fat32Volume.readBackDiagnostics.renameUsedExclusivePrimitive == false)

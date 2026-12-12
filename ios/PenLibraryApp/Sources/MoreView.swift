@@ -440,6 +440,13 @@ private struct LocalGmeImportSheet: View {
 #if DEBUG
 public struct DebugDiagnosticsView: View {
     @Environment(AppModel.self) private var model
+    @State private var stagingScanResult: (scan: StagingScan, count: Int?)?
+
+    private struct StagingScan: Equatable {
+        let connectionId: String
+        let connectionEpoch: UInt64
+        let isBusy: Bool
+    }
 
     public init() {}
 
@@ -449,6 +456,12 @@ public struct DebugDiagnosticsView: View {
         }
         let diag = model.posixVolume.readBackDiagnostics
         let stats = model.usageStats.snapshot
+        let scan = StagingScan(
+            connectionId: model.sessionState.connectionId,
+            connectionEpoch: model.sessionState.connectionEpoch,
+            isBusy: model.transferSnapshot.isBusy || model.isScanningPen || model.hasActiveRealOperations
+        )
+        let orphanedStagingFileCount = stagingScanResult.flatMap { $0.scan == scan ? $0.count : nil }
         List {
             Section("Synthetic POSIX Pen (All Safety Invariants Active)") {
                 Button("Mount Synthetic Pen") {
@@ -462,8 +475,11 @@ public struct DebugDiagnosticsView: View {
                 .accessibilityIdentifier("debug.unmountSyntheticPen")
             }
 
-            Section("POSIX F_NOCACHE & Rename Diagnostics") {
+            .disabled(model.isCleaningOrphanedStagingFiles)
+
+            Section("POSIX Write, F_NOCACHE & Rename Diagnostics") {
                 LabeledContent("Volume FS", value: volumeFS ?? "unavailable")
+                LabeledContent("Write refreshed inode", value: diag.lastWriteUpdatedInode.map(String.init) ?? "n/a")
                 LabeledContent("F_NOCACHE attempts", value: "\(diag.noCacheAttempts)")
                 LabeledContent("F_NOCACHE successes", value: "\(diag.noCacheSuccesses)")
                 LabeledContent("Last used F_NOCACHE", value: diag.lastReadUsedNoCache.map(String.init) ?? "n/a")
@@ -472,6 +488,17 @@ public struct DebugDiagnosticsView: View {
                 LabeledContent("Exclusive finalization used", value: diag.renameUsedExclusivePrimitive.map(String.init) ?? "n/a")
                 LabeledContent("linkat fallback used", value: diag.lastRenameUsedLinkAt.map(String.init) ?? "n/a")
                 LabeledContent("Coordinated fallback used", value: diag.lastRenameFallbackUsedCoordinator.map(String.init) ?? "n/a")
+            }
+
+            Section("Orphaned staging files") {
+                LabeledContent("Matching files", value: orphanedStagingFileCount.map(String.init) ?? "unavailable")
+                Button("Clean orphaned .tiptoi-manager-*.part files", role: .destructive) {
+                    model.cleanDebugOrphanedStagingFiles(
+                        connectionId: scan.connectionId,
+                        connectionEpoch: scan.connectionEpoch
+                    )
+                }
+                .disabled(scan.isBusy || (orphanedStagingFileCount ?? 0) == 0)
             }
 
             Section("Recent Transfers") {
@@ -505,6 +532,13 @@ public struct DebugDiagnosticsView: View {
                 LabeledContent("Removals OK", value: "\(stats.removeSuccessCount)")
                 LabeledContent("Saved bookmarks", value: "\(model.bookmarks.all.count)")
             }
+        }
+        .task(id: scan) {
+            stagingScanResult = nil
+            guard !scan.isBusy else { return }
+            let count = await model.debugOrphanedStagingFileCount()
+            guard !Task.isCancelled else { return }
+            stagingScanResult = (scan, count)
         }
         .navigationTitle("Debug Diagnostics")
         .navigationBarTitleDisplayMode(.inline)

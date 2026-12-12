@@ -32,12 +32,13 @@ public struct VolumeCapacityReport: Equatable, Hashable, Sendable {
     }
 }
 
-/// Diagnostic counters recorded by `PosixPenVolume` for `F_NOCACHE` read-back and atomic rename verification, plus the latest storage failure.
+/// Diagnostics for synced writes, `F_NOCACHE` read-back, rename verification, and the latest storage failure.
 public struct PosixReadBackDiagnostics: Equatable, Hashable, Sendable {
     public let noCacheAttempts: Int
     public let noCacheSuccesses: Int
     public let lastReadUsedNoCache: Bool?
     public let lastNoCacheErrno: Int32?
+    public let lastWriteUpdatedInode: Bool?
     public let renameUsedExclusivePrimitive: Bool?
     public let lastRenameUsedLinkAt: Bool?
     public let lastRenameFallbackUsedCoordinator: Bool?
@@ -51,12 +52,14 @@ public struct PosixReadBackDiagnostics: Equatable, Hashable, Sendable {
         renameUsedExclusivePrimitive: Bool? = nil,
         lastRenameUsedLinkAt: Bool? = nil,
         lastRenameFallbackUsedCoordinator: Bool? = nil,
-        lastError: String? = nil
+        lastError: String? = nil,
+        lastWriteUpdatedInode: Bool? = nil
     ) {
         self.noCacheAttempts = noCacheAttempts
         self.noCacheSuccesses = noCacheSuccesses
         self.lastReadUsedNoCache = lastReadUsedNoCache
         self.lastNoCacheErrno = lastNoCacheErrno
+        self.lastWriteUpdatedInode = lastWriteUpdatedInode
         self.renameUsedExclusivePrimitive = renameUsedExclusivePrimitive
         self.lastRenameUsedLinkAt = lastRenameUsedLinkAt
         self.lastRenameFallbackUsedCoordinator = lastRenameFallbackUsedCoordinator
@@ -127,7 +130,8 @@ public final class PosixLocalStorageOps: LocalStorageOps, @unchecked Sendable {
 /// - Pins the volume root directory descriptor (`open(root, O_RDONLY | O_DIRECTORY)`) and executes
 ///   `openat`/`fstatat`/`renameatx_np`/`unlinkat` strictly relative to the pinned `dirfd`.
 /// - Binds every document ID to `(mountToken, st_dev, st_ino, name)` and re-verifies file identity
-///   before truncating, reading, finalizing rename, or deleting.
+///   before truncating, reading, finalizing rename, or deleting. A synced write refreshes the inode
+///   from the same verified descriptor to account for FAT32 first-cluster allocation.
 /// - Capacity via `URLResourceKey.volumeTotalCapacityKey` + `volumeAvailableCapacityKey`
 ///   cross-checked with POSIX `fstatfs`/`statfs` (never `volumeAvailableCapacityForImportantUsageKey`).
 /// - Exclusive staging via `openat(..., O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o644)` + `fsync(fd)`.
@@ -137,10 +141,9 @@ public final class PosixLocalStorageOps: LocalStorageOps, @unchecked Sendable {
 ///   (refusing `EEXIST` without fallback). When `RENAME_EXCL` returns `ENOTSUP` or `EINVAL`, tries
 ///   atomic `linkat` + `unlinkat` (atomic `EEXIST` refusal on any filesystem including APFS).
 ///   Only when BOTH `RENAME_EXCL` and `linkat` fail with unsupported errors AND `fstatfs` confirms a
-///   non-local mount (`(f_flags & MNT_LOCAL) == 0`) or `msdos`/`exfat` filesystem, falls back under
-///   `mutationLock` + `NSFileCoordinator` after `fstatat(ENOENT)`, case-insensitive scan, and stage
-///   `(st_dev, st_ino)` recheck (local non-FAT32 mounts fail closed; local `userfs`/`lifs` mounts do
-///   not qualify by name alone).
+///   non-local mount, `msdos`/`exfat` filesystem, or `lifs`/`userfs` with `MNT_REMOVABLE` set,
+///   falls back under `mutationLock` + `NSFileCoordinator` after `fstatat(ENOENT)`, a case-insensitive
+///   scan, and a stage `(st_dev, st_ino)` recheck. Other local mounts fail closed.
 public final class PosixPenVolume: PenVolume, @unchecked Sendable {
     private final class PinnedDirectory: @unchecked Sendable {
         let fd: Int32
@@ -164,9 +167,9 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         let dev: dev_t
         let ino: ino_t
 
-        init(_ st: stat) {
+        init(_ st: stat, inode: ino_t? = nil) {
             self.dev = st.st_dev
-            self.ino = st.st_ino
+            self.ino = inode ?? st.st_ino
         }
     }
 
@@ -182,6 +185,10 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         let mountToken: String
         var name: String
         var identity: FileIdentity
+
+        func matchesLocation(treeId: String, mountToken: String, name: String) -> Bool {
+            self.treeId == treeId && self.mountToken == mountToken && self.name.rawScalarEqual(name)
+        }
     }
 
     private struct State {
@@ -191,6 +198,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         var noCacheSuccesses: Int = 0
         var lastReadUsedNoCache: Bool? = nil
         var lastNoCacheErrno: Int32? = nil
+        var lastWriteUpdatedInode: Bool? = nil
         var renameUsedExclusivePrimitive: Bool? = nil
         var lastRenameUsedLinkAt: Bool? = nil
         var lastRenameFallbackUsedCoordinator: Bool? = nil
@@ -211,6 +219,9 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
     private let forceMountFlags: UInt32?
     private let onAfterConflictScanBeforeSourceStat: (@Sendable () -> Void)?
     private let onBeforePostRenameStat: (@Sendable () -> Void)?
+    #if DEBUG
+    private let simulatedInode: (@Sendable (stat) -> ino_t)?
+    #endif
 
     /// - Parameters:
     ///   - forceNoCacheErrno: Test-only hook to simulate `fcntl(F_NOCACHE)` returning an errno (e.g. `ENOTSUP` or `EIO`).
@@ -237,7 +248,8 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         forceFilesystemTypeName: String? = nil,
         forceMountFlags: UInt32? = nil,
         onAfterConflictScanBeforeSourceStat: (@Sendable () -> Void)? = nil,
-        onBeforePostRenameStat: (@Sendable () -> Void)? = nil
+        onBeforePostRenameStat: (@Sendable () -> Void)? = nil,
+        simulatedInode: (@Sendable (stat) -> ino_t)? = nil
     ) {
         self.forceNoCacheErrno = forceNoCacheErrno
         self.forceRenameExclErrno = forceRenameExclErrno
@@ -246,6 +258,9 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         self.forceMountFlags = forceMountFlags
         self.onAfterConflictScanBeforeSourceStat = onAfterConflictScanBeforeSourceStat
         self.onBeforePostRenameStat = onBeforePostRenameStat
+        #if DEBUG
+        self.simulatedInode = simulatedInode
+        #endif
     }
 
     deinit {
@@ -265,12 +280,13 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
                 renameUsedExclusivePrimitive: s.renameUsedExclusivePrimitive,
                 lastRenameUsedLinkAt: s.lastRenameUsedLinkAt,
                 lastRenameFallbackUsedCoordinator: s.lastRenameFallbackUsedCoordinator,
-                lastError: s.lastError
+                lastError: s.lastError,
+                lastWriteUpdatedInode: s.lastWriteUpdatedInode
             )
         }
     }
 
-    /// Read-only filesystem summary (`f_fstypename`, `f_flags`, `MNT_LOCAL`) for a mounted `treeId`.
+    /// Read-only filesystem type, flags, local bit, and removable bit for a mounted `treeId`.
     public func volumeFilesystemSummary(treeId: String) -> String? {
         guard let dir = state.withLock({ $0.mounts[treeId]?.dir }),
               let info = try? filesystemInfo(dirfd: dir.fd, recordDiagnostic: false)
@@ -278,8 +294,9 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
             return nil
         }
         let isLocal = (info.flags & UInt32(MNT_LOCAL)) != 0
+        let isRemovable = (info.flags & UInt32(MNT_REMOVABLE)) != 0
         let flagsHex = String(info.flags, radix: 16)
-        return "\(info.typeName) (flags=0x\(flagsHex), local=\(isLocal))"
+        return "\(info.typeName) (flags=0x\(flagsHex), local=\(isLocal), removable=\(isRemovable))"
     }
 
     /// Registers and pins a mounted pen root directory under `treeId`. Re-mounting under the same `treeId`
@@ -456,7 +473,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
             return nil
         }
         guard (st.st_mode & S_IFMT) == S_IFREG,
-              FileIdentity(st) == record.identity
+              documentIdentity(st) == record.identity
         else {
             _ = close(fd)
             recordFailure("openRead(identityMismatch)")
@@ -581,7 +598,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
             recordFailure("writeSynced(identityMismatch)")
             throw PosixVolumeError.notARegularFile(record.name)
         }
-        guard FileIdentity(st) == record.identity else {
+        guard documentIdentity(st) == record.identity else {
             recordFailure("writeSynced(identityMismatch)")
             throw PosixVolumeError.fileIdentityChanged(record.name)
         }
@@ -620,6 +637,39 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
             throw posixFailure("fsync", code: err)
         }
 
+        // FAT32 can assign a new inode when the first cluster is allocated. Only the
+        // descriptor we verified before truncating can authorize this identity change.
+        var postStat = stat()
+        guard fstat(fd, &postStat) == 0 else {
+            throw posixFailure("fstat(afterWrite)", code: errno)
+        }
+        guard (postStat.st_mode & S_IFMT) == S_IFREG, postStat.st_dev == record.identity.dev else {
+            recordFailure("writeSynced(identityMismatch)")
+            throw PosixVolumeError.fileIdentityChanged(record.name)
+        }
+        let newIdentity = documentIdentity(postStat)
+        try state.withLock { s in
+            guard var current = s.docs[docId],
+                  current.matchesLocation(treeId: record.treeId, mountToken: record.mountToken, name: record.name),
+                  current.identity == record.identity,
+                  s.mounts[record.treeId]?.token == record.mountToken
+            else {
+                s.lastError = "writeSynced(identityMismatch)"
+                throw PosixVolumeError.fileIdentityChanged(record.name)
+            }
+            let inodeChanged = newIdentity != record.identity
+            if inodeChanged {
+                // A concurrent list may have seen the new inode before fsync completed.
+                s.docs = s.docs.filter { id, candidate in
+                    id == docId || candidate.identity != newIdentity ||
+                        !candidate.matchesLocation(treeId: record.treeId, mountToken: record.mountToken, name: record.name)
+                }
+            }
+            current.identity = newIdentity
+            s.docs[docId] = current
+            s.lastWriteUpdatedInode = inodeChanged
+        }
+
         closed = true
         guard close(fd) == 0 else {
             throw posixFailure("close", code: errno)
@@ -653,7 +703,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
                 return nil
             }
             guard (srcStat.st_mode & S_IFMT) == S_IFREG,
-                  FileIdentity(srcStat) == record.identity
+                  documentIdentity(srcStat) == record.identity
             else {
                 recordFailure("rename(identityMismatch)")
                 return nil
@@ -725,9 +775,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
                     return nil
                 } else if linkErr == ENOTSUP || linkErr == EPERM || linkErr == EINVAL {
                     // Step 2: Hard links are unsupported by this filesystem (e.g. FAT32/exFAT/userfs).
-                    // Allow the coordinated fallback ONLY when fstatfs confirms a non-local/removable
-                    // mount ((f_flags & MNT_LOCAL) == 0) or an explicit msdos/exfat filesystem.
-                    // Local non-FAT32 filesystems MUST fail closed.
+                    // Require a non-local mount, msdos/exfat, or removable lifs/userfs.
                     guard try isEligibleForCoordinatedFat32Fallback(dirfd: dir.fd) else {
                         throw posixFailure("renameatx_np", code: err)
                     }
@@ -780,7 +828,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
                                 return
                             }
                             guard (recheckSrc.st_mode & S_IFMT) == S_IFREG,
-                                  FileIdentity(recheckSrc) == record.identity
+                                  self.documentIdentity(recheckSrc) == record.identity
                             else {
                                 self.recordFailure("rename(identityMismatch)")
                                 fallbackOutcome = .success(false)
@@ -860,7 +908,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
                 throw RenamedEntryUnavailable(underlying: PosixVolumeError.notARegularFile(newName))
             }
 
-            let newIdentity = FileIdentity(finalStat)
+            let newIdentity = documentIdentity(finalStat)
             guard newIdentity == record.identity else {
                 recordFailure("rename(identityMismatch)")
                 throw RenamedEntryUnavailable(underlying: PosixVolumeError.fileIdentityChanged(newName))
@@ -877,31 +925,80 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
     }
 
     public func delete(docId: String) throws -> Bool {
-        withMutationLock {
-            guard let (record, dir) = resolveDoc(docId: docId, operation: "delete") else {
-                return false
+        withMutationLock { deleteLocked(docId: docId) }
+    }
+
+    private func deleteLocked(docId: String) -> Bool {
+        guard let (record, dir) = resolveDoc(docId: docId, operation: "delete") else {
+            return false
+        }
+        var st = stat()
+        guard fstatat(dir.fd, record.name, &st, AT_SYMLINK_NOFOLLOW) == 0 else {
+            posixFailure("fstatat(delete)", code: errno)
+            return false
+        }
+        // Strictly refuse deleting symlinks, directories, special files, or a different inode.
+        guard (st.st_mode & S_IFMT) == S_IFREG,
+              documentIdentity(st) == record.identity
+        else {
+            recordFailure("delete(identityMismatch)")
+            return false
+        }
+        guard unlinkat(dir.fd, record.name, 0) == 0 else {
+            posixFailure("unlinkat(delete)", code: errno)
+            return false
+        }
+        bestEffortSyncDirectory(dirfd: dir.fd)
+        state.withLock { _ = $0.docs.removeValue(forKey: docId) }
+        return true
+    }
+
+    #if DEBUG
+    public enum DebugStagingCleanupError: Error {
+        case busy
+    }
+
+    public func debugOrphanedStagingFileCount(treeId: String, mountToken: String) throws -> Int {
+        try debugStagingFiles(treeId: treeId, mountToken: mountToken).count
+    }
+
+    /// The caller holds the storage operation gate and provides a live transfer-busy check.
+    public func debugRemoveOrphanedStagingFiles(
+        treeId: String,
+        mountToken: String,
+        isBusy: () -> Bool
+    ) throws -> Int {
+        try withMutationLock {
+            guard !isBusy() else { throw DebugStagingCleanupError.busy }
+            let files = try debugStagingFiles(treeId: treeId, mountToken: mountToken)
+            var removed = 0
+            for file in files {
+                let docId = registerDoc(treeId: treeId, mountToken: mountToken, name: file.name, statInfo: file.status)
+                if deleteLocked(docId: docId) { removed += 1 }
             }
-            var st = stat()
-            guard fstatat(dir.fd, record.name, &st, AT_SYMLINK_NOFOLLOW) == 0 else {
-                posixFailure("fstatat(delete)", code: errno)
-                return false
-            }
-            // Strictly refuse deleting symlinks, directories, special files, or a different inode.
-            guard (st.st_mode & S_IFMT) == S_IFREG,
-                  FileIdentity(st) == record.identity
-            else {
-                recordFailure("delete(identityMismatch)")
-                return false
-            }
-            guard unlinkat(dir.fd, record.name, 0) == 0 else {
-                posixFailure("unlinkat(delete)", code: errno)
-                return false
-            }
-            bestEffortSyncDirectory(dirfd: dir.fd)
-            state.withLock { _ = $0.docs.removeValue(forKey: docId) }
-            return true
+            return removed
         }
     }
+
+    private func debugStagingFiles(treeId: String, mountToken: String) throws -> [(name: String, status: stat)] {
+        guard let mount = state.withLock({ $0.mounts[treeId] }),
+              mount.token == mountToken,
+              let dir = mount.dir
+        else {
+            throw PosixVolumeError.unknownTree(treeId)
+        }
+
+        var files: [(name: String, status: stat)] = []
+        for name in try readDirectoryNames(dirfd: dir.fd)
+            where name.hasRawPrefix(".tiptoi-manager-") && name.hasRawSuffix(".part") {
+            var st = stat()
+            if fstatat(dir.fd, name, &st, AT_SYMLINK_NOFOLLOW) == 0, (st.st_mode & S_IFMT) == S_IFREG {
+                files.append((name, st))
+            }
+        }
+        return files
+    }
+    #endif
 
     public func freeBytes(treeId: String, entries _: [VolumeEntry]) throws -> Int64? {
         let (root, _, dir) = try resolveMount(treeId: treeId)
@@ -1039,7 +1136,9 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         let info = try filesystemInfo(dirfd: dirfd)
         let isNonLocal = (info.flags & UInt32(MNT_LOCAL)) == 0
         let isFatFilesystem = Self.fat32FallbackAllowedFilesystemTypes.contains(info.typeName)
-        return isNonLocal || isFatFilesystem
+        let isRemovable = (info.flags & UInt32(MNT_REMOVABLE)) != 0
+        let isRemovableUserFilesystem = isRemovable && (info.typeName == "lifs" || info.typeName == "userfs")
+        return isNonLocal || isFatFilesystem || isRemovableUserFilesystem
     }
 
     private static func openPinnedDirectory(at url: URL) -> (PinnedDirectory?, Int32?) {
@@ -1107,13 +1206,33 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         }
     }
 
+    private func documentIdentity(_ st: stat) -> FileIdentity {
+        #if DEBUG
+        return FileIdentity(st, inode: simulatedInode?(st))
+        #else
+        return FileIdentity(st)
+        #endif
+    }
+
     private func registerDoc(treeId: String, mountToken: String, name: String, statInfo st: stat) -> String {
-        let identity = FileIdentity(st)
-        let docId = "\(mountToken)\u{0}\(identity.dev):\(identity.ino)\u{0}\(name)"
-        state.withLock { s in
+        let identity = documentIdentity(st)
+        let baseId = "\(mountToken)\u{0}\(identity.dev):\(identity.ino)\u{0}\(name)"
+        return state.withLock { s in
+            func matches(_ record: DocRecord) -> Bool {
+                record.identity == identity && record.matchesLocation(treeId: treeId, mountToken: mountToken, name: name)
+            }
+            if let existing = s.docs[baseId], matches(existing) {
+                return baseId
+            }
+            if let existing = s.docs.first(where: { matches($0.value) }) {
+                return existing.key
+            }
+
+            // A refreshed record can still own the ID formed from its old inode.
+            let docId = s.docs[baseId] == nil ? baseId : "\(baseId)\u{0}\(UUID())"
             s.docs[docId] = DocRecord(treeId: treeId, mountToken: mountToken, name: name, identity: identity)
+            return docId
         }
-        return docId
     }
 
     private func resolveDoc(docId: String, operation: String) -> (DocRecord, PinnedDirectory)? {

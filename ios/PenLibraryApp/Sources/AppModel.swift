@@ -277,6 +277,7 @@ public final class AppModel {
 
     #if DEBUG
     private var syntheticPenDir: URL?
+    public private(set) var isCleaningOrphanedStagingFiles = false
     #endif
 
     // MARK: Initialization
@@ -738,7 +739,10 @@ public final class AppModel {
     // MARK: - Demo Mode & Preferences
 
     public var hasActiveRealOperations: Bool {
-        transferQueue.state.value.isBusy ||
+        #if DEBUG
+        if isCleaningOrphanedStagingFiles { return true }
+        #endif
+        return transferQueue.state.value.isBusy ||
             isSavingLocalGmeOffline ||
             isInspectingLocalGme ||
             activePhoneStorageOperations > 0
@@ -2008,6 +2012,80 @@ public final class AppModel {
     // MARK: - DEBUG-Only Launch Arguments & Synthetic Pen Helper
 
     #if DEBUG
+    func debugOrphanedStagingFileCount() async -> Int? {
+        guard !sessionState.demoMode, let treeId = sessionState.pen?.treeId,
+              mountRegistry.currentTreeId == treeId,
+              let token = posixVolume.mountToken(for: treeId)
+        else { return nil }
+
+        let volume = posixVolume
+        return await withCheckedContinuation { continuation in
+            bgQueue.async {
+                let count = try? volume.debugOrphanedStagingFileCount(treeId: treeId, mountToken: token)
+                continuation.resume(returning: count)
+            }
+        }
+    }
+
+    func cleanDebugOrphanedStagingFiles(connectionId: String, connectionEpoch: UInt64) {
+        guard !hasActiveRealOperations else {
+            showBanner(l10n.s("app_wait_for_transfer"), isError: true)
+            return
+        }
+        guard !isScanningPen, !sessionState.demoMode,
+              sessionState.connectionId == connectionId,
+              sessionState.connectionEpoch == connectionEpoch,
+              let treeId = sessionState.pen?.treeId,
+              mountRegistry.currentTreeId == treeId,
+              let token = posixVolume.mountToken(for: treeId)
+        else {
+            showBanner("The connected pen changed. Reopen Debug Diagnostics.", isError: true)
+            return
+        }
+
+        isCleaningOrphanedStagingFiles = true
+        let registry = mountRegistry
+        let volume = posixVolume
+        let session = session
+        let gate = storage.operationGate
+        let queue = transferQueue
+        bgQueue.async { [weak self] in
+            let result = Result {
+                guard !queue.state.value.isBusy else { throw PosixPenVolume.DebugStagingCleanupError.busy }
+                return try gate.withGate {
+                    try session.withNonDemoGuard {
+                        let lease = registry.acquireLease(for: treeId)
+                        defer { lease.release() }
+                        let current = session.state.value
+                        guard registry.currentTreeId == treeId,
+                              current.connectionId == connectionId,
+                              current.connectionEpoch == connectionEpoch,
+                              volume.mountToken(for: treeId) == token,
+                              volume.isMountHealthy(treeId: treeId)
+                        else {
+                            throw PosixVolumeError.unknownTree(treeId)
+                        }
+                        return try volume.debugRemoveOrphanedStagingFiles(treeId: treeId, mountToken: token) {
+                            queue.state.value.isBusy
+                        }
+                    }
+                }
+            }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.isCleaningOrphanedStagingFiles = false
+                switch result {
+                case .success(let removed):
+                    self.showBanner("Orphaned staging files removed: \(removed)")
+                case .failure(PosixPenVolume.DebugStagingCleanupError.busy):
+                    self.showBanner(self.l10n.s("app_wait_for_transfer"), isError: true)
+                case .failure(let error):
+                    self.showBanner(error.localizedDescription, isError: true)
+                }
+            }
+        }
+    }
+
     private static func resetState(storageRoot: URL, preferences: any KeyValuePreferences) {
         try? FileManager.default.removeItem(at: storageRoot)
         for key in [
