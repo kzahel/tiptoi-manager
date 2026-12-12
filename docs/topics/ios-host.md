@@ -40,16 +40,20 @@ Tested on the physical iPhone SE (3rd generation, `iPhone14,6`, iOS 27.2.1)
 with the Apple Lightning to USB 3 Camera Adapter and a fourth-generation
 tiptoi pen:
 
-- With the adapter’s Lightning power input disconnected, iOS immediately
-  displayed `Cannot Use Accessory — usbdisk: This accessory requires too much power.`
-  Switching the pen on still produced the alert.
+- With the pen switched on and the Camera Adapter’s Lightning power input
+  disconnected, iOS immediately displayed
+  `Cannot Use Accessory — usbdisk: This accessory requires too much power.`
+- An earlier laptop USB hookup showed the charging icon on the iPhone but
+  triggered the same alert. Switching to a wall charger cleared the alert
+  and the pen mounted normally.
 - A direct MacBook USB-C port supplied the adapter’s Lightning power input.
   macOS listed Apple Charging Device (`0x05ac:0x1396`) with both Power Sink
-  Capability and Power Allocated at 12 W / 2400 mA. The `tiptoi` drive mounted
+  Capability and Power Allocated at `12 W (2400 mA)`. The `tiptoi` drive mounted
   as `lifs` (flags `0x1470121c`) with no warning. Pen Library reconnected
   using its bookmark without a tap and reported 68 titles and 992.9 MB free.
-- A wall charger also worked. A low-power USB port or hub (for example, 500 mA)
-  can still trigger the same alert while the iPhone reports that it is charging.
+
+The minimum required wattage remains unmeasured, including whether a 5 W
+charger suffices.
 
 For USB-C phones and iPads, prefer a direct USB-C data cable or a simple
 single-port USB-C to USB-A adapter. Unpowered multi-port USB-C hubs can
@@ -61,17 +65,19 @@ power port if a hub is needed. The same hub guidance applies to Android.
 `PenLibraryCore.DeviceUsbConnector` classifies the POSIX `uname` machine
 identifier without UIKit. Known Lightning families (including the iPhone 14
 Pro generation) and USB-C model ranges get dedicated setup and troubleshooting
-copy. Simulator and unrecognized identifiers get both sets of guidance.
-Debug Diagnostics can override the connector for the current launch.
+copy. Older 30-pin models, simulators, and unrecognized identifiers use the
+general guidance. Debug Diagnostics can override the connector for the current
+launch, and Debug UI tests can override the battery state.
 
 While the Lightning wizard is visible in the foreground, it observes public
 `UIDevice.batteryState` change notifications. The monitor restores the prior
 battery-monitoring setting when the last observation ends. The status row is
-hidden for unknown battery state, offers power setup help when unplugged, and
-indicates external power when charging or full. This signal measures the
-phone’s charging state only. The Files picker remains available regardless of
-battery state, since iOS can report charging even when the adapter has
-insufficient power for USB storage.
+hidden for unknown battery state and offers power setup help when unplugged.
+For a charging or full battery, it shows a neutral note about phone charging.
+`UIDevice.batteryState` reflects only the phone’s charging state. Wireless
+chargers (including MagSafe) and low-power USB ports can also report charging
+even if the adapter has insufficient power for USB storage. The banner is
+advisory and the Files picker remains available regardless of the battery state.
 
 ## Slice 1 verification checklist
 

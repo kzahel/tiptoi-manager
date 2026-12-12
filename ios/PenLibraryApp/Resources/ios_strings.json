@@ -3,15 +3,15 @@
   "strings": {
     "ios_connect_plug_body": {
       "en": "For Lightning, use an Apple Lightning to USB 3 Camera Adapter with a power source connected. For USB-C, use a direct USB-C data cable or a single-port USB-C to USB-A adapter. Avoid unpowered multi-port hubs.",
-      "de": "Bei Lightning brauchst du einen Apple Lightning auf USB 3 Kamera-Adapter mit eigener Stromversorgung. Bei USB-C nutze ein USB-C-Datenkabel oder einen einfachen USB-C-auf-USB-A-Adapter mit einem Anschluss. Vermeide Mehrfach-Hubs ohne eigene Stromversorgung.",
+      "de": "Bei Lightning brauchst du einen Apple Lightning auf USB 3 Kamera-Adapter mit eigener Stromversorgung. Bei USB-C nutze ein USB-C-Datenkabel oder einen einfachen USB-C-auf-USB-A-Adapter mit einem Anschluss. Vermeide USB-Hubs mit mehreren Anschlüssen ohne eigene Stromversorgung.",
       "fr": "Avec Lightning, utilisez un adaptateur Apple Lightning vers appareil photo USB 3 avec une alimentation branchée. Avec USB-C, branchez le stylet directement avec un câble USB-C de données ou un adaptateur USB-C vers USB-A à un seul port. Évitez les hubs multiports sans alimentation.",
       "it": "Con Lightning, usa un adattatore Apple da Lightning a USB 3 per fotocamere e collegalo a una fonte di alimentazione. Con USB-C, usa un cavo dati USB-C diretto o un adattatore da USB-C a USB-A con una sola porta. Evita gli hub multiporta senza alimentazione."
     },
     "ios_connect_plug_body_lightning": {
-      "en": "Connect the pen with an Apple Lightning to USB 3 Camera Adapter. Power the adapter with a wall charger (12 W or more), a power bank, or a high-power USB-C port on a laptop.",
-      "de": "Schließe den Stift über einen Apple Lightning auf USB 3 Kamera-Adapter an. Versorge den Adapter über ein Netzladegerät (mindestens 12 W), eine Powerbank oder einen leistungsstarken USB-C-Anschluss am Laptop mit Strom.",
-      "fr": "Branchez le stylet avec un adaptateur Apple Lightning vers appareil photo USB 3. Alimentez l’adaptateur avec un chargeur secteur (12 W ou plus), une batterie externe ou un port USB-C puissant d’un ordinateur portable.",
-      "it": "Collega la penna con un adattatore Apple da Lightning a USB 3 per fotocamere. Alimenta l’adattatore con un caricatore da muro (almeno 12 W), un power bank o una porta USB-C ad alta potenza del portatile."
+      "en": "Connect the pen with an Apple Lightning to USB 3 Camera Adapter. Power the adapter with a wall charger, a power bank, or a high-power USB-C port on a laptop.",
+      "de": "Schließe den Stift über einen Apple Lightning auf USB 3 Kamera-Adapter an. Versorge den Adapter über ein Netzladegerät, eine Powerbank oder einen leistungsstarken USB-C-Anschluss am Laptop mit Strom.",
+      "fr": "Branchez le stylet avec un adaptateur Apple Lightning vers appareil photo USB 3. Alimentez l’adaptateur avec un chargeur secteur, une batterie externe ou un port USB-C puissant d’un ordinateur portable.",
+      "it": "Collega la penna con un adattatore Apple da Lightning a USB 3 per fotocamere. Alimenta l’adattatore con un alimentatore da parete, un power bank o una porta USB-C ad alta potenza del portatile."
     },
     "ios_connect_plug_body_usbc": {
       "en": "Connect the pen directly with a USB-C data cable or a simple single-port USB-C to USB-A adapter. Avoid unpowered multi-port USB-C hubs.",
@@ -20,22 +20,22 @@
       "it": "Collega la penna direttamente con un cavo dati USB-C o con un semplice adattatore da USB-C a USB-A con una sola porta. Evita gli hub USB-C multiporta senza alimentazione."
     },
     "ios_connect_lightning_power_needed": {
-      "en": "No external power detected yet. Connect a wall charger (12 W or more), a power bank, or a high-power laptop USB-C port to your Lightning adapter.",
-      "de": "Noch keine externe Stromversorgung erkannt. Schließe ein Netzladegerät (mindestens 12 W), eine Powerbank oder einen leistungsstarken USB-C-Anschluss am Laptop an den Lightning-Adapter an.",
-      "fr": "Aucune alimentation externe détectée pour l’instant. Branchez un chargeur secteur (12 W ou plus), une batterie externe ou un port USB-C puissant d’un ordinateur portable à l’adaptateur Lightning.",
-      "it": "Alimentazione esterna non ancora rilevata. Collega all’adattatore Lightning un caricatore da muro (almeno 12 W), un power bank o una porta USB-C ad alta potenza del portatile."
+      "en": "No external power detected yet. Connect a wall charger, a power bank, or a high-power laptop USB-C port to your Lightning adapter.",
+      "de": "Noch keine externe Stromversorgung erkannt. Schließe ein Netzladegerät, eine Powerbank oder einen leistungsstarken USB-C-Anschluss am Laptop an den Lightning-Adapter an.",
+      "fr": "Aucune alimentation externe détectée pour l’instant. Branchez un chargeur secteur, une batterie externe ou un port USB-C puissant d’un ordinateur portable à l’adaptateur Lightning.",
+      "it": "Alimentazione esterna non ancora rilevata. Collega all’adattatore Lightning un alimentatore da parete, un power bank o una porta USB-C ad alta potenza del portatile."
     },
     "ios_connect_lightning_power_detected": {
-      "en": "External power detected.",
-      "de": "Externe Stromversorgung erkannt.",
-      "fr": "Alimentation externe détectée.",
-      "it": "Alimentazione esterna rilevata."
+      "en": "Your iPhone is charging. If iOS says the accessory requires too much power, plug a wall charger into the Camera Adapter.",
+      "de": "Dein iPhone lädt. Wenn iOS meldet, dass das Zubehör zu viel Strom benötigt, schließe ein Netzladegerät an den Kamera-Adapter an.",
+      "fr": "Votre iPhone est en charge. Si iOS indique que l’accessoire consomme trop d’énergie, branchez un chargeur secteur sur l’adaptateur pour appareil photo.",
+      "it": "Il tuo iPhone è in carica. Se iOS segnala che l’accessorio richiede troppa energia, collega un alimentatore da parete all’adattatore per fotocamere."
     },
     "ios_connect_allow_title": {
       "en": "Open your pen in Files",
       "de": "Stift in „Dateien“ öffnen",
-      "fr": "Ouvrir votre lecteur dans Fichiers",
-      "it": "Apri il lettore in File"
+      "fr": "Ouvrir le stylet dans Fichiers",
+      "it": "Apri la penna in File"
     },
     "ios_connect_allow_one_liner": {
       "en": "Tap Open Files picker, choose tiptoi under Locations, stay in its top-level folder, and tap Open.",
@@ -70,32 +70,32 @@
     "ios_connect_diagram_description": {
       "en": "Diagram of the iOS Files picker showing the tiptoi drive under Locations with the Open button highlighted.",
       "de": "Darstellung der iOS-Dateien-Auswahl mit dem Laufwerk „tiptoi“ unter „Speicherorte“ und hervorgehobener Taste „Öffnen“.",
-      "fr": "Schéma du sélecteur Fichiers d’iOS montrant le lecteur tiptoi sous Emplacements avec le bouton Ouvrir mis en évidence.",
+      "fr": "Schéma du sélecteur Fichiers d’iOS montrant le volume tiptoi sous Emplacements avec le bouton Ouvrir mis en évidence.",
       "it": "Schema del selettore File di iOS con l’unità tiptoi sotto Posizioni e il pulsante Apri evidenziato."
     },
     "ios_connect_cable_body": {
-      "en": "Connect the pen without its charging station and make sure the USB cable supports data transfer. On Lightning, if iOS says “This accessory requires too much power”, power the Camera Adapter from a wall charger (12 W or more), a power bank, or a high-power laptop USB-C port. A 500 mA USB port can be too weak even if the phone shows it is charging. On USB-C, use a direct data cable or single-port adapter, or connect pass-through power to your hub. If asked to sign in to iCloud, tap Cancel.",
-      "de": "Schließe den Stift ohne Ladestation an und prüfe, ob das USB-Kabel Daten übertragen kann. Meldet iOS bei Lightning, dass das Zubehör zu viel Strom benötigt, versorge den Kamera-Adapter über ein Netzladegerät (mindestens 12 W), eine Powerbank oder einen leistungsstarken USB-C-Anschluss am Laptop. Ein USB-Anschluss mit 500 mA kann selbst bei sichtbarer Ladeanzeige zu schwach sein. Nutze bei USB-C ein direktes Datenkabel oder einen Adapter mit einem Anschluss oder versorge deinen Hub über dessen Ladeanschluss mit Strom. Tippe bei der iCloud-Anmeldung auf „Abbrechen“.",
-      "fr": "Branchez le stylet sans sa station de charge et vérifiez que le câble USB permet le transfert de données. Avec Lightning, si iOS indique que l’accessoire consomme trop d’énergie, alimentez l’adaptateur pour appareil photo avec un chargeur secteur (12 W ou plus), une batterie externe ou un port USB-C puissant d’un ordinateur portable. Un port USB de 500 mA peut être insuffisant même si le téléphone indique qu’il se recharge. Avec USB-C, utilisez un câble de données direct ou un adaptateur à un seul port, ou branchez un chargeur sur l’entrée d’alimentation du hub. Si une connexion à iCloud vous est proposée, touchez Annuler.",
-      "it": "Collega la penna senza la base di ricarica e verifica che il cavo USB supporti il trasferimento dei dati. Con Lightning, se iOS segnala che l’accessorio richiede troppa energia, alimenta l’adattatore per fotocamere con un caricatore da muro (almeno 12 W), un power bank o una porta USB-C ad alta potenza del portatile. Una porta USB da 500 mA può essere insufficiente anche se il telefono risulta in carica. Con USB-C, usa un cavo dati diretto o un adattatore con una sola porta, oppure collega un alimentatore all’ingresso di ricarica dell’hub. Se ti viene chiesto di accedere a iCloud, tocca Annulla."
+      "en": "Connect the pen without its charging station and make sure the USB cable supports data transfer. On Lightning, if iOS says “This accessory requires too much power”, power the Camera Adapter from a wall charger, a power bank, or a high-power laptop USB-C port. A low-power USB port can be too weak even if the phone shows it is charging. On USB-C, use a direct data cable or single-port adapter, or connect pass-through power to your hub. If asked to sign in to iCloud, tap Cancel.",
+      "de": "Schließe den Stift ohne Ladestation an und prüfe, ob das USB-Kabel Daten übertragen kann. Meldet iOS bei Lightning, dass das Zubehör zu viel Strom benötigt, versorge den Kamera-Adapter über ein Netzladegerät, eine Powerbank oder einen leistungsstarken USB-C-Anschluss am Laptop. Ein USB-Anschluss mit geringer Leistung kann selbst bei sichtbarer Ladeanzeige zu schwach sein. Nutze bei USB-C ein direktes Datenkabel oder einen Adapter mit einem Anschluss oder versorge deinen Hub über dessen Ladeanschluss mit Strom. Tippe bei der Aufforderung zur iCloud-Anmeldung auf „Abbrechen“.",
+      "fr": "Branchez le stylet sans sa station de charge et vérifiez que le câble USB permet le transfert de données. Avec Lightning, si iOS indique que l’accessoire consomme trop d’énergie, alimentez l’adaptateur pour appareil photo avec un chargeur secteur, une batterie externe ou un port USB-C puissant d’un ordinateur portable. Un port USB de faible puissance peut être insuffisant même si le téléphone indique qu’il se recharge. Avec USB-C, utilisez un câble de données direct ou un adaptateur à un seul port, ou branchez un chargeur sur l’entrée d’alimentation du hub. Si une connexion à iCloud vous est proposée, touchez Annuler.",
+      "it": "Collega la penna senza la base di ricarica e verifica che il cavo USB supporti il trasferimento dei dati. Con Lightning, se iOS segnala che l’accessorio richiede troppa energia, alimenta l’adattatore per fotocamere con un alimentatore da parete, un power bank o una porta USB-C ad alta potenza del portatile. Una porta USB a bassa potenza può essere insufficiente anche se il telefono risulta in carica. Con USB-C, usa un cavo dati diretto o un adattatore con una sola porta, oppure collega un alimentatore all’ingresso di ricarica dell’hub. Se ti viene chiesto di accedere a iCloud, tocca Annulla."
     },
     "ios_connect_cable_body_lightning": {
-      "en": "Connect the pen without its charging station and make sure the USB cable supports data transfer. If iOS says “This accessory requires too much power”, connect a wall charger (12 W or more), a power bank, or a high-power laptop USB-C port to the Camera Adapter. The pen can trigger the alert with no power connected or with a low-power 500 mA USB port, even if the phone shows it is charging. If asked to sign in to iCloud, tap Cancel.",
-      "de": "Schließe den Stift ohne Ladestation an und prüfe, ob das USB-Kabel Daten übertragen kann. Meldet iOS, dass das Zubehör zu viel Strom benötigt, versorge den Kamera-Adapter über ein Netzladegerät (mindestens 12 W), eine Powerbank oder einen leistungsstarken USB-C-Anschluss am Laptop. Ohne externe Stromversorgung oder an einem USB-Anschluss mit nur 500 mA kann die Meldung selbst dann erscheinen, wenn das iPhone einen Ladevorgang anzeigt. Tippe bei der iCloud-Anmeldung auf „Abbrechen“.",
-      "fr": "Branchez le stylet sans sa station de charge et vérifiez que le câble USB permet le transfert de données. Si iOS indique que l’accessoire consomme trop d’énergie, alimentez l’adaptateur pour appareil photo avec un chargeur secteur (12 W ou plus), une batterie externe ou un port USB-C puissant d’un ordinateur portable. L’alerte peut s’afficher sans alimentation externe ou avec un port USB de 500 mA, même si le téléphone indique qu’il se recharge. Si une connexion à iCloud vous est proposée, touchez Annuler.",
-      "it": "Collega la penna senza la base di ricarica e verifica che il cavo USB supporti il trasferimento dei dati. Se iOS segnala che l’accessorio richiede troppa energia, alimenta l’adattatore per fotocamere con un caricatore da muro (almeno 12 W), un power bank o una porta USB-C ad alta potenza del portatile. L’avviso può comparire senza alimentazione esterna o con una porta USB da 500 mA, anche se il telefono risulta in carica. Se ti viene chiesto di accedere a iCloud, tocca Annulla."
+      "en": "Connect the pen without its charging station and make sure the USB cable supports data transfer. If iOS says “This accessory requires too much power”, connect a wall charger, a power bank, or a high-power laptop USB-C port to the Camera Adapter. The pen can trigger the alert with no power connected or with a low-power USB port, even if the phone shows it is charging. If asked to sign in to iCloud, tap Cancel.",
+      "de": "Schließe den Stift ohne Ladestation an und prüfe, ob das USB-Kabel Daten übertragen kann. Meldet iOS, dass das Zubehör zu viel Strom benötigt, versorge den Kamera-Adapter über ein Netzladegerät, eine Powerbank oder einen leistungsstarken USB-C-Anschluss am Laptop. Ohne externe Stromversorgung oder an einem USB-Anschluss mit geringer Leistung kann die Meldung selbst dann erscheinen, wenn das iPhone einen Ladevorgang anzeigt. Tippe bei der Aufforderung zur iCloud-Anmeldung auf „Abbrechen“.",
+      "fr": "Branchez le stylet sans sa station de charge et vérifiez que le câble USB permet le transfert de données. Si iOS indique que l’accessoire consomme trop d’énergie, alimentez l’adaptateur pour appareil photo avec un chargeur secteur, une batterie externe ou un port USB-C puissant d’un ordinateur portable. L’alerte peut s’afficher sans alimentation externe ou avec un port USB de faible puissance, même si le téléphone indique qu’il se recharge. Si une connexion à iCloud vous est proposée, touchez Annuler.",
+      "it": "Collega la penna senza la base di ricarica e verifica che il cavo USB supporti il trasferimento dei dati. Se iOS segnala che l’accessorio richiede troppa energia, alimenta l’adattatore per fotocamere con un alimentatore da parete, un power bank o una porta USB-C ad alta potenza del portatile. L’avviso può comparire senza alimentazione esterna o con una porta USB a bassa potenza, anche se il telefono risulta in carica. Se ti viene chiesto di accedere a iCloud, tocca Annulla."
     },
     "ios_connect_cable_body_usbc": {
       "en": "Connect the pen without its charging station and make sure the USB cable supports data transfer. An unpowered multi-port USB-C hub can draw too much power on its own. Use a direct data cable or a simple single-port adapter. If you need the hub, connect a charger to its pass-through power port. If asked to sign in to iCloud, tap Cancel.",
-      "de": "Schließe den Stift ohne Ladestation an und prüfe, ob das USB-Kabel Daten übertragen kann. Ein USB-C-Hub mit mehreren Anschlüssen kann ohne eigene Stromversorgung schon für sich zu viel Strom ziehen. Nutze ein direktes Datenkabel oder einen einfachen Adapter mit einem Anschluss. Wenn du den Hub brauchst, schließe ein Ladegerät an seinen Ladeanschluss an. Tippe bei der iCloud-Anmeldung auf „Abbrechen“.",
+      "de": "Schließe den Stift ohne Ladestation an und prüfe, ob das USB-Kabel Daten übertragen kann. Ein USB-C-Hub mit mehreren Anschlüssen kann ohne eigene Stromversorgung schon für sich zu viel Strom ziehen. Nutze ein direktes Datenkabel oder einen einfachen Adapter mit einem Anschluss. Wenn du den Hub brauchst, schließe ein Ladegerät an seinen Ladeanschluss an. Tippe bei der Aufforderung zur iCloud-Anmeldung auf „Abbrechen“.",
       "fr": "Branchez le stylet sans sa station de charge et vérifiez que le câble USB permet le transfert de données. Un hub USB-C multiport sans alimentation peut consommer trop d’énergie à lui seul. Utilisez un câble de données direct ou un adaptateur à un seul port. Si vous avez besoin du hub, branchez un chargeur sur son entrée d’alimentation. Si une connexion à iCloud vous est proposée, touchez Annuler.",
       "it": "Collega la penna senza la base di ricarica e verifica che il cavo USB supporti il trasferimento dei dati. Un hub USB-C multiporta senza alimentazione può assorbire troppa energia già da solo. Usa un cavo dati diretto o un semplice adattatore con una sola porta. Se ti serve l’hub, collega un alimentatore al suo ingresso di ricarica. Se ti viene chiesto di accedere a iCloud, tocca Annulla."
     },
     "ios_connect_remembered": {
       "en": "Folder access is saved securely on this device. Pen Library will reconnect automatically next time you open the app or replug your pen.",
       "de": "Der Ordnerzugriff wird sicher auf diesem Gerät gespeichert. Pen Library verbindet sich beim nächsten Öffnen oder erneuten Anstecken automatisch wieder.",
-      "fr": "L’accès au dossier est enregistré en toute sécurité sur cet appareil. Pen Library se reconnectera automatiquement à la prochaine ouverture ou reconnexion du lecteur.",
-      "it": "L’accesso alla cartella è salvato in modo sicuro su questo dispositivo. Pen Library si riconnetterà automaticamente alla prossima apertura o ricollegamento del lettore."
+      "fr": "L’accès au dossier est enregistré en toute sécurité sur cet appareil. Pen Library se reconnectera automatiquement à la prochaine ouverture de l’app ou lorsque vous rebrancherez le stylet.",
+      "it": "L’accesso alla cartella è salvato in modo sicuro su questo dispositivo. Pen Library si riconnetterà automaticamente quando riapri l’app o ricolleghi la penna."
     },
     "ios_connect_step_open": {
       "en": "Open in Files",
@@ -106,26 +106,26 @@
     "ios_reconnect_pen": {
       "en": "Reconnect pen",
       "de": "Stift neu verbinden",
-      "fr": "Reconnecter le lecteur",
-      "it": "Riconnetti lettore"
+      "fr": "Reconnecter le stylet",
+      "it": "Ricollega la penna"
     },
     "ios_help_setup_1": {
-      "en": "For Lightning, connect your tiptoi pen with an Apple Lightning to USB 3 Camera Adapter powered by a wall charger (12 W or more), a power bank, or a high-power laptop USB-C port. For USB-C, use a direct data cable or a single-port USB-C to USB-A adapter. Avoid unpowered multi-port hubs.",
-      "de": "Schließe den tiptoi-Stift bei Lightning über einen Apple Lightning auf USB 3 Kamera-Adapter an. Versorge den Adapter über ein Netzladegerät (mindestens 12 W), eine Powerbank oder einen leistungsstarken USB-C-Anschluss am Laptop mit Strom. Bei USB-C nutze ein direktes Datenkabel oder einen USB-C-auf-USB-A-Adapter mit einem Anschluss. Vermeide Mehrfach-Hubs ohne eigene Stromversorgung.",
-      "fr": "Avec Lightning, branchez votre stylet tiptoi via un adaptateur Apple Lightning vers appareil photo USB 3 alimenté par un chargeur secteur (12 W ou plus), une batterie externe ou un port USB-C puissant d’un ordinateur portable. Avec USB-C, utilisez un câble de données direct ou un adaptateur USB-C vers USB-A à un seul port. Évitez les hubs multiports sans alimentation.",
-      "it": "Con Lightning, collega la penna tiptoi con un adattatore Apple da Lightning a USB 3 per fotocamere, alimentato da un caricatore da muro (almeno 12 W), un power bank o una porta USB-C ad alta potenza del portatile. Con USB-C, usa un cavo dati diretto o un adattatore da USB-C a USB-A con una sola porta. Evita gli hub multiporta senza alimentazione."
+      "en": "For Lightning, connect your tiptoi pen with an Apple Lightning to USB 3 Camera Adapter powered by a wall charger, a power bank, or a high-power laptop USB-C port. For USB-C, use a direct data cable or a single-port USB-C to USB-A adapter. Avoid unpowered multi-port hubs.",
+      "de": "Schließe den tiptoi-Stift bei Lightning über einen Apple Lightning auf USB 3 Kamera-Adapter an. Versorge den Adapter über ein Netzladegerät, eine Powerbank oder einen leistungsstarken USB-C-Anschluss am Laptop mit Strom. Bei USB-C nutze ein direktes Datenkabel oder einen USB-C-auf-USB-A-Adapter mit einem Anschluss. Vermeide USB-Hubs mit mehreren Anschlüssen ohne eigene Stromversorgung.",
+      "fr": "Avec Lightning, branchez votre stylet tiptoi via un adaptateur Apple Lightning vers appareil photo USB 3 alimenté par un chargeur secteur, une batterie externe ou un port USB-C puissant d’un ordinateur portable. Avec USB-C, utilisez un câble de données direct ou un adaptateur USB-C vers USB-A à un seul port. Évitez les hubs multiports sans alimentation.",
+      "it": "Con Lightning, collega la penna tiptoi con un adattatore Apple da Lightning a USB 3 per fotocamere, alimentato da un alimentatore da parete, un power bank o una porta USB-C ad alta potenza del portatile. Con USB-C, usa un cavo dati diretto o un adattatore da USB-C a USB-A con una sola porta. Evita gli hub multiporta senza alimentazione."
     },
     "ios_help_setup_2": {
       "en": "Tap Open Files picker, select the tiptoi drive under Locations, and tap Open without entering a subfolder.",
       "de": "Tippe auf „Dateien-Auswahl öffnen“, wähle unter „Speicherorte“ das Laufwerk „tiptoi“ aus und tippe auf „Öffnen“, ohne einen Unterordner zu öffnen.",
-      "fr": "Touchez Ouvrir le sélecteur Fichiers, sélectionnez le lecteur tiptoi sous Emplacements, puis touchez Ouvrir sans entrer dans un sous-dossier.",
+      "fr": "Touchez Ouvrir le sélecteur Fichiers, sélectionnez le volume tiptoi sous Emplacements, puis touchez Ouvrir sans entrer dans un sous-dossier.",
       "it": "Tocca Apri selettore File, seleziona l’unità tiptoi sotto Posizioni e tocca Apri senza aprire alcuna sottocartella."
     },
     "ios_help_setup_3": {
       "en": "Browse the Library and tap Put on pen. Every file is written to a temporary name, read back from USB with SHA-256 verification, and never overwrites existing files.",
       "de": "Durchstöbere die Bibliothek und tippe auf „Auf den Stift“. Jede Datei wird zuerst temporär geschrieben, per SHA-256 direkt vom Stift zurückgelesen und überschreibt niemals vorhandene Dateien.",
-      "fr": "Parcourez la bibliothèque et touchez Mettre sur le lecteur. Chaque fichier est écrit sous un nom temporaire, relu depuis le lecteur avec vérification SHA-256, sans jamais écraser un fichier existant.",
-      "it": "Sfoglia la libreria e tocca Metti sul lettore. Ogni file viene scritto con un nome temporaneo, riletto dal lettore con verifica SHA-256 e non sovrascrive mai i file esistenti."
+      "fr": "Parcourez la bibliothèque et touchez Mettre sur le stylet. Chaque fichier est écrit sous un nom temporaire, relu depuis le stylet avec vérification SHA-256, sans jamais écraser un fichier existant.",
+      "it": "Sfoglia la libreria e tocca Metti sulla penna. Ogni file viene scritto con un nome temporaneo e riletto dalla penna per la verifica SHA-256, senza sovrascrivere i file esistenti."
     },
     "ios_help_licenses_title": {
       "en": "Open-source licenses & notices",
@@ -262,8 +262,8 @@
     "ios_rename_placeholder": {
       "en": "Pen name",
       "de": "Stiftname",
-      "fr": "Nom du lecteur",
-      "it": "Nome del lettore"
+      "fr": "Nom du stylet",
+      "it": "Nome della penna"
     },
     "ios_backup_restore_confirm_title_1_s": {
       "en": "Restore to %1$s?",
@@ -352,8 +352,8 @@
     "ios_connect_your_pen": {
       "en": "Connect your pen",
       "de": "Stift verbinden",
-      "fr": "Connecter votre lecteur",
-      "it": "Collega il tuo lettore"
+      "fr": "Connecter votre stylet",
+      "it": "Collega la penna"
     },
     "ios_audio_retention": {
       "en": "Audio retention",
@@ -376,8 +376,8 @@
     "ios_pen_storage_title": {
       "en": "Pen storage",
       "de": "Stiftspeicher",
-      "fr": "Stockage du lecteur",
-      "it": "Memoria del lettore"
+      "fr": "Stockage du stylet",
+      "it": "Memoria della penna"
     },
     "ios_sync_review_title": {
       "en": "Sync review",

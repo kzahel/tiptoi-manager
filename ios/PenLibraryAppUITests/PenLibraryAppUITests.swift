@@ -24,12 +24,14 @@ final class PenLibraryAppUITests: XCTestCase {
         let app = XCUIApplication()
         let cases = [
             ("lightning", "Connect the pen with an Apple Lightning", "This accessory requires too much power"),
-            ("usbC", "Connect the pen directly with a USB-C data cable", "can draw too much power on its own"),
+            ("usbc", "Connect the pen directly with a USB-C data cable", "can draw too much power on its own"),
             ("unknown", "For Lightning, use an Apple Lightning", "On USB-C, use a direct data cable"),
         ]
 
         for (connector, instructions, troubleshooting) in cases {
-            app.launchArguments = ["--reset-state", "--language", "en", "--usb-connector", connector]
+            app.launchArguments = [
+                "--reset-state", "--language", "en", "--usb-connector", connector, "--battery-state", "unknown",
+            ]
             app.launch()
 
             let connectButton = app.buttons["pen.welcome.connectButton"]
@@ -39,17 +41,48 @@ final class PenLibraryAppUITests: XCTestCase {
                 NSPredicate(format: "label BEGINSWITH %@", instructions)
             ).firstMatch.waitForExistence(timeout: 5))
 
-            let picker = app.buttons["connect.openFilesPickerButton"]
-            XCTAssertTrue(picker.exists)
-            XCTAssertTrue(picker.isEnabled)
-            XCTAssertFalse(app.descendants(matching: .any)["connect.lightningPowerStatus"].exists)
-
             let cableHelp = app.descendants(matching: .any)["connect.cableHelp"].firstMatch
             XCTAssertTrue(cableHelp.exists)
             tapElement(cableHelp)
             XCTAssertTrue(app.staticTexts.containing(
                 NSPredicate(format: "label CONTAINS %@", troubleshooting)
             ).firstMatch.waitForExistence(timeout: 5))
+            app.terminate()
+        }
+    }
+
+    func testLightningPowerGuidanceKeepsFilesPickerEnabled() {
+        let app = XCUIApplication()
+        let cases: [(connector: String, batteryState: String, statusPrefix: String?)] = [
+            ("lightning", "unplugged", "No external power detected yet."),
+            ("lightning", "connected", "Your iPhone is charging."),
+            ("lightning", "unknown", nil),
+            ("usbc", "unplugged", nil),
+        ]
+
+        for (connector, batteryState, statusPrefix) in cases {
+            let scenario = "\(connector), \(batteryState)"
+            app.launchArguments = [
+                "--reset-state", "--language", "en", "--usb-connector", connector, "--battery-state", batteryState,
+            ]
+            app.launch()
+
+            let connectButton = app.buttons["pen.welcome.connectButton"]
+            XCTAssertTrue(connectButton.waitForExistence(timeout: 8), scenario)
+            tapElement(connectButton)
+
+            let picker = app.buttons["connect.openFilesPickerButton"]
+            XCTAssertTrue(picker.waitForExistence(timeout: 5), scenario)
+
+            let status = app.descendants(matching: .any)["connect.lightningPowerStatus"].firstMatch
+            if let statusPrefix {
+                XCTAssertTrue(status.waitForExistence(timeout: 5), scenario)
+                XCTAssertTrue(status.label.hasPrefix(statusPrefix), scenario)
+            } else {
+                XCTAssertFalse(status.exists, scenario)
+            }
+
+            XCTAssertTrue(picker.isEnabled, scenario)
             app.terminate()
         }
     }

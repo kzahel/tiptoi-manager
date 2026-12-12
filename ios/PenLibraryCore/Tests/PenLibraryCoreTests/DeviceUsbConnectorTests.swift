@@ -3,7 +3,7 @@ import XCTest
 
 final class DeviceUsbConnectorTests: XCTestCase {
     func testLightningIPhones() {
-        assertConnectors(.lightning, ["iPhone1,1", "iPhone14,6", "iPhone14,7", "iPhone14,8", "iPhone15,2", "iPhone15,3"])
+        assertConnectors(.lightning, ["iPhone5,1", "iPhone14,6", "iPhone14,7", "iPhone14,8", "iPhone15,2", "iPhone15,3"])
     }
 
     func testUsbCIPhones() {
@@ -11,7 +11,16 @@ final class DeviceUsbConnectorTests: XCTestCase {
     }
 
     func testLightningIPads() {
-        assertConnectors(.lightning, ["iPad2,5", "iPad7,11", "iPad11,1", "iPad11,4", "iPad11,6", "iPad11,7", "iPad12,1", "iPad12,2"])
+        assertConnectors(.lightning, [
+            "iPad2,5", "iPad2,7", "iPad3,4", "iPad3,6", "iPad4,1", "iPad7,11",
+            "iPad11,1", "iPad11,4", "iPad11,6", "iPad11,7", "iPad12,1", "iPad12,2",
+        ])
+    }
+
+    func testThirtyPinDevicesAreUnknown() {
+        assertConnectors(.unknown, [
+            "iPhone1,1", "iPhone4,1", "iPad1,1", "iPad2,1", "iPad2,4", "iPad3,1", "iPad3,3",
+        ])
     }
 
     func testUsbCIPads() {

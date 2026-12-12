@@ -45,7 +45,8 @@ public enum MoreRoute: Hashable, Sendable {
 
 #if DEBUG
 enum DebugUsbConnectorOverride: String {
-    case automatic, lightning, usbC, unknown
+    case automatic, lightning, unknown
+    case usbC = "usbc"
 
     var connector: DeviceUsbConnector {
         switch self {
@@ -293,6 +294,7 @@ public final class AppModel {
     #if DEBUG
     private var syntheticPenDir: URL?
     var debugUsbConnectorOverride: DebugUsbConnectorOverride = .automatic
+    private(set) var debugBatteryStateOverride: ExternalPowerState?
     public private(set) var isCleaningOrphanedStagingFiles = false
     #endif
 
@@ -2119,8 +2121,16 @@ public final class AppModel {
 
     private func applyDebugLaunchArguments(_ args: [String]) {
         if let idx = args.firstIndex(of: "--usb-connector"), idx + 1 < args.count,
-           let override = DebugUsbConnectorOverride(rawValue: args[idx + 1]) {
+           let override = DebugUsbConnectorOverride(rawValue: args[idx + 1].lowercased()) {
             debugUsbConnectorOverride = override
+        }
+        if let idx = args.firstIndex(of: "--battery-state"), idx + 1 < args.count {
+            switch args[idx + 1] {
+            case "unplugged": debugBatteryStateOverride = .unplugged
+            case "connected": debugBatteryStateOverride = .connected
+            case "unknown": debugBatteryStateOverride = .unknown
+            default: break
+            }
         }
         if let idx = args.firstIndex(of: "--language"), idx + 1 < args.count {
             let lang = AppLanguage.parse(args[idx + 1])

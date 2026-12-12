@@ -21,8 +21,13 @@ public struct ConnectWizardView: View {
         let palette = PenPalette.forScheme(colorScheme)
         let activeStep = effectiveStep
         let connector = effectiveConnector
-        let shouldMonitorPower = connector == .lightning && scenePhase == .active
+        let showsLightningPowerGuidance = connector == .lightning && scenePhase == .active
             && model.selectedTab == .pen && !model.showFolderPicker
+        #if DEBUG
+        let shouldMonitorPower = showsLightningPowerGuidance && model.debugBatteryStateOverride == nil
+        #else
+        let shouldMonitorPower = showsLightningPowerGuidance
+        #endif
 
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
@@ -53,7 +58,7 @@ public struct ConnectWizardView: View {
                         .foregroundStyle(palette.onSurfaceVariant)
                         .fixedSize(horizontal: false, vertical: true)
 
-                    if shouldMonitorPower {
+                    if showsLightningPowerGuidance {
                         lightningPowerStatus(palette: palette)
                     }
 
@@ -170,7 +175,12 @@ public struct ConnectWizardView: View {
 
     @ViewBuilder
     private func lightningPowerStatus(palette: PenPalette) -> some View {
-        switch powerMonitor.powerState {
+        #if DEBUG
+        let powerState = model.debugBatteryStateOverride ?? powerMonitor.powerState
+        #else
+        let powerState = powerMonitor.powerState
+        #endif
+        switch powerState {
         case .unknown:
             EmptyView()
         case .unplugged:
@@ -181,7 +191,7 @@ public struct ConnectWizardView: View {
         case .connected:
             powerCallout(
                 "ios_connect_lightning_power_detected", icon: "bolt.fill",
-                foreground: palette.onSuccessContainer, background: palette.successContainer
+                foreground: palette.onSurface, background: palette.surfaceContainerHigh
             )
         }
     }

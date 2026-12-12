@@ -15,19 +15,20 @@ public enum DeviceUsbConnector: String, Equatable, Sendable, CaseIterable {
         switch match.1 {
         case "iPhone":
             switch major {
-            case ...14: return .lightning
+            case 5...14: return .lightning
             case 15:
                 switch minor {
                 case 2, 3: return .lightning
                 case 4...: return .usbC
                 default: return .unknown
                 }
-            default: return .usbC
+            case 16...: return .usbC
+            default: return .unknown
             }
         case "iPad":
-            switch major {
-            case ...7, 11, 12: return .lightning
-            case 8, 13...: return .usbC
+            switch (major, minor) {
+            case (2, 5...7), (3, 4...6), (4...7, _), (11...12, _): return .lightning
+            case (8, _), (13..., _): return .usbC
             default: return .unknown
             }
         case "iPod":
