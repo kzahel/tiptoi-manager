@@ -120,11 +120,18 @@ device:
   Debug builds also count orphaned `.tiptoi-manager-*.part` regular files in
   the connected pen root. The explicit cleanup button removes those files
   while transfers are idle and reports the number removed.
-- **Remaining physical-pen checks:** Run `PenLibraryApp` end-to-end against a
-  physical 4th-gen tiptoi pen over powered Lightning-to-USB-3 (and optionally
-  USB-C iPhone/iPad) to confirm external FAT32/`userfsd` rename fallback,
-  `F_NOCACHE` USB 2.0 transfer speed, unplug + real audio playback, and
-  second-pen multi-pen flows.
+- **Verified physical-pen E2E (`2026-12-12`, `06e7275`):** Exercised on physical
+  iPhone SE (iOS 27.2.1) + real 4th-gen tiptoi pen over wall-powered Apple
+  Lightning to USB 3 Camera Adapter (`lifs (flags=0x1470121c, local=true,
+  removable=true)`): zero-tap bookmark reconnect across cold relaunch and
+  unplug/replug, staged write with first-cluster inode refresh (`Write refreshed
+  inode = true`), `4/4` `F_NOCACHE` read-back successes, coordinated FAT32
+  rename (`Coordinated fallback used = true`), duplicate-filename refusal,
+  verified backup-before-delete, offline restore, and clean teardown back to the
+  exact original 68 files.
+- **Remaining physical-pen checks:** Real catalog book install + unplug +
+  physical audio playback on the pen, optional USB-C iPhone/iPad confirmation,
+  second-pen multi-pen flows, and TestFlight / App Store release provenance.
 
 ## Hardware invariants carried from Android
 
