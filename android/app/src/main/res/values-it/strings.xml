@@ -462,7 +462,7 @@
     <string name="connect_swap_body">"Scollega la penna attuale, poi collega l’altra con un cavo dati USB."</string>
     <string name="connect_allow_title">"Consenti l’accesso alla penna"</string>
     <string name="connect_plug_title">"Collega la penna"</string>
-    <string name="connect_plug_body">"Collega la penna direttamente al telefono con un cavo dati USB e, se serve, un adattatore."</string>
+    <string name="connect_plug_body">"Collega la penna direttamente al telefono con un cavo dati USB o un semplice adattatore con una sola porta. Evita gli hub USB multiporta senza alimentazione."</string>
     <string name="connect_ready_body">"%1$s è collegata. Ora puoi gestirne i libri."</string>
     <string name="connect_wrong_pen">"È collegata %1$s. Per ricollegare %2$s, scambia le penne."</string>
     <string name="connect_allow_body">"Android aprirà l’unità USB. Resta nella cartella principale e conferma l’accesso. Non aprire libri o sottocartelle."</string>
@@ -473,7 +473,7 @@
     <string name="connect_canceled">"L’accesso non è stato concesso. Puoi riprovare quando vuoi."</string>
     <string name="connect_choose_manually">"Scegli la cartella manualmente"</string>
     <string name="connect_cable_help">"La penna non compare?"</string>
-    <string name="connect_cable_body">"Usa un cavo che trasferisce dati, non solo per la ricarica. Collega la penna direttamente, senza la sua stazione di ricarica. Controlla entrambe le spine, attendi qualche secondo e, se serve, prova un altro cavo o adattatore. Se Android vede già l’unità USB, scegli la sua cartella manualmente."</string>
+    <string name="connect_cable_body">"Verifica che il cavo USB supporti il trasferimento dei dati e collega la penna senza la base di ricarica. Un hub USB multiporta senza alimentazione può assorbire troppa energia. Usa un cavo dati diretto o un semplice adattatore con una sola porta, oppure collega un alimentatore all’ingresso di ricarica dell’hub. Controlla entrambi i connettori, attendi qualche secondo e, se serve, prova un altro cavo o adattatore. Se Android mostra già l’unità USB, scegli la sua cartella manualmente."</string>
     <string name="connect_remembered">"L’accesso è salvato su questo telefono. La prossima volta proveremo a ricollegarci automaticamente, anche dopo il riavvio dell’app."</string>
     <string name="connect_choose_drive">"Scegli l’unità USB della penna"</string>
     <string name="connect_busy">"Attendi la fine dell’operazione in corso, poi consenti di nuovo l’accesso."</string>

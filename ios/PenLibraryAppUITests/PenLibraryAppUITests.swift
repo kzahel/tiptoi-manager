@@ -20,6 +20,40 @@ final class PenLibraryAppUITests: XCTestCase {
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.15)
     }
 
+    func testConnectWizardAdaptsToUsbConnector() {
+        let app = XCUIApplication()
+        let cases = [
+            ("lightning", "Connect the pen with an Apple Lightning", "This accessory requires too much power"),
+            ("usbC", "Connect the pen directly with a USB-C data cable", "can draw too much power on its own"),
+            ("unknown", "For Lightning, use an Apple Lightning", "On USB-C, use a direct data cable"),
+        ]
+
+        for (connector, instructions, troubleshooting) in cases {
+            app.launchArguments = ["--reset-state", "--language", "en", "--usb-connector", connector]
+            app.launch()
+
+            let connectButton = app.buttons["pen.welcome.connectButton"]
+            XCTAssertTrue(connectButton.waitForExistence(timeout: 8))
+            tapElement(connectButton)
+            XCTAssertTrue(app.staticTexts.containing(
+                NSPredicate(format: "label BEGINSWITH %@", instructions)
+            ).firstMatch.waitForExistence(timeout: 5))
+
+            let picker = app.buttons["connect.openFilesPickerButton"]
+            XCTAssertTrue(picker.exists)
+            XCTAssertTrue(picker.isEnabled)
+            XCTAssertFalse(app.descendants(matching: .any)["connect.lightningPowerStatus"].exists)
+
+            let cableHelp = app.descendants(matching: .any)["connect.cableHelp"].firstMatch
+            XCTAssertTrue(cableHelp.exists)
+            tapElement(cableHelp)
+            XCTAssertTrue(app.staticTexts.containing(
+                NSPredicate(format: "label CONTAINS %@", troubleshooting)
+            ).firstMatch.waitForExistence(timeout: 5))
+            app.terminate()
+        }
+    }
+
     func testLaunchThreeTabsDemoBrowseThemeAndLiveLanguageSwitch() {
         let app = XCUIApplication()
         app.launchArguments = ["--reset-state", "--language", "en", "--theme", "light"]

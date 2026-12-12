@@ -2,7 +2,9 @@
 
 My pens, pen details and Help open the same three-step connection flow:
 
-1. Connect the pen directly with a USB data cable/adapter. The app observes
+1. Connect the pen directly with a USB data cable or a simple single-port
+   adapter. A multi-port hub can draw too much power on its own. If you need
+   a hub, connect a charger to its pass-through power port. The app observes
    Android's USB mass-storage devices and waits for a writable mounted volume.
 2. Allow folder access. On Android 10+ the picker initially shows the selected
    removable volume's root. Confirm that root in Android's picker and consent

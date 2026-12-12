@@ -1,5 +1,5 @@
 {
-  "author": "3b718771-f2ea-4403-9ade-56e7babdeed2",
+  "author": "7584fa8d-3e2b-4aab-92a4-7209344c24fa",
   "locale": "it",
   "resources": {
     "app_cover_failed": {
@@ -108,9 +108,9 @@
       "translationHash": "8c33e0f8d74eb38531790f0b8e0e7121ddf9605606d5661b828e6c016ba0a32d"
     },
     "connect_cable_body": {
-      "sourceHash": "bbc5ffc51b27a4d677562100cdd6d76d2270cb84dc8af3b4c95d462d54bf593e",
+      "sourceHash": "deb578091b76a3d7ea66e63bdc3ac7096ac96e76465924cc4b85ec9f6219d52a",
       "terminologyHash": "5c74dec0d6d2b0a65056cbdd954f8fa51586468b7cf9e19aa2d47b606578ac38",
-      "translationHash": "a94db23d5877cd1a9e66d79b1405dbbb9752a8a895367e01234ef1374e50271c"
+      "translationHash": "27f03152970528d9eceb0c4ae344efb705d43acf83ad6a95f3bef13cdbe44f65"
     },
     "connect_cable_help": {
       "sourceHash": "a2a3269664f3e57d562e2b9c05ca1eaf87432f470f87b494284955850335c060",
@@ -133,9 +133,9 @@
       "translationHash": "30438732dea6d2d1e2d1d3aaa34eb13bd3b8370205691e4a6dec0d974b88dfdf"
     },
     "connect_plug_body": {
-      "sourceHash": "80b7d202fb7b55856b96e47adf90e02cd4cf0c06527f07ddd02c0cd9400e998d",
+      "sourceHash": "b32b34e402e74ed891f6442052500c663703518e0e9acdd1a70606aa6ac87229",
       "terminologyHash": "5c74dec0d6d2b0a65056cbdd954f8fa51586468b7cf9e19aa2d47b606578ac38",
-      "translationHash": "62a37fdfd9cbb8943b9f3ffe4235ff94d8da586c7fc7f137267af75e3a9d9834"
+      "translationHash": "7d8896e5f5eda582142d7585462a896e18640579d00ea255358b81e9b0cebbd4"
     },
     "connect_plug_title": {
       "sourceHash": "d618a92a0658edd86c933784079f2af2bfd19677d1f72f3b3ae1b8c2b0018a3c",

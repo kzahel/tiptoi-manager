@@ -451,6 +451,7 @@ public struct DebugDiagnosticsView: View {
     public init() {}
 
     public var body: some View {
+        @Bindable var bindable = model
         let volumeFS = model.sessionState.pen.flatMap {
             model.posixVolume.volumeFilesystemSummary(treeId: $0.treeId)
         }
@@ -463,6 +464,15 @@ public struct DebugDiagnosticsView: View {
         )
         let orphanedStagingFileCount = stagingScanResult.flatMap { $0.scan == scan ? $0.count : nil }
         List {
+            Section("Connection Wizard") {
+                Picker("USB connector", selection: $bindable.debugUsbConnectorOverride) {
+                    Text("Automatic").tag(DebugUsbConnectorOverride.automatic)
+                    Text("Lightning").tag(DebugUsbConnectorOverride.lightning)
+                    Text("USB-C").tag(DebugUsbConnectorOverride.usbC)
+                    Text("Unknown").tag(DebugUsbConnectorOverride.unknown)
+                }
+            }
+
             Section("Synthetic POSIX Pen (All Safety Invariants Active)") {
                 Button("Mount Synthetic Pen") {
                     model.mountSyntheticDebugPen()

@@ -463,7 +463,7 @@
     <string name="connect_swap_body">"Débranchez le stylet actuel, puis branchez l’autre avec un câble USB de données."</string>
     <string name="connect_allow_title">"Autoriser l’accès au stylet"</string>
     <string name="connect_plug_title">"Brancher le stylet"</string>
-    <string name="connect_plug_body">"Branchez le stylet directement au téléphone avec un câble USB de données et, si nécessaire, un adaptateur."</string>
+    <string name="connect_plug_body">"Branchez le stylet directement au téléphone avec un câble USB de données ou un adaptateur à un seul port. Évitez les hubs USB multiports sans alimentation."</string>
     <string name="connect_ready_body">"%1$s est connecté. Vous pouvez maintenant gérer ses livres."</string>
     <string name="connect_wrong_pen">"%1$s est connecté. Pour reconnecter %2$s, changez de stylet."</string>
     <string name="connect_allow_body">"Android ouvrira le lecteur USB. Restez dans son dossier principal, puis confirmez l’accès. N’ouvrez ni livre ni sous-dossier."</string>
@@ -474,7 +474,7 @@
     <string name="connect_canceled">"L’accès n’a pas été autorisé. Vous pouvez réessayer quand vous le souhaitez."</string>
     <string name="connect_choose_manually">"Choisir le dossier manuellement"</string>
     <string name="connect_cable_help">"Le stylet n’apparaît pas ?"</string>
-    <string name="connect_cable_body">"Utilisez un câble permettant le transfert de données, pas seulement la recharge. Branchez le stylet directement, sans station de recharge. Vérifiez les deux prises, attendez quelques secondes et essayez un autre câble ou adaptateur si nécessaire. Si Android affiche déjà le lecteur USB, choisissez son dossier manuellement."</string>
+    <string name="connect_cable_body">"Vérifiez que le câble USB permet le transfert de données et branchez le stylet sans sa station de recharge. Un hub USB multiport sans alimentation peut consommer trop d’énergie. Utilisez un câble de données direct ou un adaptateur à un seul port, ou branchez un chargeur sur l’entrée d’alimentation du hub. Vérifiez les deux branchements, attendez quelques secondes et essayez un autre câble ou adaptateur si nécessaire. Si Android affiche déjà le lecteur USB, choisissez son dossier manuellement."</string>
     <string name="connect_remembered">"L’accès est enregistré sur ce téléphone. La prochaine fois, nous tenterons de reconnecter le stylet automatiquement, même après un redémarrage de l’application."</string>
     <string name="connect_choose_drive">"Choisir le lecteur USB du stylet"</string>
     <string name="connect_busy">"Attendez la fin de l’opération en cours, puis autorisez à nouveau l’accès."</string>

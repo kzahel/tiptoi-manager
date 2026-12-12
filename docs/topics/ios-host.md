@@ -7,9 +7,9 @@ non-pen physical iPhone SE (iOS 27.2.1) verification passed including real
 Files picker, zero-tap bookmark reconnect, APFS `F_NOCACHE` + exclusive
 finalization, live anonymous catalog, EN/DE/FR/IT, Light/Dark, and Liquid Glass
 UI fixes.
-**Remaining:** end-to-end `PenLibraryApp` verification with an attached physical
-tiptoi pen (external FAT32/`userfsd` rename fallback + physical audio playback)
-and TestFlight / App Store release provenance.
+The [2026-12-12 physical run](../acceptance.md#hosted-5-locale-catalog--cross-platform-verification--2026-12-12)
+also verified the external FAT32 rename fallback. Physical audio playback and
+TestFlight / App Store release provenance remain open.
 
 Related: [`../milestones/m4-ios-spike-and-app.md`](../milestones/m4-ios-spike-and-app.md),
 [`../acceptance.md`](../acceptance.md), [`../architecture.md`](../architecture.md).
@@ -33,6 +33,45 @@ Related: [`../milestones/m4-ios-spike-and-app.md`](../milestones/m4-ios-spike-an
   port holds the Camera Adapter during pen tests, deployment and device
   automation run over Xcode / CoreDevice `localNetwork` (Wi-Fi) from the Mac
   host.
+
+### Lightning power follow-up (2026-12-12)
+
+Tested on the physical iPhone SE (3rd generation, `iPhone14,6`, iOS 27.2.1)
+with the Apple Lightning to USB 3 Camera Adapter and a fourth-generation
+tiptoi pen:
+
+- With the adapter’s Lightning power input disconnected, iOS immediately
+  displayed `Cannot Use Accessory — usbdisk: This accessory requires too much power.`
+  Switching the pen on still produced the alert.
+- A direct MacBook USB-C port supplied the adapter’s Lightning power input.
+  macOS listed Apple Charging Device (`0x05ac:0x1396`) with both Power Sink
+  Capability and Power Allocated at 12 W / 2400 mA. The `tiptoi` drive mounted
+  as `lifs` (flags `0x1470121c`) with no warning. Pen Library reconnected
+  using its bookmark without a tap and reported 68 titles and 992.9 MB free.
+- A wall charger also worked. A low-power USB port or hub (for example, 500 mA)
+  can still trigger the same alert while the iPhone reports that it is charging.
+
+For USB-C phones and iPads, prefer a direct USB-C data cable or a simple
+single-port USB-C to USB-A adapter. Unpowered multi-port USB-C hubs can
+draw substantial power themselves. Connect a charger to the hub’s pass-through
+power port if a hub is needed. The same hub guidance applies to Android.
+
+### Connector-specific connection guidance
+
+`PenLibraryCore.DeviceUsbConnector` classifies the POSIX `uname` machine
+identifier without UIKit. Known Lightning families (including the iPhone 14
+Pro generation) and USB-C model ranges get dedicated setup and troubleshooting
+copy. Simulator and unrecognized identifiers get both sets of guidance.
+Debug Diagnostics can override the connector for the current launch.
+
+While the Lightning wizard is visible in the foreground, it observes public
+`UIDevice.batteryState` change notifications. The monitor restores the prior
+battery-monitoring setting when the last observation ends. The status row is
+hidden for unknown battery state, offers power setup help when unplugged, and
+indicates external power when charging or full. This signal measures the
+phone’s charging state only. The Files picker remains available regardless of
+battery state, since iOS can report charging even when the adapter has
+insufficient power for USB storage.
 
 ## Slice 1 verification checklist
 

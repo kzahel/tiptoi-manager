@@ -9,15 +9,20 @@ public struct ConnectWizardView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.l10n) private var l10n
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var showCableHelp: Bool = false
     @State private var stepTwoExpanded: Bool = false
+    private let powerMonitor = DevicePowerMonitor.shared
 
     public init() {}
 
     public var body: some View {
         let palette = PenPalette.forScheme(colorScheme)
         let activeStep = effectiveStep
+        let connector = effectiveConnector
+        let shouldMonitorPower = connector == .lightning && scenePhase == .active
+            && model.selectedTab == .pen && !model.showFolderPicker
 
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
@@ -43,14 +48,18 @@ public struct ConnectWizardView: View {
                     Label(l10n.s("connect_plug_title"), systemImage: "cable.connector")
                         .font(.headline)
                         .foregroundStyle(palette.onSurface)
-                    Text(l10n.s("ios_connect_plug_body"))
+                    Text(l10n.s(plugBodyKey(for: connector)))
                         .font(.subheadline)
                         .foregroundStyle(palette.onSurfaceVariant)
                         .fixedSize(horizontal: false, vertical: true)
 
+                    if shouldMonitorPower {
+                        lightningPowerStatus(palette: palette)
+                    }
+
                     DisclosureGroup(l10n.s("connect_cable_help"), isExpanded: $showCableHelp) {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(l10n.s("ios_connect_cable_body"))
+                            Text(l10n.s(cableBodyKey(for: connector)))
                                 .font(.footnote)
                                 .foregroundStyle(palette.onSurfaceVariant)
                             Text(l10n.s("pen_cable_power_note"))
@@ -128,6 +137,69 @@ public struct ConnectWizardView: View {
         .background(palette.background)
         .navigationTitle(l10n.s("ui_connect_setup"))
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: shouldMonitorPower) {
+            if shouldMonitorPower {
+                await powerMonitor.observe()
+            }
+        }
+    }
+
+    private var effectiveConnector: DeviceUsbConnector {
+        #if DEBUG
+        model.debugUsbConnectorOverride.connector
+        #else
+        .current
+        #endif
+    }
+
+    private func plugBodyKey(for connector: DeviceUsbConnector) -> String {
+        switch connector {
+        case .lightning: return "ios_connect_plug_body_lightning"
+        case .usbC: return "ios_connect_plug_body_usbc"
+        case .unknown: return "ios_connect_plug_body"
+        }
+    }
+
+    private func cableBodyKey(for connector: DeviceUsbConnector) -> String {
+        switch connector {
+        case .lightning: return "ios_connect_cable_body_lightning"
+        case .usbC: return "ios_connect_cable_body_usbc"
+        case .unknown: return "ios_connect_cable_body"
+        }
+    }
+
+    @ViewBuilder
+    private func lightningPowerStatus(palette: PenPalette) -> some View {
+        switch powerMonitor.powerState {
+        case .unknown:
+            EmptyView()
+        case .unplugged:
+            powerCallout(
+                "ios_connect_lightning_power_needed", icon: "bolt.slash.fill",
+                foreground: palette.onSecondaryContainer, background: palette.secondaryContainer
+            )
+        case .connected:
+            powerCallout(
+                "ios_connect_lightning_power_detected", icon: "bolt.fill",
+                foreground: palette.onSuccessContainer, background: palette.successContainer
+            )
+        }
+    }
+
+    private func powerCallout(_ key: String, icon: String, foreground: Color, background: Color) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: icon)
+                .accessibilityHidden(true)
+            Text(l10n.s(key))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.footnote)
+        .foregroundStyle(foreground)
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(background, in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("connect.lightningPowerStatus")
     }
 
     private var tabBarClearance: CGFloat {

@@ -844,7 +844,7 @@
     <string name="connect_swap_body">"Unplug the current pen, then connect the other one with a USB data cable."</string>
     <string name="connect_allow_title">"Allow access to your pen"</string>
     <string name="connect_plug_title">"Plug in your pen"</string>
-    <string name="connect_plug_body">"Connect the pen directly to your phone with a USB data cable and an adapter if needed."</string>
+    <string name="connect_plug_body">"Connect the pen directly to your phone with a USB data cable or a simple single-port adapter. Avoid unpowered multi-port USB hubs."</string>
     <string name="connect_ready_body">"%1$s is connected. You can now manage its books."</string>
     <string name="connect_wrong_pen">"%1$s is connected. To reconnect %2$s, swap the pens."</string>
     <string name="connect_allow_body">"Android will open the USB drive. Stay in its top-level folder, then confirm access. Don’t open a book or subfolder."</string>
@@ -855,7 +855,7 @@
     <string name="connect_canceled">"Access wasn’t granted. You can try again whenever you’re ready."</string>
     <string name="connect_choose_manually">"Choose folder manually"</string>
     <string name="connect_cable_help">"Pen not showing up?"</string>
-    <string name="connect_cable_body">"Use a cable that transfers data, not just charging. Connect the pen directly, without its charging station. Check both plugs, wait a few seconds, and try another cable or adapter if needed. If Android can already see the USB drive, choose its folder manually."</string>
+    <string name="connect_cable_body">"Make sure the USB cable supports data transfer and connect the pen without its charging station. Unpowered multi-port hubs can draw too much power. Use a direct data cable or a simple single-port adapter, or connect a charger to your hub’s pass-through power port. Check both plugs, wait a few seconds, and try another cable or adapter if needed. If Android already shows the USB drive, choose its folder manually."</string>
     <string name="connect_remembered">"Access is saved on this phone. We’ll try to reconnect automatically next time, including after an app restart."</string>
     <string name="connect_choose_drive">"Choose the pen’s USB drive"</string>
     <string name="connect_busy">"Wait for the current task to finish, then allow access again."</string>

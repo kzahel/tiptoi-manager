@@ -43,6 +43,21 @@ public enum MoreRoute: Hashable, Sendable {
     #endif
 }
 
+#if DEBUG
+enum DebugUsbConnectorOverride: String {
+    case automatic, lightning, usbC, unknown
+
+    var connector: DeviceUsbConnector {
+        switch self {
+        case .automatic: return .current
+        case .lightning: return .lightning
+        case .usbC: return .usbC
+        case .unknown: return .unknown
+        }
+    }
+}
+#endif
+
 public enum LibraryFilter: String, CaseIterable, Identifiable, Sendable {
     case all
     case onPen
@@ -277,6 +292,7 @@ public final class AppModel {
 
     #if DEBUG
     private var syntheticPenDir: URL?
+    var debugUsbConnectorOverride: DebugUsbConnectorOverride = .automatic
     public private(set) var isCleaningOrphanedStagingFiles = false
     #endif
 
@@ -2102,6 +2118,10 @@ public final class AppModel {
     }
 
     private func applyDebugLaunchArguments(_ args: [String]) {
+        if let idx = args.firstIndex(of: "--usb-connector"), idx + 1 < args.count,
+           let override = DebugUsbConnectorOverride(rawValue: args[idx + 1]) {
+            debugUsbConnectorOverride = override
+        }
         if let idx = args.firstIndex(of: "--language"), idx + 1 < args.count {
             let lang = AppLanguage.parse(args[idx + 1])
             self.appLanguage = lang

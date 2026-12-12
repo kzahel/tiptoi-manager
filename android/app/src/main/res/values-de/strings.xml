@@ -449,7 +449,7 @@
     <string name="connect_swap_body">"Trenne den aktuellen Stift und verbinde den anderen mit einem USB-Datenkabel."</string>
     <string name="connect_allow_title">"Zugriff auf deinen Stift erlauben"</string>
     <string name="connect_plug_title">"Stift anschließen"</string>
-    <string name="connect_plug_body">"Verbinde den Stift direkt mit deinem Smartphone. Nutze ein USB-Datenkabel und bei Bedarf einen Adapter."</string>
+    <string name="connect_plug_body">"Verbinde den Stift direkt mit deinem Smartphone. Nutze ein USB-Datenkabel oder einen einfachen Adapter mit einem Anschluss. Vermeide USB-Hubs mit mehreren Anschlüssen ohne eigene Stromversorgung."</string>
     <string name="connect_ready_body">"%1$s ist verbunden. Du kannst jetzt die Bücher verwalten."</string>
     <string name="connect_wrong_pen">"%1$s ist verbunden. Schließe stattdessen %2$s an, um diesen Stift wieder zu verbinden."</string>
     <string name="connect_allow_body">"Android öffnet das USB-Laufwerk. Bleib im obersten Ordner und bestätige den Zugriff. Öffne kein Buch und keinen Unterordner."</string>
@@ -460,7 +460,7 @@
     <string name="connect_canceled">"Der Zugriff wurde nicht erlaubt. Du kannst es jederzeit erneut versuchen."</string>
     <string name="connect_choose_manually">"Ordner manuell auswählen"</string>
     <string name="connect_cable_help">"Stift wird nicht angezeigt?"</string>
-    <string name="connect_cable_body">"Nutze ein Kabel zur Datenübertragung. Ein reines Ladekabel reicht nicht. Verbinde den Stift direkt, ohne Ladestation. Prüfe beide Stecker und warte einige Sekunden. Probiere bei Bedarf ein anderes Kabel oder einen anderen Adapter. Wenn Android das USB-Laufwerk bereits anzeigt, wähle den Ordner manuell aus."</string>
+    <string name="connect_cable_body">"Verwende ein USB-Kabel zur Datenübertragung und schließe den Stift ohne Ladestation an. Ein USB-Hub mit mehreren Anschlüssen kann ohne eigene Stromversorgung zu viel Strom ziehen. Nutze ein direktes Datenkabel oder einen einfachen Adapter mit einem Anschluss oder schließe ein Ladegerät an den Ladeanschluss des Hubs an. Prüfe beide Stecker und warte einige Sekunden. Probiere bei Bedarf ein anderes Kabel oder einen anderen Adapter. Wenn Android das USB-Laufwerk bereits anzeigt, wähle den Ordner manuell aus."</string>
     <string name="connect_remembered">"Der Zugriff ist auf diesem Smartphone gespeichert. Beim nächsten Mal versuchen wir, den Stift automatisch wieder zu verbinden – auch nach einem App-Neustart."</string>
     <string name="connect_choose_drive">"USB-Laufwerk des Stifts auswählen"</string>
     <string name="connect_busy">"Warte, bis der aktuelle Vorgang abgeschlossen ist, und erlaube dann den Zugriff erneut."</string>
