@@ -158,7 +158,7 @@ struct TransferToolbarButton: View {
 
     var body: some View {
         let palette = PenPalette.forScheme(colorScheme)
-        let failed = model.transferSnapshot.recent.first?.state == .failed
+        let failed = !model.transferSnapshot.isBusy && model.transferSnapshot.recent.first?.state == .failed
         Button {
             model.showTransferSheet = true
         } label: {

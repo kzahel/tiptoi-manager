@@ -273,7 +273,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
     /// Read-only filesystem summary (`f_fstypename`, `f_flags`, `MNT_LOCAL`) for a mounted `treeId`.
     public func volumeFilesystemSummary(treeId: String) -> String? {
         guard let dir = state.withLock({ $0.mounts[treeId]?.dir }),
-              let info = try? filesystemInfo(dirfd: dir.fd)
+              let info = try? filesystemInfo(dirfd: dir.fd, recordDiagnostic: false)
         else {
             return nil
         }
@@ -305,28 +305,21 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
             return false
         }
         var pinnedStat = stat()
-        guard fstat(dir.fd, &pinnedStat) == 0 else {
-            posixFailure("fstat(mount)", code: errno)
-            return false
-        }
-        guard (pinnedStat.st_mode & S_IFMT) == S_IFDIR else {
-            recordFailure("isMountHealthy(identityMismatch)")
+        guard fstat(dir.fd, &pinnedStat) == 0,
+              (pinnedStat.st_mode & S_IFMT) == S_IFDIR
+        else {
             return false
         }
         let targetURL = (expectedURL ?? mount.rootURL).standardizedFileURL
         var pathStat = stat()
-        guard stat(targetURL.path, &pathStat) == 0 else {
-            posixFailure("stat(mount)", code: errno)
-            return false
-        }
-        guard (pathStat.st_mode & S_IFMT) == S_IFDIR,
+        guard stat(targetURL.path, &pathStat) == 0,
+              (pathStat.st_mode & S_IFMT) == S_IFDIR,
               FileIdentity(pathStat) == FileIdentity(pinnedStat)
         else {
-            recordFailure("isMountHealthy(identityMismatch)")
             return false
         }
         // Confirm the pinned directory is still traversable (catches unmounted/stale USB volumes).
-        return (try? readDirectoryNames(dirfd: dir.fd)) != nil
+        return (try? readDirectoryNames(dirfd: dir.fd, recordDiagnostic: false)) != nil
     }
 
     /// Returns the currently mounted token for `treeId`, if mounted.
@@ -1018,10 +1011,14 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         code == ENOTSUP
     }
 
-    private func filesystemInfo(dirfd: Int32) throws -> (typeName: String, flags: UInt32) {
+    private func filesystemInfo(dirfd: Int32, recordDiagnostic: Bool = true) throws -> (typeName: String, flags: UInt32) {
         var sfs = statfs()
         guard fstatfs(dirfd, &sfs) == 0 else {
-            throw posixFailure("fstatfs", code: errno)
+            let err = errno
+            if recordDiagnostic {
+                throw posixFailure("fstatfs", code: err)
+            }
+            throw PosixVolumeError.posixFailure(operation: "fstatfs", code: err)
         }
         let realType = withUnsafePointer(to: &sfs.f_fstypename) { ptr in
             ptr.withMemoryRebound(to: CChar.self, capacity: Int(MFSTYPENAMELEN)) {
@@ -1146,17 +1143,24 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         }
     }
 
-    private func readDirectoryNames(dirfd: Int32) throws -> [String] {
+    private func readDirectoryNames(dirfd: Int32, recordDiagnostic: Bool = true) throws -> [String] {
         // Open an independent open file description for "." on the pinned dirfd so concurrent
         // directory scans never share a seek cursor or traverse paths from `/`.
         let scanFd = openAtRetryingEINTR(dirfd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard scanFd >= 0 else {
-            throw posixFailure("openat(.)", code: errno)
+            let err = errno
+            if recordDiagnostic {
+                throw posixFailure("openat(.)", code: err)
+            }
+            throw PosixVolumeError.posixFailure(operation: "openat(.)", code: err)
         }
         guard let dir = fdopendir(scanFd) else {
             let err = errno
             _ = close(scanFd)
-            throw posixFailure("fdopendir", code: err)
+            if recordDiagnostic {
+                throw posixFailure("fdopendir", code: err)
+            }
+            throw PosixVolumeError.posixFailure(operation: "fdopendir", code: err)
         }
         defer { _ = closedir(dir) }
 
@@ -1164,7 +1168,8 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         while true {
             errno = 0
             guard let direntPtr = readdir(dir) else {
-                if errno != 0 { posixFailure("readdir", code: errno) }
+                let err = errno
+                if err != 0 && recordDiagnostic { posixFailure("readdir", code: err) }
                 break
             }
             let name = withUnsafePointer(to: &direntPtr.pointee.d_name) { namePtr in
