@@ -1,6 +1,6 @@
 # Pen Library Plan
 
-Updated: **2026-12-11**. Active and queued plans live in
+Updated: **2026-12-12**. Active and queued plans live in
 [`milestones/`](milestones/), finished plans in
 [`milestones/archive/`](milestones/archive/), architecture and invariants in
 [`architecture.md`](architecture.md), subsystem contracts in
@@ -14,8 +14,8 @@ and open defects/limitations in [`../gaps/`](../gaps/README.md).
 | **M0 Initial Android Spike & Play Launch (`v0.1.0`–`v0.2.2`)** | **Shipped** on Google Play (EN/DE/FR UI, DE catalog, SAF USB, backups, multi-pen) | [archive](milestones/archive/m0-initial-spike.md) · [acceptance](acceptance.md) · [play](topics/play-publication.md) |
 | **M1 Hardening, Storage Seam & Virtual USB Testing** | **Landed** (Slices 1–4 merged; 82 JVM tests, Android 35 virtual-USB SAF CI suite, foreground `TransferQueue`, FR/IT & cover audit) | [archive](milestones/archive/m1-hardening-and-virtual-usb.md) · [architecture](architecture.md) · [acceptance](acceptance.md) |
 | **M2 Interactive UX/UI Mocks & Design Baseline** | **Baseline approved** (2026-12-05) and implemented by M3 — 3-tab navigation, guided connect, covers, dark mode, progressive multi-pen | [m2](milestones/m2-ux-mocks-and-baseline.md) · [navigation](topics/navigation.md) |
-| **M3 Modern Compose UI, Library Covers & DE/FR/IT/EN** | **Implemented** (Slices 1–6 on `main`, Slice 7 in the working tree, 2026-12-05). 181 JVM and 118 Android JUnit tests passed. **Open** — physical Pixel + 4th-gen pen read/write/playback through Compose, household single-pen re-test, and device-level verification of the hosted catalogs. | [m3](milestones/m3-compose-ui-covers-and-i18n.md) · [acceptance](acceptance.md#m3-final-compose-audit--2026-12-05) · [metadata](topics/book-metadata.md) |
-| **M4 iOS Hardware Spike & App** | **Slices 1, 2 & 3.1–3.4 complete (2026-12-11)** — `PenLibraryCore` + SwiftUI MVP `PenLibraryApp` (EN/DE/FR/IT, Light/Dark) verified on iOS Simulator and physical iPhone SE (iOS 27.2.1) without pen (real Files picker, zero-tap bookmark reconnect, APFS `F_NOCACHE` + exclusive finalization, live DE catalog, backup/restore, cancel). **Open** — physical-pen E2E + audio playback and TestFlight / App Store provenance | [m4](milestones/m4-ios-spike-and-app.md) · [ios-host](topics/ios-host.md) · [acceptance](acceptance.md) |
+| **M3 Modern Compose UI, Library Covers & DE/FR/IT/EN** | **Verified on Android 35 emulator (2026-12-12)** — 209 JVM tests, 118 Android Compose UI/E2E tests, `virtualUsbSuite`, `demoReadOnly`, and all 5 hosted locales (`tiptoi.graehlarts.com`) + offline cached reload passed. **Open** — physical Pixel + 4th-gen pen in-place upgrade, multi-locale install/playback, and Play `v0.5.0` release. | [m3](milestones/m3-compose-ui-covers-and-i18n.md) · [acceptance](acceptance.md#hosted-5-locale-catalog--cross-platform-verification--2026-12-12) · [metadata](topics/book-metadata.md) |
+| **M4 iOS Hardware Spike & App** | **Physical iPhone SE read-only & 5-locale catalog verified (2026-12-12)** — `PenLibraryCore` (92 tests) + `PenLibraryApp` (21 simulator tests) verified on physical iPhone SE (iOS 27.2.1) with all 5 hosted locales (`tiptoi.graehlarts.com`), real Files picker on 4th-gen pen (68 titles, `0` header errors), and cold-relaunch zero-tap bookmark reconnect. **Open** — real `userfsd` FAT32 staged write/rename diagnosis & E2E (diagnostics deployed in `529d799`), physical unplug + audio playback, and TestFlight / App Store provenance | [m4](milestones/m4-ios-spike-and-app.md) · [ios-host](topics/ios-host.md) · [acceptance](acceptance.md#hosted-5-locale-catalog--cross-platform-verification--2026-12-12) |
 | **Growth & Support Prompts** | **Queued soon** — gentle Play review, partner/friend share, and optional support prompts gated on real-pen install success (`LocalUsageStats` on-device counters landed) | [backlog](milestones/backlog.md#next-up-near-term) · [architecture](architecture.md) |
 | **Backlog** | **Deferred** — Guest/party quick-load, missing-book tap auto-load, custom print-out kits, `libaums` fallback | [backlog](milestones/backlog.md) · [custom books](topics/custom-books.md) |
 
@@ -84,8 +84,9 @@ usage means **stability and effortless basic flows come first**.
   prompts ([gap](../gaps/missing-book-tap-detection-unproven.md)).
 - **Non-German catalogs & cover coverage.** The D21 service publishes
   last-good DE/FR/IT/NL/RU snapshots with verified audio IDs and byte sizes
-  for the exact download URLs. Android and iOS use the hosted catalogs.
-  Device-level verification and gaps in publisher cover metadata remain open.
+  for the exact download URLs. Android (emulator) and iOS (physical iPhone SE)
+  verified all five hosted catalogs live on 2026-12-12; unmatched publisher
+  cover metadata and physical-pen multi-locale playback remain open.
   [Catalog gap and audit](../gaps/catalog-german-only-and-cover-coverage.md)
 - **Hardware matrix:** Earlier releases exercised USB storage with a
   fourth-generation pen on Pixel 7a and Pixel 9. M3 physical acceptance,

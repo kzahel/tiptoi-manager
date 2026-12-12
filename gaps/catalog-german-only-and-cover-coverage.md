@@ -97,7 +97,14 @@ ID, and filenames preserve distinct downloads within shared-ID groups.
 The [D21](../docs/decisions.md) service in [`services/catalog/`](../services/catalog/README.md)
 serves last-good v1 JSON for these locales at `tiptoi.graehlarts.com`. Android
 and iOS use all five hosted feeds, with the original German endpoints as the
-fallback. Device-level verification of the hosted feeds remains open.
-Unmatched titles use fallback artwork.
+fallback. Unmatched titles use fallback artwork.
+
+**2026-12-12 update.** All five hosted feeds (`de_DE`, `fr_FR`, `it_IT`,
+`nl_NL`, `ru_RU`) are now verified live from `tiptoi.graehlarts.com` on both
+Android 35 emulator (matching manifest counts/ETags + zero-network offline
+cached reload) and physical iPhone SE (iOS 27.2.1, 511 combined titles cached
+locally with Ravensburger covers). Remaining items in this gap are unmatched
+publisher cover coverage and physical Android/iOS pen download + playback
+confirmation. [2026-12-12 acceptance](../docs/acceptance.md#hosted-5-locale-catalog--cross-platform-verification--2026-12-12)
 
 Found 2026-12-04 while reviewing Play country installs (DE/CH/AT/FR) and library cover coverage.

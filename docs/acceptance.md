@@ -3,6 +3,24 @@
 Evidence is limited to the operations listed here. Raw screenshots,
 inventories, phone endpoints and pen identity data stay private.
 
+## Hosted 5-locale catalog & cross-platform verification — 2026-12-12
+
+Scope covers the deployed [D21](decisions.md) catalog service (`tiptoi.graehlarts.com`),
+Android 35 emulator E2E (`d85bb6c`), and physical iPhone SE (3rd generation, iOS 27.2.1)
+verification (`4a23bd0` and `529d799`).
+
+| Check | Evidence |
+| --- | --- |
+| Hosted catalog service (`tiptoi.graehlarts.com`) | Live service verified serving `/v1/manifest.json` (`schemaVersion: 1`) and all 5 locales (`de_DE` 332 products / 321 files, `fr_FR` 81/81, `nl_NL` 77/75, `it_IT` 20/20, `ru_RU` 12/12) with `ETag`/`304` and `gzip`. All 47 `services/catalog` unit tests wired into `.github/workflows/ci.yml` (`Bootstrap checks` green). |
+| Android 35 emulator E2E (`d85bb6c`) | 209/209 JVM unit tests (JDK 17), debug lint (`0` errors), 118/118 `AndroidJUnitRunner` Compose UI & E2E tests, `virtualUsbSuite`, and `demoReadOnly` all passed. All 5 hosted locales refreshed live from `tiptoi.graehlarts.com` matching manifest counts and ETags; German audio ID 248 validated ISBN `978-3-473-49230-5`, decoded 2 publisher images, and passed cached-only offline reload in a fresh process with zero network traffic across non-loopback interfaces. |
+| Physical iPhone SE (iOS 27.2.1) — 5-locale hosted catalog & SE UI | Refreshed all 5 hosted locales (`DE + FR + IT + NL + RU`, 511 combined titles) live from `tiptoi.graehlarts.com` with Ravensburger covers and persisted `catalog-v1-{de_DE,fr_FR,it_IT,nl_NL,ru_RU}.json` plus metadata validators locally. Verified `CatalogLanguagesSheet` (`.fraction(0.86)` in `529d799`) displays all 5 live locales cleanly without clipping on `375×667 pt`. |
+| Physical iPhone SE + real 4th-gen tiptoi pen (read-only & bookmark reconnect) | Real `UIDocumentPickerViewController` selected the mounted `tiptoi` volume under Locations over a powered Apple Lightning to USB 3 Camera Adapter. Scanned 68 `.gme` files (`27% free`, 992.9 MB / 3.58 GB) with `0` header errors (including non-ASCII German filenames and protected `WissenManage.gme` `14999`) and verified `pens.json` stored hashed `.tiptoi.log` identity only. Force-terminating and cold-relaunching the app proved zero-tap security-scoped bookmark reconnect on the real pen. |
+| iOS core, app & simulator tests (`529d799`) | Passed 92/92 `PenLibraryCore` Swift package tests, 20/20 `PenLibraryAppTests` unit tests, 1/1 `PenLibraryAppUITests` smoke test on iPhone SE (3rd gen) simulator, and `scripts/ios_i18n.py check` across EN/DE/FR/IT. |
+
+**Open hardware gates after this pass:**
+1. **iOS real `userfsd` FAT32 write path (active investigation):** Two staged install attempts of a disposable 64 KiB `.gme` fixture (audio ID 998) on the real `tiptoi` volume failed before `F_NOCACHE` read-back (`noCacheAttempts = 0`; existing 68 pen files remained untouched). Commit `529d799` added `PosixVolumeError: LocalizedError`, `PosixPenVolume` `lastError` / `fstatfs` diagnostics, and transfer failure banners / persistent transfer history so the next attached-pen run immediately reports the exact failure and completes staged install, duplicate-filename no-overwrite refusal, backup-before-delete, offline restore, and clean teardown.
+2. **Human physical gates:** Unplug/replug reconnect + real book install and physical audio playback on iOS; physical Pixel + pen in-place upgrade, multi-locale hosted catalog install, and tap playback on Android; and Play `v0.5.0` / TestFlight release provenance.
+
 ## M4 Slice 3.4 — physical iPhone SE verification (without physical pen) — 2026-12-11
 
 Tested on a physical iPhone SE (3rd generation, `375×667 pt`) running iOS 27.2.1
