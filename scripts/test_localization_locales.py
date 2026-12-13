@@ -11,7 +11,13 @@ from localization_common import read_json
 from translation_terms import terminology
 
 ROOT = Path(__file__).resolve().parents[1]
-TARGETS = {"de": ["one", "other"], "fr": ["one", "many", "other"], "it": ["one", "many", "other"]}
+TARGETS = {
+    "de": ["one", "other"],
+    "fr": ["one", "many", "other"],
+    "it": ["one", "many", "other"],
+    "nl": ["one", "other"],
+    "ru": ["one", "few", "many", "other"],
+}
 
 
 class ShippedLocalesTest(unittest.TestCase):

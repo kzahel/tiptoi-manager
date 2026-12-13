@@ -1,11 +1,11 @@
 # Localization
 
 English is the source/fallback in `android/app/src/main/res/values/strings.xml`.
-German, French and Italian are bundled offline, including when Android App
-Bundles are used. More → App language offers System / English / Deutsch /
-Français / Italiano; Android 13+ also exposes it in system Settings
-(`res/xml/locales_config.xml`). This changes the interface, not publisher
-audio or catalog languages. Compose copy lives in resources and is read
+German, French, Italian, Dutch and Russian are bundled offline, including when
+Android App Bundles are used. More → App language offers System / English /
+Deutsch / Français / Italiano / Nederlands / Русский; Android 13+ also exposes
+it in system Settings (`res/xml/locales_config.xml`). This changes the interface,
+not publisher audio or catalog languages. Compose copy lives in resources and is read
 through `UiText` (`t`/`p`, wrapped by the `ui/*Copy.kt` accessors) or
 `stringResource`; changing the language recreates the activity, so every
 screen recomposes in the new language. A new app language must be added to

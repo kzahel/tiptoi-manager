@@ -18,7 +18,7 @@ if str(ROOT / "scripts") not in sys.path:
 from localization_android import android_decode  # noqa: E402
 from localization_common import Invalid, atomic_write  # noqa: E402
 
-LOCALES = ("en", "de", "fr", "it")
+LOCALES = ("en", "de", "fr", "it", "nl", "ru")
 ANDROID_RES_DIR = Path("android/app/src/main/res")
 IOS_RESOURCES_DIR = Path("ios/PenLibraryApp/Resources")
 IOS_STRINGS_JSON = IOS_RESOURCES_DIR / "ios_strings.json"

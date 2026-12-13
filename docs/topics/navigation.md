@@ -142,7 +142,7 @@ to the app.
   bounded `CoverImages` cache via `LocalCoverImages`. The request is canceled
   when the URL or tile size changes. Demo art renders directly; loading,
   offline and unmatched titles show `FallbackCoverArt`.
-- Copy lives in string resources (EN/DE/FR/IT since Slice 6); `ui/PenCopy.kt`
+- Copy lives in string resources (EN/DE/FR/IT/NL/RU); `ui/PenCopy.kt`
   is a typed getter layer over them.
 - `PenScreensTest` runs every case in Light and Dark; see
   [device smoke](device-smoke.md#compose-ui-tests).
@@ -239,7 +239,7 @@ selectedEdition)` wire them to the app.
   `setCoverOverride` / `removeCoverOverride` store or delete a local cover
   photo off the main thread. The picker callback uses the filename supplied
   at launch, including the catalog spelling for a matched legacy pen filename.
-- Copy lives in string resources (EN/DE/FR/IT since Slice 6), read through
+- Copy lives in string resources (EN/DE/FR/IT/NL/RU), read through
   `ui/LibraryCopy.kt`.
 - `LibraryScreensTest` runs every case in Light and Dark; see
   [device smoke](device-smoke.md#compose-ui-tests).
@@ -307,7 +307,7 @@ selectedEdition)` wire them to the app.
   bundled `NOTICE.txt` and license texts.
 - The legacy imperative views, `DrawerLayout` dependency, `UiIcon`/`IconDrawable`
   and `CoverView` are removed. No `AlertDialog` is used in app code.
-- Copy lives in string resources (EN/DE/FR/IT since Slice 6), read through
+- Copy lives in string resources (EN/DE/FR/IT/NL/RU), read through
   `ui/MoreCopy.kt`. `AppFlowTest` runs the Sync Review, More, local `.gme` and Help
   cases in Light and Dark, and `MainActivityDemoFlowTest` launches the real
   activity in demo mode; see [device smoke](device-smoke.md#compose-ui-tests).

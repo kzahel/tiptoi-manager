@@ -8,6 +8,8 @@ public enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
     case de = "de"
     case fr = "fr"
     case it = "it"
+    case nl = "nl"
+    case ru = "ru"
 
     public var id: String { rawValue }
 
@@ -26,17 +28,19 @@ public enum AppLanguage: String, CaseIterable, Identifiable, Sendable {
         case .de: return "Deutsch"
         case .fr: return "Français"
         case .it: return "Italiano"
+        case .nl: return "Nederlands"
+        case .ru: return "Русский"
         }
     }
 
     public func resolvedCode(preferredLocalizations: [String] = Bundle.main.preferredLocalizations) -> String {
         switch self {
-        case .en, .de, .fr, .it:
+        case .en, .de, .fr, .it, .nl, .ru:
             return rawValue
         case .system:
             for tag in preferredLocalizations {
                 let prefix = String(tag.prefix(2)).lowercased()
-                if ["en", "de", "fr", "it"].contains(prefix) {
+                if ["en", "de", "fr", "it", "nl", "ru"].contains(prefix) {
                     return prefix
                 }
             }

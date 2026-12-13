@@ -1,0 +1,650 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>catalog_feeds_unavailable_1_s_2_d</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>Не удалось обновить %2$ld каталога издателя: %1$@.</string>
+			<key>many</key>
+			<string>Не удалось обновить %2$ld каталогов издателя: %1$@.</string>
+			<key>one</key>
+			<string>Не удалось обновить каталог издателя: %1$@.</string>
+			<key>other</key>
+			<string>Не удалось обновить %2$ld каталога издателя: %1$@.</string>
+		</dict>
+	</dict>
+	<key>catalog_items</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>%1$ld позиции</string>
+			<key>many</key>
+			<string>%1$ld позиций</string>
+			<key>one</key>
+			<string>%1$ld позиция</string>
+			<key>other</key>
+			<string>%1$ld позиции</string>
+		</dict>
+	</dict>
+	<key>lib_editions</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>%1$ld издания</string>
+			<key>many</key>
+			<string>%1$ld изданий</string>
+			<key>one</key>
+			<string>%1$ld издание</string>
+			<key>other</key>
+			<string>%1$ld издания</string>
+		</dict>
+	</dict>
+	<key>lib_result_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>%1$ld названия</string>
+			<key>many</key>
+			<string>%1$ld названий</string>
+			<key>one</key>
+			<string>%1$ld название</string>
+			<key>other</key>
+			<string>%1$ld названия</string>
+		</dict>
+	</dict>
+	<key>more_backup_copies</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>%1$ld копии</string>
+			<key>many</key>
+			<string>%1$ld копий</string>
+			<key>one</key>
+			<string>%1$ld копия</string>
+			<key>other</key>
+			<string>%1$ld копии</string>
+		</dict>
+	</dict>
+	<key>msg_1_d_files_added_read_back_verified</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>Добавлено %1$ld файла · чтение с ручки проверено</string>
+			<key>many</key>
+			<string>Добавлено %1$ld файлов · чтение с ручки проверено</string>
+			<key>one</key>
+			<string>Добавлен %1$ld файл · чтение с ручки проверено</string>
+			<key>other</key>
+			<string>Добавлено %1$ld файла · чтение с ручки проверено</string>
+		</dict>
+	</dict>
+	<key>msg_1_s_scanned_2_d_files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>Ручка «%1$@» просканирована. Найдено %2$ld файла.</string>
+			<key>many</key>
+			<string>Ручка «%1$@» просканирована. Найдено %2$ld файлов.</string>
+			<key>one</key>
+			<string>Ручка «%1$@» просканирована. Найден %2$ld файл.</string>
+			<key>other</key>
+			<string>Ручка «%1$@» просканирована. Найдено %2$ld файла.</string>
+		</dict>
+	</dict>
+	<key>msg_catalog_refreshed_1_d_content_files_including_companion_files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>Каталог обновлён. Всего %1$ld файла с учётом сопутствующих.</string>
+			<key>many</key>
+			<string>Каталог обновлён. Всего %1$ld файлов с учётом сопутствующих.</string>
+			<key>one</key>
+			<string>Каталог обновлён. Всего %1$ld файл с учётом сопутствующих.</string>
+			<key>other</key>
+			<string>Каталог обновлён. Всего %1$ld файла с учётом сопутствующих.</string>
+		</dict>
+	</dict>
+	<key>pen_files_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>%1$ld файла</string>
+			<key>many</key>
+			<string>%1$ld файлов</string>
+			<key>one</key>
+			<string>%1$ld файл</string>
+			<key>other</key>
+			<string>%1$ld файла</string>
+		</dict>
+	</dict>
+	<key>pen_install_waiting</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>Установить %1$ld материала из очереди</string>
+			<key>many</key>
+			<string>Установить %1$ld материалов из очереди</string>
+			<key>one</key>
+			<string>Установить %1$ld материал из очереди</string>
+			<key>other</key>
+			<string>Установить %1$ld материала из очереди</string>
+		</dict>
+	</dict>
+	<key>pen_more_titles_fit</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>Поместится ещё примерно %1$ld материала</string>
+			<key>many</key>
+			<string>Поместится ещё примерно %1$ld материалов</string>
+			<key>one</key>
+			<string>Поместится ещё примерно %1$ld материал</string>
+			<key>other</key>
+			<string>Поместится ещё примерно %1$ld материала</string>
+		</dict>
+	</dict>
+	<key>pen_tap_ambiguous</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>Ручка запросила аудио с ID %1$ld. Найдено %2$ld подходящих файла. Выберите нужный в библиотеке: автоматической установки не будет.</string>
+			<key>many</key>
+			<string>Ручка запросила аудио с ID %1$ld. Найдено %2$ld подходящих файлов. Выберите нужный в библиотеке: автоматической установки не будет.</string>
+			<key>one</key>
+			<string>Ручка запросила аудио с ID %1$ld. Найден %2$ld подходящий файл. Выберите нужный в библиотеке: автоматической установки не будет.</string>
+			<key>other</key>
+			<string>Ручка запросила аудио с ID %1$ld. Найдено %2$ld подходящего файла. Выберите нужный в библиотеке: автоматической установки не будет.</string>
+		</dict>
+	</dict>
+	<key>pen_titles_installed</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>Установлено %1$ld материала</string>
+			<key>many</key>
+			<string>Установлено %1$ld материалов</string>
+			<key>one</key>
+			<string>Установлен %1$ld материал</string>
+			<key>other</key>
+			<string>Установлено %1$ld материала</string>
+		</dict>
+	</dict>
+	<key>pen_waiting_conflicts</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>%2$@ · проверьте %1$ld конфликта</string>
+			<key>many</key>
+			<string>%2$@ · проверьте %1$ld конфликтов</string>
+			<key>one</key>
+			<string>%2$@ · проверьте %1$ld конфликт</string>
+			<key>other</key>
+			<string>%2$@ · проверьте %1$ld конфликта</string>
+		</dict>
+	</dict>
+	<key>pen_waiting_headline</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>%1$ld материала в очереди для ручки «%2$@»</string>
+			<key>many</key>
+			<string>%1$ld материалов в очереди для ручки «%2$@»</string>
+			<key>one</key>
+			<string>%1$ld материал в очереди для ручки «%2$@»</string>
+			<key>other</key>
+			<string>%1$ld материала в очереди для ручки «%2$@»</string>
+		</dict>
+	</dict>
+	<key>pen_waiting_offline</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>%1$ld материала в очереди до подключения по USB</string>
+			<key>many</key>
+			<string>%1$ld материалов в очереди до подключения по USB</string>
+			<key>one</key>
+			<string>%1$ld материал в очереди до подключения по USB</string>
+			<key>other</key>
+			<string>%1$ld материала в очереди до подключения по USB</string>
+		</dict>
+	</dict>
+	<key>saved_files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>%1$ld сохранённых файла</string>
+			<key>many</key>
+			<string>%1$ld сохранённых файлов</string>
+			<key>one</key>
+			<string>%1$ld сохранённый файл</string>
+			<key>other</key>
+			<string>%1$ld сохранённого файла</string>
+		</dict>
+	</dict>
+	<key>sync_additions_summary</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>%1$ld материала · %2$@</string>
+			<key>many</key>
+			<string>%1$ld материалов · %2$@</string>
+			<key>one</key>
+			<string>%1$ld материал · %2$@</string>
+			<key>other</key>
+			<string>%1$ld материала · %2$@</string>
+		</dict>
+	</dict>
+	<key>sync_already_installed</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>%1$ld выбранных материала уже на ручке.</string>
+			<key>many</key>
+			<string>%1$ld выбранных материалов уже на ручке.</string>
+			<key>one</key>
+			<string>%1$ld выбранный материал уже на ручке.</string>
+			<key>other</key>
+			<string>%1$ld выбранного материала уже на ручке.</string>
+		</dict>
+	</dict>
+	<key>sync_button</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>Синхронизировать %1$ld материала</string>
+			<key>many</key>
+			<string>Синхронизировать %1$ld материалов</string>
+			<key>one</key>
+			<string>Синхронизировать %1$ld материал</string>
+			<key>other</key>
+			<string>Синхронизировать %1$ld материала</string>
+		</dict>
+	</dict>
+	<key>sync_downloads_needed</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>Сначала нужно загрузить %1$ld материала.</string>
+			<key>many</key>
+			<string>Сначала нужно загрузить %1$ld материалов.</string>
+			<key>one</key>
+			<string>Сначала нужно загрузить %1$ld материал.</string>
+			<key>other</key>
+			<string>Сначала нужно загрузить %1$ld материала.</string>
+		</dict>
+	</dict>
+	<key>sync_extra_safe</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>%1$ld файла на ручке не входят в эту подборку. Синхронизация только добавляет материалы, поэтому с ручки ничего не удаляется.</string>
+			<key>many</key>
+			<string>%1$ld файлов на ручке не входят в эту подборку. Синхронизация только добавляет материалы, поэтому с ручки ничего не удаляется.</string>
+			<key>one</key>
+			<string>%1$ld файл на ручке не входит в эту подборку. Синхронизация только добавляет материалы, поэтому с ручки ничего не удаляется.</string>
+			<key>other</key>
+			<string>%1$ld файла на ручке не входит в эту подборку. Синхронизация только добавляет материалы, поэтому с ручки ничего не удаляется.</string>
+		</dict>
+	</dict>
+	<key>ui_1_d_audio_files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>%1$ld аудиофайла</string>
+			<key>many</key>
+			<string>%1$ld аудиофайлов</string>
+			<key>one</key>
+			<string>%1$ld аудиофайл</string>
+			<key>other</key>
+			<string>%1$ld аудиофайла</string>
+		</dict>
+	</dict>
+	<key>ui_1_d_audio_files_review_changes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>%1$ld аудиофайла · проверить изменения</string>
+			<key>many</key>
+			<string>%1$ld аудиофайлов · проверить изменения</string>
+			<key>one</key>
+			<string>%1$ld аудиофайл · проверить изменения</string>
+			<key>other</key>
+			<string>%1$ld аудиофайла · проверить изменения</string>
+		</dict>
+	</dict>
+	<key>ui_1_d_copies_2_s</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>%1$ld копии · %2$@</string>
+			<key>many</key>
+			<string>%1$ld копий · %2$@</string>
+			<key>one</key>
+			<string>%1$ld копия · %2$@</string>
+			<key>other</key>
+			<string>%1$ld копии · %2$@</string>
+		</dict>
+	</dict>
+	<key>ui_1_d_files_2_s</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>%1$ld файла · %2$@</string>
+			<key>many</key>
+			<string>%1$ld файлов · %2$@</string>
+			<key>one</key>
+			<string>%1$ld файл · %2$@</string>
+			<key>other</key>
+			<string>%1$ld файла · %2$@</string>
+		</dict>
+	</dict>
+	<key>ui_1_d_publisher_products_share_this_audio_the_pen_does_not_identify_yo</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>Это аудио используется в %1$ld продуктах издателя. По данным ручки нельзя определить ваше печатное издание.</string>
+			<key>many</key>
+			<string>Это аудио используется в %1$ld продуктах издателя. По данным ручки нельзя определить ваше печатное издание.</string>
+			<key>one</key>
+			<string>Это аудио используется в %1$ld продукте издателя. По данным ручки нельзя определить ваше печатное издание.</string>
+			<key>other</key>
+			<string>Это аудио используется в %1$ld продукта издателя. По данным ручки нельзя определить ваше печатное издание.</string>
+		</dict>
+	</dict>
+	<key>ui_1_s_2_d_backups_3_s_these_backups_cannot_be_restored_after_deletion</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>%1$@
+%2$ld резервные копии · %3$@. Восстановить удалённые копии будет нельзя. Файлы на ручке останутся без изменений.</string>
+			<key>many</key>
+			<string>%1$@
+%2$ld резервных копий · %3$@. Восстановить удалённые копии будет нельзя. Файлы на ручке останутся без изменений.</string>
+			<key>one</key>
+			<string>%1$@
+%2$ld резервная копия · %3$@. Восстановить удалённые копии будет нельзя. Файлы на ручке останутся без изменений.</string>
+			<key>other</key>
+			<string>%1$@
+%2$ld резервной копии · %3$@. Восстановить удалённые копии будет нельзя. Файлы на ручке останутся без изменений.</string>
+		</dict>
+	</dict>
+	<key>ui_connected_1_d_audio_files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>Подключена · %1$ld аудиофайла</string>
+			<key>many</key>
+			<string>Подключена · %1$ld аудиофайлов</string>
+			<key>one</key>
+			<string>Подключена · %1$ld аудиофайл</string>
+			<key>other</key>
+			<string>Подключена · %1$ld аудиофайла</string>
+		</dict>
+	</dict>
+	<key>ui_last_seen_1_s_2_d_files</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%2$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>Последняя проверка: %1$@ · %2$ld файла</string>
+			<key>many</key>
+			<string>Последняя проверка: %1$@ · %2$ld файлов</string>
+			<key>one</key>
+			<string>Последняя проверка: %1$@ · %2$ld файл</string>
+			<key>other</key>
+			<string>Последняя проверка: %1$@ · %2$ld файла</string>
+		</dict>
+	</dict>
+	<key>ui_pages</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>%1$ld страницы</string>
+			<key>many</key>
+			<string>%1$ld страниц</string>
+			<key>one</key>
+			<string>%1$ld страница</string>
+			<key>other</key>
+			<string>%1$ld страницы</string>
+		</dict>
+	</dict>
+	<key>ui_queued_transfers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@plural@</string>
+		<key>plural</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>few</key>
+			<string>В очереди %1$ld переноса</string>
+			<key>many</key>
+			<string>В очереди %1$ld переносов</string>
+			<key>one</key>
+			<string>В очереди %1$ld перенос</string>
+			<key>other</key>
+			<string>В очереди %1$ld переноса</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

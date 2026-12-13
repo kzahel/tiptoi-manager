@@ -45,9 +45,11 @@ class MoreScreenModelTest {
         assertEquals(AppLanguage.ITALIAN, AppLanguage.fromTag("it_CH,de"))
         assertEquals(AppLanguage.GERMAN, AppLanguage.fromTag("de-DE"))
         assertEquals(AppLanguage.FRENCH, AppLanguage.fromTag("fr,en"))
+        assertEquals(AppLanguage.DUTCH, AppLanguage.fromTag("nl-NL"))
+        assertEquals(AppLanguage.RUSSIAN, AppLanguage.fromTag("ru-RU"))
         assertEquals(AppLanguage.ENGLISH, AppLanguage.fromTag("EN"))
         AppLanguage.entries.forEach { assertEquals(it, AppLanguage.fromTag(it.tag)) }
-        assertEquals(listOf("", "en", "de", "fr", "it"), AppLanguage.entries.map { it.tag })
+        assertEquals(listOf("", "en", "de", "fr", "it", "nl", "ru"), AppLanguage.entries.map { it.tag })
     }
 
     @Test fun settingsReflectThePenAndPreferences() {

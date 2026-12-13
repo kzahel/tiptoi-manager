@@ -387,4 +387,4 @@ ignored `.local/`; see [acceptance](../acceptance.md#anonymous-de-catalog--live-
   and refresh by `CatalogLanguage`. At the time, only `de_DE` was live and
   the product-page allowlist was German-only. JVM tests covered endpoint
   routing, allowlists and the absence of catalog requests for a FR/IT-only
-  selection. The UI shipped in EN/DE/FR/IT independently of these feeds.
+  selection. The UI ships in EN/DE/FR/IT/NL/RU independently of these feeds.

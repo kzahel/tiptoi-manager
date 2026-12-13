@@ -5,7 +5,7 @@ hardware spike passed (2026-12-09), native Swift core (`PenLibraryCore`) +
 SwiftUI MVP (`PenLibraryApp`) implemented with shared test vectors, and
 non-pen physical iPhone SE (iOS 27.2.1) verification passed including real
 Files picker, zero-tap bookmark reconnect, APFS `F_NOCACHE` + exclusive
-finalization, live anonymous catalog, EN/DE/FR/IT, Light/Dark, and Liquid Glass
+finalization, live anonymous catalog, EN/DE/FR/IT/NL/RU, Light/Dark, and Liquid Glass
 UI fixes.
 The [2026-12-12 physical run](../acceptance.md#hosted-5-locale-catalog--cross-platform-verification--2026-12-12)
 also verified the external FAT32 rename fallback. Physical audio playback and
@@ -113,7 +113,7 @@ device:
     `LocalUsageStats`, locked to Android via shared JSON test vectors in
     `shared/test-vectors/`.
   - `ios/PenLibraryApp`: SwiftUI 3-tab app (`Pen`, `Library`, `More`, version
-    `0.4.0`) generated from `ios/project.yml` via `xcodegen`, with EN/DE/FR/IT
+    `0.4.0`) generated from `ios/project.yml` via `xcodegen`, with EN/DE/FR/IT/NL/RU
     live language switching synchronized by `scripts/ios_i18n.py`.
   - **Signing hygiene:** `ios/BaseSigning.xcconfig` keeps `DEVELOPMENT_TEAM`
     empty in Git and optionally includes gitignored `ios/LocalSigning.xcconfig`

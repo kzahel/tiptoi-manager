@@ -7,14 +7,17 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 class UiTextTest {
-    @Test fun parsesSupportedAppLanguagesIncludingItalian() {
-        assertEquals(listOf("en", "de", "fr", "it"), AppLocales.SUPPORTED)
+    @Test fun parsesSupportedAppLanguages() {
+        assertEquals(listOf("en", "de", "fr", "it", "nl", "ru"), AppLocales.SUPPORTED)
         assertEquals("it", AppLocales.primary("it"))
         assertEquals("it", AppLocales.primary("it-IT"))
         assertEquals("it", AppLocales.primary("it_CH"))
         assertEquals("it", AppLocales.primary(" IT-it ,de-DE"))
         assertEquals("de", AppLocales.primary("de-AT,it"))
         assertEquals("fr", AppLocales.primary("fr"))
+        assertEquals("nl", AppLocales.primary("nl-NL"))
+        assertEquals("nl", AppLocales.primary("nl_BE"))
+        assertEquals("ru", AppLocales.primary("ru-RU"))
         assertEquals("en", AppLocales.primary("en-GB"))
         assertEquals("", AppLocales.primary("es-ES"))
         assertEquals("", AppLocales.primary(""))

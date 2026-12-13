@@ -69,6 +69,8 @@ class IosI18nTest(unittest.TestCase):
                 ("values-de", "Hallo %1$s", "%1$d Datei", "%1$d Dateien"),
                 ("values-fr", "Bonjour %1$s", "%1$d fichier", "%1$d fichiers"),
                 ("values-it", "Ciao %1$s", "%1$d file", "%1$d file"),
+                ("values-nl", "Hallo %1$s", "%1$d bestand", "%1$d bestanden"),
+                ("values-ru", "Привет, %1$s", "%1$d файл", "%1$d файлов"),
             ]:
                 p = res / loc_dir
                 p.mkdir(parents=True, exist_ok=True)
@@ -98,6 +100,8 @@ class IosI18nTest(unittest.TestCase):
                                 "de": "%1$s öffnen",
                                 "fr": "Ouvrir %1$s",
                                 "it": "Apri %1$s",
+                                "nl": "Open %1$s",
+                                "ru": "Открыть %1$s",
                             }
                         },
                     }

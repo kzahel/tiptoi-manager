@@ -10,7 +10,7 @@ Automated [preview APKs](https://github.com/kzahel/tiptoi-manager/releases) are
 published from `main` using a dedicated signing key and the separate package ID
 `io.github.kzahel.tiptoimanager.debug`.
 
-The Compose build offers an English, German, French and Italian interface.
+The app offers an English, German, French, Italian, Dutch and Russian interface (matching all five live book catalogs plus English).
 The live publisher catalog and its audio are German. Open **More → Demo mode**
 to explore the read-only sample library. See the
 [German setup guide](https://kzahel.github.io/tiptoi-manager/de/) and

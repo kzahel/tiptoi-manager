@@ -5,535 +5,713 @@
       "en": "Audio language",
       "de": "Audiosprache",
       "fr": "Langue audio",
-      "it": "Lingua dell’audio"
+      "it": "Lingua dell’audio",
+      "nl": "Audiotaal",
+      "ru": "Язык аудио"
     },
     "ios_audio_language_on_pen": {
       "en": "On pen",
       "de": "Auf dem Stift",
       "fr": "Sur le stylet",
-      "it": "Sulla penna"
+      "it": "Sulla penna",
+      "nl": "Op de pen",
+      "ru": "На ручке"
     },
     "ios_switch_audio_language": {
       "en": "Switch audio language",
       "de": "Audiosprache wechseln",
       "fr": "Changer la langue audio",
-      "it": "Cambia la lingua dell’audio"
+      "it": "Cambia la lingua dell’audio",
+      "nl": "Audiotaal wisselen",
+      "ru": "Сменить язык аудио"
     },
     "ios_switch_to_language_1_s": {
       "en": "Switch to %1$s",
       "de": "Zu %1$s wechseln",
       "fr": "Passer à l’audio « %1$s »",
-      "it": "Passa a %1$s"
+      "it": "Passa a %1$s",
+      "nl": "Overschakelen naar %1$s",
+      "ru": "Переключиться на язык «%1$s»"
     },
     "ios_switch_language_body_1_s_2_s_3_s": {
       "en": "%2$s currently has the %1$s audio. Switching saves a verified backup on this phone, removes that audio from the pen, then installs the %3$s audio.",
       "de": "Auf %2$s ist derzeit die Audiosprache %1$s installiert. Beim Wechsel wird eine geprüfte Sicherung auf diesem Smartphone gespeichert, die alte Audiodatei vom Stift entfernt und die Audiosprache %3$s installiert.",
       "fr": "La langue audio actuelle sur %2$s est %1$s. Le changement enregistre une sauvegarde vérifiée sur ce téléphone, retire l’ancien fichier du stylet, puis installe l’audio « %3$s ».",
-      "it": "La lingua dell’audio su %2$s è %1$s. Il cambio salva una copia di sicurezza verificata su questo telefono, rimuove il file audio dalla penna e installa l’audio nella lingua %3$s."
+      "it": "La lingua dell’audio su %2$s è %1$s. Il cambio salva una copia di sicurezza verificata su questo telefono, rimuove il file audio dalla penna e installa l’audio nella lingua %3$s.",
+      "nl": "De audio op %2$s is nu in het %1$s. Als je wisselt, maakt en controleert de app eerst een back-up op deze telefoon. Daarna verwijdert de app die audio van de pen en installeert de versie in het %3$s.",
+      "ru": "На ручке «%2$s» установлено аудио с языком «%1$s». При смене языка приложение сохранит на этом телефоне проверенную резервную копию, удалит прежнее аудио с ручки и установит аудио с языком «%3$s»."
     },
     "ios_audio_language_collision": {
       "en": "A file with this audio ID is already on this pen. Review the files on the pen before installing this language.",
       "de": "Auf diesem Stift gibt es bereits eine Datei mit dieser Audio-ID. Prüfe die Dateien auf dem Stift, bevor du diese Sprache installierst.",
       "fr": "Ce stylet contient déjà un fichier portant cet identifiant audio. Vérifiez les fichiers du stylet avant d’installer cette langue.",
-      "it": "Sulla penna c’è già un file con questo ID audio. Controlla i file sulla penna prima di installare questa lingua."
+      "it": "Sulla penna c’è già un file con questo ID audio. Controlla i file sulla penna prima di installare questa lingua.",
+      "nl": "Er staat al een bestand met deze audio-ID op de pen. Controleer de bestanden op de pen voordat je deze taalversie installeert.",
+      "ru": "На этой ручке уже есть файл с таким ID аудио. Проверьте файлы на ручке, прежде чем устанавливать аудио на другом языке."
     },
     "ios_audio_language_switched": {
       "en": "Audio language switched and verified. A backup is saved on this phone.",
       "de": "Die Audiosprache wurde gewechselt und geprüft. Auf diesem Smartphone ist eine Sicherung gespeichert.",
       "fr": "La nouvelle langue audio a été installée et vérifiée. Une sauvegarde est enregistrée sur ce téléphone.",
-      "it": "La nuova lingua dell’audio è stata installata e verificata. Una copia di sicurezza è salvata su questo telefono."
+      "it": "La nuova lingua dell’audio è stata installata e verificata. Una copia di sicurezza è salvata su questo telefono.",
+      "nl": "De nieuwe audioversie is geïnstalleerd en gecontroleerd. Er staat een back-up op deze telefoon.",
+      "ru": "Язык аудио изменён, установленный файл проверен. Резервная копия сохранена на этом телефоне."
     },
     "ios_audio_language_switch_interrupted_after_removal": {
       "en": "The language switch stopped. The previous audio was removed from the pen. Its verified backup is in Phone storage on this phone.",
       "de": "Der Sprachwechsel wurde unterbrochen. Die bisherige Audiodatei wurde vom Stift entfernt. Die geprüfte Sicherung findest du auf diesem Smartphone unter Smartphone-Speicher.",
       "fr": "Le changement de langue a été interrompu. L’ancien fichier audio a été retiré du stylet. Sa sauvegarde vérifiée se trouve dans Stockage du téléphone.",
-      "it": "Il cambio di lingua si è interrotto. Il file audio precedente è stato rimosso dalla penna. La copia di sicurezza verificata è nella sezione Spazio sul telefono."
+      "it": "Il cambio di lingua si è interrotto. Il file audio precedente è stato rimosso dalla penna. La copia di sicurezza verificata è nella sezione Spazio sul telefono.",
+      "nl": "Het wisselen van audiotaal is gestopt nadat de vorige audioversie van de pen was verwijderd. De gecontroleerde back-up staat op deze telefoon onder Telefoonopslag.",
+      "ru": "Смена языка прервана. Прежнее аудио удалено с ручки. Проверенная резервная копия доступна в разделе «Память телефона»."
     },
     "ios_other_audio_language_on_pen": {
       "en": "Another audio language for this title is already on the pen. Use Switch audio language in the title details.",
       "de": "Für diesen Titel ist bereits eine andere Audiosprache auf dem Stift. Wähle in den Titeldetails „Audiosprache wechseln“.",
       "fr": "Ce titre est déjà sur le stylet dans une autre langue. Utilisez « Changer la langue audio » dans la fiche du titre.",
-      "it": "Sulla penna c’è già un’altra lingua dell’audio per questo titolo. Usa «Cambia la lingua dell’audio» nei dettagli del titolo."
+      "it": "Sulla penna c’è già un’altra lingua dell’audio per questo titolo. Usa «Cambia la lingua dell’audio» nei dettagli del titolo.",
+      "nl": "Er staat al een andere taalversie van deze titel op de pen. Kies ‘Audiotaal wisselen’ bij de titeldetails.",
+      "ru": "На ручке уже есть аудио для этого материала на другом языке. Выберите «Сменить язык аудио» в карточке материала."
     },
     "ios_sync_audio_language_conflict": {
       "en": "Another audio language for this title is selected or already on the pen. Review your selection and the audio on the pen.",
       "de": "Für diesen Titel ist eine andere Audiosprache ausgewählt oder bereits auf dem Stift. Prüfe deine Auswahl und die Audiodateien auf dem Stift.",
       "fr": "Une autre langue audio est sélectionnée pour ce titre ou se trouve déjà sur le stylet. Vérifiez votre sélection et l’audio sur le stylet.",
-      "it": "Per questo titolo è selezionata un’altra lingua dell’audio o è già presente sulla penna. Controlla la selezione e l’audio sulla penna."
+      "it": "Per questo titolo è selezionata un’altra lingua dell’audio o è già presente sulla penna. Controlla la selezione e l’audio sulla penna.",
+      "nl": "Je hebt een andere taalversie van deze titel geselecteerd of er staat er al een op de pen. Controleer je selectie en de audio op de pen.",
+      "ru": "Для этого материала уже выбрано или установлено аудио на другом языке. Проверьте подборку и аудио на ручке."
     },
     "ios_more_adapt_language": {
       "en": "Play books in any language",
       "de": "Bücher in jeder Sprache abspielen",
       "fr": "Lire les livres dans toutes les langues",
-      "it": "Riproduci libri in qualsiasi lingua"
+      "it": "Riproduci libri in qualsiasi lingua",
+      "nl": "Boeken in elke taal afspelen",
+      "ru": "Воспроизводить книги на любом языке"
     },
     "ios_more_adapt_language_note": {
       "en": "Books recorded for another pen language are adapted on this phone during install. Phone downloads and the pen’s firmware are not changed.",
       "de": "Bücher für eine andere Stiftsprache werden bei der Installation auf diesem Smartphone angepasst. Downloads auf dem Smartphone und die Firmware des Stifts bleiben unverändert.",
       "fr": "Les livres enregistrés pour une autre langue de stylet sont adaptés sur ce téléphone lors de l’installation. Les téléchargements du téléphone et le micrologiciel du stylet ne sont pas modifiés.",
-      "it": "I libri registrati per un’altra lingua della penna vengono adattati su questo telefono durante l’installazione. I download sul telefono e il firmware della penna non vengono modificati."
+      "it": "I libri registrati per un’altra lingua della penna vengono adattati su questo telefono durante l’installazione. I download sul telefono e il firmware della penna non vengono modificati.",
+      "nl": "Bij het installeren op de pen past de app zo nodig de audio aan de taal van de pen aan. Dat gebeurt op deze telefoon. Je downloads en de firmware van de pen blijven ongewijzigd.",
+      "ru": "При установке приложение адаптирует на этом телефоне книги, записанные для ручки с другим языком. Загрузки на телефоне и прошивка ручки остаются без изменений."
     },
     "ios_lib_language_adapted_1_s_2_s": {
       "en": "%1$s audio · Adapted on install if needed so your %2$s pen can play it.",
       "de": "Audio: %1$s · Wird bei der Installation bei Bedarf angepasst, damit dein Stift (%2$s) es abspielen kann.",
       "fr": "Audio : %1$s · Adapté si nécessaire lors de l’installation pour que votre stylet (%2$s) puisse le lire.",
-      "it": "Audio: %1$s · Adattato se necessario durante l’installazione perché la tua penna (%2$s) possa riprodurlo."
+      "it": "Audio: %1$s · Adattato se necessario durante l’installazione perché la tua penna (%2$s) possa riprodurlo.",
+      "nl": "Audio: %1$s · De app past het bestand zo nodig bij de installatie aan, zodat je pen (%2$s) het kan afspelen.",
+      "ru": "Язык аудио: %1$s. При необходимости файл будет адаптирован при установке для ручки с языком «%2$s»."
     },
     "ios_lib_language_warning_1_s_2_s": {
       "en": "%1$s audio may be ignored by your %2$s pen. Turn on “Play books in any language” in More to adapt it on install.",
       "de": "Audio: %1$s · Dein Stift (%2$s) ignoriert diese Datei möglicherweise. Schalte unter „Mehr“ die Option „Bücher in jeder Sprache abspielen“ ein, um sie bei der Installation anzupassen.",
       "fr": "Audio : %1$s · Votre stylet (%2$s) risque d’ignorer ce fichier. Activez « Lire les livres dans toutes les langues » dans Plus pour l’adapter lors de l’installation.",
-      "it": "Audio: %1$s · La tua penna (%2$s) potrebbe ignorare questo file. Attiva “Riproduci libri in qualsiasi lingua” in Altro per adattarlo durante l’installazione."
+      "it": "Audio: %1$s · La tua penna (%2$s) potrebbe ignorare questo file. Attiva “Riproduci libri in qualsiasi lingua” in Altro per adattarlo durante l’installazione.",
+      "nl": "Audio: %1$s · Je pen (%2$s) speelt dit bestand mogelijk niet af. Zet ‘Boeken in elke taal afspelen’ aan via Meer om het bestand bij de installatie aan te passen.",
+      "ru": "Ручка с языком «%2$s» может не воспроизвести аудио с языком «%1$s». Включите «Воспроизводить книги на любом языке» на вкладке «Ещё», чтобы адаптировать файл при установке."
     },
     "ios_pen_language_1_s": {
       "en": "Pen language: %1$s",
       "de": "Stiftsprache: %1$s",
       "fr": "Langue du stylet : %1$s",
-      "it": "Lingua della penna: %1$s"
+      "it": "Lingua della penna: %1$s",
+      "nl": "Taal van de pen: %1$s",
+      "ru": "Язык ручки: %1$s"
     },
     "ios_pen_language_en": {
       "en": "English",
       "de": "Englisch",
       "fr": "Anglais",
-      "it": "Inglese"
+      "it": "Inglese",
+      "nl": "Engels",
+      "ru": "Английский"
     },
     "ios_msg_adapting_language": {
       "en": "Adapting for the pen’s language",
       "de": "Wird an die Stiftsprache angepasst",
       "fr": "Adaptation à la langue du stylet",
-      "it": "Adattamento alla lingua della penna"
+      "it": "Adattamento alla lingua della penna",
+      "nl": "Aanpassen aan de taal van de pen",
+      "ru": "Адаптация под язык ручки"
     },
     "ios_error_phone_space_for_language_adaptation": {
       "en": "The phone needs more free space to adapt this book for the pen’s language. Nothing was written to the pen.",
       "de": "Das Smartphone braucht mehr freien Speicher, um dieses Buch an die Stiftsprache anzupassen. Auf den Stift wurde nichts geschrieben.",
       "fr": "Le téléphone a besoin de plus d’espace libre pour adapter ce livre à la langue du stylet. Rien n’a été écrit sur le stylet.",
-      "it": "Il telefono ha bisogno di più spazio libero per adattare questo libro alla lingua della penna. Non è stato scritto nulla sulla penna."
+      "it": "Il telefono ha bisogno di più spazio libero per adattare questo libro alla lingua della penna. Non è stato scritto nulla sulla penna.",
+      "nl": "Er is meer vrije ruimte op de telefoon nodig om dit boek aan te passen aan de taal van de pen. Er is niets op de pen geschreven.",
+      "ru": "На телефоне не хватает места для адаптации книги под язык ручки. На ручку ничего не записано."
     },
     "ios_error_the_phone_copy_changed_before_language_adaptation": {
       "en": "The phone copy changed while it was being adapted for the pen’s language. Nothing was written to the pen.",
       "de": "Die Kopie auf dem Smartphone hat sich während der Anpassung an die Stiftsprache geändert. Auf den Stift wurde nichts geschrieben.",
       "fr": "La copie sur le téléphone a changé pendant l’adaptation à la langue du stylet. Rien n’a été écrit sur le stylet.",
-      "it": "La copia sul telefono è cambiata durante l’adattamento alla lingua della penna. Non è stato scritto nulla sulla penna."
+      "it": "La copia sul telefono è cambiata durante l’adattamento alla lingua della penna. Non è stato scritto nulla sulla penna.",
+      "nl": "De kopie op de telefoon is gewijzigd tijdens het aanpassen aan de taal van de pen. Er is niets op de pen geschreven.",
+      "ru": "Копия на телефоне изменилась во время адаптации под язык ручки. На ручку ничего не записано."
     },
     "ios_error_gme_language_adaptation_failed": {
       "en": "This book could not be adapted for the pen’s language. Nothing was written to the pen.",
       "de": "Dieses Buch konnte nicht an die Stiftsprache angepasst werden. Auf den Stift wurde nichts geschrieben.",
       "fr": "Impossible d’adapter ce livre à la langue du stylet. Rien n’a été écrit sur le stylet.",
-      "it": "Impossibile adattare questo libro alla lingua della penna. Non è stato scritto nulla sulla penna."
+      "it": "Impossibile adattare questo libro alla lingua della penna. Non è stato scritto nulla sulla penna.",
+      "nl": "Dit boek kon niet worden aangepast aan de taal van de pen. Er is niets op de pen geschreven.",
+      "ru": "Не удалось адаптировать книгу для языка ручки. На ручку ничего не записано."
     },
     "ios_lib_removing_from_1_s": {
       "en": "Removing from %1$s…",
       "de": "Wird von %1$s entfernt…",
       "fr": "Retrait de %1$s…",
-      "it": "Rimozione da %1$s…"
+      "it": "Rimozione da %1$s…",
+      "nl": "Verwijderen van %1$s…",
+      "ru": "Удаление с ручки «%1$s»…"
     },
     "ios_lib_restoring_to_1_s": {
       "en": "Restoring to %1$s…",
       "de": "Wird auf %1$s wiederhergestellt…",
       "fr": "Restauration sur %1$s…",
-      "it": "Ripristino su %1$s…"
+      "it": "Ripristino su %1$s…",
+      "nl": "Terugzetten op %1$s…",
+      "ru": "Восстановление на ручку «%1$s»…"
     },
     "ios_lib_downloading": {
       "en": "Downloading…",
       "de": "Wird heruntergeladen…",
       "fr": "Téléchargement…",
-      "it": "Download in corso…"
+      "it": "Download in corso…",
+      "nl": "Downloaden…",
+      "ru": "Загрузка…"
     },
     "ios_connect_plug_body": {
       "en": "For Lightning, use an Apple Lightning to USB 3 Camera Adapter with a power source connected. For USB-C, use a direct USB-C data cable or a single-port USB-C to USB-A adapter. Avoid unpowered multi-port hubs.",
       "de": "Bei Lightning brauchst du einen Apple Lightning auf USB 3 Kamera-Adapter mit eigener Stromversorgung. Bei USB-C nutze ein USB-C-Datenkabel oder einen einfachen USB-C-auf-USB-A-Adapter mit einem Anschluss. Vermeide USB-Hubs mit mehreren Anschlüssen ohne eigene Stromversorgung.",
       "fr": "Avec Lightning, utilisez un adaptateur Apple Lightning vers appareil photo USB 3 avec une alimentation branchée. Avec USB-C, branchez le stylet directement avec un câble USB-C de données ou un adaptateur USB-C vers USB-A à un seul port. Évitez les hubs multiports sans alimentation.",
-      "it": "Con Lightning, usa un adattatore Apple da Lightning a USB 3 per fotocamere e collegalo a una fonte di alimentazione. Con USB-C, usa un cavo dati USB-C diretto o un adattatore da USB-C a USB-A con una sola porta. Evita gli hub multiporta senza alimentazione."
+      "it": "Con Lightning, usa un adattatore Apple da Lightning a USB 3 per fotocamere e collegalo a una fonte di alimentazione. Con USB-C, usa un cavo dati USB-C diretto o un adattatore da USB-C a USB-A con una sola porta. Evita gli hub multiporta senza alimentazione.",
+      "nl": "Gebruik voor Lightning een Apple Lightning-naar-USB 3-camera-adapter en sluit die aan op een externe voeding. Sluit de pen bij USB-C rechtstreeks aan met een USB-C-datakabel of een USB-C-naar-USB-A-adapter met één poort. Vermijd hubs met meerdere poorten zonder eigen voeding.",
+      "ru": "Для Lightning используйте адаптер Apple Lightning — USB 3 для подключения камеры и подключите к нему питание. Для USB-C используйте кабель USB-C с передачей данных или адаптер USB-C — USB-A с одним портом. Избегайте USB-концентраторов с несколькими портами без внешнего питания."
     },
     "ios_connect_plug_body_lightning": {
       "en": "Connect the pen with an Apple Lightning to USB 3 Camera Adapter. Power the adapter with a wall charger, a power bank, or a high-power USB-C port on a laptop.",
       "de": "Schließe den Stift über einen Apple Lightning auf USB 3 Kamera-Adapter an. Versorge den Adapter über ein Netzladegerät, eine Powerbank oder einen leistungsstarken USB-C-Anschluss am Laptop mit Strom.",
       "fr": "Branchez le stylet avec un adaptateur Apple Lightning vers appareil photo USB 3. Alimentez l’adaptateur avec un chargeur secteur, une batterie externe ou un port USB-C puissant d’un ordinateur portable.",
-      "it": "Collega la penna con un adattatore Apple da Lightning a USB 3 per fotocamere. Alimenta l’adattatore con un alimentatore da parete, un power bank o una porta USB-C ad alta potenza del portatile."
+      "it": "Collega la penna con un adattatore Apple da Lightning a USB 3 per fotocamere. Alimenta l’adattatore con un alimentatore da parete, un power bank o una porta USB-C ad alta potenza del portatile.",
+      "nl": "Sluit de pen aan met een Apple Lightning-naar-USB 3-camera-adapter. Geef de adapter stroom via een netlader, een powerbank of een krachtige USB-C-poort van een laptop.",
+      "ru": "Подключите ручку через адаптер Apple Lightning — USB 3 для подключения камеры. Подайте питание на адаптер от сетевого зарядного устройства, внешнего аккумулятора или мощного порта USB-C на ноутбуке."
     },
     "ios_connect_plug_body_usbc": {
       "en": "Connect the pen directly with a USB-C data cable or a simple single-port USB-C to USB-A adapter. Avoid unpowered multi-port USB-C hubs.",
       "de": "Schließe den Stift direkt mit einem USB-C-Datenkabel oder einem einfachen USB-C-auf-USB-A-Adapter mit einem Anschluss an. Vermeide USB-C-Hubs mit mehreren Anschlüssen ohne eigene Stromversorgung.",
       "fr": "Branchez le stylet directement avec un câble USB-C de données ou un adaptateur USB-C vers USB-A à un seul port. Évitez les hubs USB-C multiports sans alimentation.",
-      "it": "Collega la penna direttamente con un cavo dati USB-C o con un semplice adattatore da USB-C a USB-A con una sola porta. Evita gli hub USB-C multiporta senza alimentazione."
+      "it": "Collega la penna direttamente con un cavo dati USB-C o con un semplice adattatore da USB-C a USB-A con una sola porta. Evita gli hub USB-C multiporta senza alimentazione.",
+      "nl": "Sluit de pen rechtstreeks aan met een USB-C-datakabel of een eenvoudige USB-C-naar-USB-A-adapter met één poort. Vermijd USB-C-hubs met meerdere poorten zonder eigen voeding.",
+      "ru": "Подключите ручку напрямую кабелем USB-C с передачей данных или через простой адаптер USB-C — USB-A с одним портом. Избегайте концентраторов USB-C с несколькими портами без внешнего питания."
     },
     "ios_connect_lightning_power_needed": {
       "en": "No external power detected yet. Connect a wall charger, a power bank, or a high-power laptop USB-C port to your Lightning adapter.",
       "de": "Noch keine externe Stromversorgung erkannt. Schließe ein Netzladegerät, eine Powerbank oder einen leistungsstarken USB-C-Anschluss am Laptop an den Lightning-Adapter an.",
       "fr": "Aucune alimentation externe détectée pour l’instant. Branchez un chargeur secteur, une batterie externe ou un port USB-C puissant d’un ordinateur portable à l’adaptateur Lightning.",
-      "it": "Alimentazione esterna non ancora rilevata. Collega all’adattatore Lightning un alimentatore da parete, un power bank o una porta USB-C ad alta potenza del portatile."
+      "it": "Alimentazione esterna non ancora rilevata. Collega all’adattatore Lightning un alimentatore da parete, un power bank o una porta USB-C ad alta potenza del portatile.",
+      "nl": "Er is nog geen externe voeding gedetecteerd. Sluit een netlader, een powerbank of een krachtige USB-C-poort van een laptop aan op je Lightning-adapter.",
+      "ru": "Внешнее питание пока не обнаружено. Подключите к адаптеру Lightning сетевое зарядное устройство, внешний аккумулятор или мощный порт USB-C ноутбука."
     },
     "ios_connect_lightning_power_detected": {
       "en": "Your iPhone is charging. If iOS says the accessory requires too much power, plug a wall charger into the Camera Adapter.",
       "de": "Dein iPhone lädt. Wenn iOS meldet, dass das Zubehör zu viel Strom benötigt, schließe ein Netzladegerät an den Kamera-Adapter an.",
       "fr": "Votre iPhone est en charge. Si iOS indique que l’accessoire consomme trop d’énergie, branchez un chargeur secteur sur l’adaptateur pour appareil photo.",
-      "it": "Il tuo iPhone è in carica. Se iOS segnala che l’accessorio richiede troppa energia, collega un alimentatore da parete all’adattatore per fotocamere."
+      "it": "Il tuo iPhone è in carica. Se iOS segnala che l’accessorio richiede troppa energia, collega un alimentatore da parete all’adattatore per fotocamere.",
+      "nl": "Je iPhone wordt opgeladen. Als iOS meldt dat het accessoire te veel stroom vraagt, sluit dan een netlader aan op de camera-adapter.",
+      "ru": "iPhone заряжается. Если iOS сообщает, что аксессуар потребляет слишком много энергии, подключите сетевое зарядное устройство к адаптеру для камеры."
     },
     "ios_connect_allow_title": {
       "en": "Open your pen in Files",
       "de": "Stift in „Dateien“ öffnen",
       "fr": "Ouvrir le stylet dans Fichiers",
-      "it": "Apri la penna in File"
+      "it": "Apri la penna in File",
+      "nl": "Open je pen in Bestanden",
+      "ru": "Откройте накопитель ручки в «Файлах»"
     },
     "ios_connect_allow_one_liner": {
       "en": "Tap Open Files picker, choose tiptoi under Locations, stay in its top-level folder, and tap Open.",
       "de": "Tippe auf „Dateien-Auswahl öffnen“, wähle unter „Speicherorte“ den Eintrag „tiptoi“, bleibe im obersten Ordner und tippe auf „Öffnen“.",
       "fr": "Touchez « Ouvrir le sélecteur Fichiers », choisissez « tiptoi » sous Emplacements, restez dans son dossier racine, puis touchez Ouvrir.",
-      "it": "Tocca «Apri selettore File», scegli «tiptoi» in Posizioni, resta nella cartella principale e tocca Apri."
+      "it": "Tocca «Apri selettore File», scegli «tiptoi» in Posizioni, resta nella cartella principale e tocca Apri.",
+      "nl": "Tik op ‘Bestandskiezer openen’ en kies tiptoi onder ‘Locaties’. Blijf in de hoofdmap en tik op ‘Open’.",
+      "ru": "Нажмите «Открыть выбор папки», выберите tiptoi в разделе «Места», оставайтесь в корневой папке и нажмите «Открыть»."
     },
     "ios_connect_picker_button": {
       "en": "Open Files picker",
       "de": "Dateien-Auswahl öffnen",
       "fr": "Ouvrir le sélecteur Fichiers",
-      "it": "Apri selettore File"
+      "it": "Apri selettore File",
+      "nl": "Bestandskiezer openen",
+      "ru": "Открыть выбор папки"
     },
     "ios_connect_diagram_locations": {
       "en": "Locations",
       "de": "Speicherorte",
       "fr": "Emplacements",
-      "it": "Posizioni"
+      "it": "Posizioni",
+      "nl": "Locaties",
+      "ru": "Места"
     },
     "ios_connect_diagram_open": {
       "en": "Open",
       "de": "Öffnen",
       "fr": "Ouvrir",
-      "it": "Apri"
+      "it": "Apri",
+      "nl": "Open",
+      "ru": "Открыть"
     },
     "ios_connect_diagram_callout": {
       "en": "Tap Open here",
       "de": "Hier auf „Öffnen“ tippen",
       "fr": "Touchez Ouvrir ici",
-      "it": "Tocca Apri qui"
+      "it": "Tocca Apri qui",
+      "nl": "Tik hier op ‘Open’",
+      "ru": "Нажмите здесь «Открыть»"
     },
     "ios_connect_diagram_description": {
       "en": "Diagram of the iOS Files picker showing the tiptoi drive under Locations with the Open button highlighted.",
       "de": "Darstellung der iOS-Dateien-Auswahl mit dem Laufwerk „tiptoi“ unter „Speicherorte“ und hervorgehobener Taste „Öffnen“.",
       "fr": "Schéma du sélecteur Fichiers d’iOS montrant le volume tiptoi sous Emplacements avec le bouton Ouvrir mis en évidence.",
-      "it": "Schema del selettore File di iOS con l’unità tiptoi sotto Posizioni e il pulsante Apri evidenziato."
+      "it": "Schema del selettore File di iOS con l’unità tiptoi sotto Posizioni e il pulsante Apri evidenziato.",
+      "nl": "In de bestandskiezer van iOS staat het tiptoi-station onder ‘Locaties’. De knop ‘Open’ is gemarkeerd.",
+      "ru": "Схема выбора папки в приложении «Файлы» на iOS. Накопитель tiptoi показан в разделе «Места», а кнопка «Открыть» выделена."
     },
     "ios_connect_cable_body": {
       "en": "Connect the pen without its charging station and make sure the USB cable supports data transfer. On Lightning, if iOS says “This accessory requires too much power”, power the Camera Adapter from a wall charger, a power bank, or a high-power laptop USB-C port. A low-power USB port can be too weak even if the phone shows it is charging. On USB-C, use a direct data cable or single-port adapter, or connect pass-through power to your hub. If asked to sign in to iCloud, tap Cancel.",
       "de": "Schließe den Stift ohne Ladestation an und prüfe, ob das USB-Kabel Daten übertragen kann. Meldet iOS bei Lightning, dass das Zubehör zu viel Strom benötigt, versorge den Kamera-Adapter über ein Netzladegerät, eine Powerbank oder einen leistungsstarken USB-C-Anschluss am Laptop. Ein USB-Anschluss mit geringer Leistung kann selbst bei sichtbarer Ladeanzeige zu schwach sein. Nutze bei USB-C ein direktes Datenkabel oder einen Adapter mit einem Anschluss oder versorge deinen Hub über dessen Ladeanschluss mit Strom. Tippe bei der Aufforderung zur iCloud-Anmeldung auf „Abbrechen“.",
       "fr": "Branchez le stylet sans sa station de charge et vérifiez que le câble USB permet le transfert de données. Avec Lightning, si iOS indique que l’accessoire consomme trop d’énergie, alimentez l’adaptateur pour appareil photo avec un chargeur secteur, une batterie externe ou un port USB-C puissant d’un ordinateur portable. Un port USB de faible puissance peut être insuffisant même si le téléphone indique qu’il se recharge. Avec USB-C, utilisez un câble de données direct ou un adaptateur à un seul port, ou branchez un chargeur sur l’entrée d’alimentation du hub. Si une connexion à iCloud vous est proposée, touchez Annuler.",
-      "it": "Collega la penna senza la base di ricarica e verifica che il cavo USB supporti il trasferimento dei dati. Con Lightning, se iOS segnala che l’accessorio richiede troppa energia, alimenta l’adattatore per fotocamere con un alimentatore da parete, un power bank o una porta USB-C ad alta potenza del portatile. Una porta USB a bassa potenza può essere insufficiente anche se il telefono risulta in carica. Con USB-C, usa un cavo dati diretto o un adattatore con una sola porta, oppure collega un alimentatore all’ingresso di ricarica dell’hub. Se ti viene chiesto di accedere a iCloud, tocca Annulla."
+      "it": "Collega la penna senza la base di ricarica e verifica che il cavo USB supporti il trasferimento dei dati. Con Lightning, se iOS segnala che l’accessorio richiede troppa energia, alimenta l’adattatore per fotocamere con un alimentatore da parete, un power bank o una porta USB-C ad alta potenza del portatile. Una porta USB a bassa potenza può essere insufficiente anche se il telefono risulta in carica. Con USB-C, usa un cavo dati diretto o un adattatore con una sola porta, oppure collega un alimentatore all’ingresso di ricarica dell’hub. Se ti viene chiesto di accedere a iCloud, tocca Annulla.",
+      "nl": "Sluit de pen aan zonder laadstation en controleer of de USB-kabel gegevens kan overdragen. Meldt iOS bij Lightning dat het accessoire te veel stroom vraagt? Sluit dan een netlader, een powerbank of een krachtige USB-C-poort van een laptop aan op de camera-adapter. Een USB-poort kan te weinig stroom leveren, zelfs als de telefoon aangeeft dat die wordt opgeladen. Sluit de pen bij USB-C rechtstreeks aan met een datakabel of een adapter met één poort, of sluit een lader aan op de voedingsingang van je hub. Vraagt iOS je om in te loggen bij iCloud? Tik dan op ‘Annuleer’.",
+      "ru": "Подключите ручку без зарядной станции и убедитесь, что кабель USB поддерживает передачу данных. При подключении через Lightning, если iOS сообщает, что аксессуар потребляет слишком много энергии, подайте питание на адаптер для камеры от сетевого зарядного устройства, внешнего аккумулятора или мощного порта USB-C ноутбука. Маломощного порта USB может не хватить, даже если телефон показывает, что заряжается. При подключении через USB-C подключайтесь напрямую кабелем с передачей данных, через адаптер с одним портом или через концентратор с подключённым внешним питанием. Если появится запрос на вход в iCloud, нажмите «Отмена»."
     },
     "ios_connect_cable_body_lightning": {
       "en": "Connect the pen without its charging station and make sure the USB cable supports data transfer. If iOS says “This accessory requires too much power”, connect a wall charger, a power bank, or a high-power laptop USB-C port to the Camera Adapter. The pen can trigger the alert with no power connected or with a low-power USB port, even if the phone shows it is charging. If asked to sign in to iCloud, tap Cancel.",
       "de": "Schließe den Stift ohne Ladestation an und prüfe, ob das USB-Kabel Daten übertragen kann. Meldet iOS, dass das Zubehör zu viel Strom benötigt, versorge den Kamera-Adapter über ein Netzladegerät, eine Powerbank oder einen leistungsstarken USB-C-Anschluss am Laptop. Ohne externe Stromversorgung oder an einem USB-Anschluss mit geringer Leistung kann die Meldung selbst dann erscheinen, wenn das iPhone einen Ladevorgang anzeigt. Tippe bei der Aufforderung zur iCloud-Anmeldung auf „Abbrechen“.",
       "fr": "Branchez le stylet sans sa station de charge et vérifiez que le câble USB permet le transfert de données. Si iOS indique que l’accessoire consomme trop d’énergie, alimentez l’adaptateur pour appareil photo avec un chargeur secteur, une batterie externe ou un port USB-C puissant d’un ordinateur portable. L’alerte peut s’afficher sans alimentation externe ou avec un port USB de faible puissance, même si le téléphone indique qu’il se recharge. Si une connexion à iCloud vous est proposée, touchez Annuler.",
-      "it": "Collega la penna senza la base di ricarica e verifica che il cavo USB supporti il trasferimento dei dati. Se iOS segnala che l’accessorio richiede troppa energia, alimenta l’adattatore per fotocamere con un alimentatore da parete, un power bank o una porta USB-C ad alta potenza del portatile. L’avviso può comparire senza alimentazione esterna o con una porta USB a bassa potenza, anche se il telefono risulta in carica. Se ti viene chiesto di accedere a iCloud, tocca Annulla."
+      "it": "Collega la penna senza la base di ricarica e verifica che il cavo USB supporti il trasferimento dei dati. Se iOS segnala che l’accessorio richiede troppa energia, alimenta l’adattatore per fotocamere con un alimentatore da parete, un power bank o una porta USB-C ad alta potenza del portatile. L’avviso può comparire senza alimentazione esterna o con una porta USB a bassa potenza, anche se il telefono risulta in carica. Se ti viene chiesto di accedere a iCloud, tocca Annulla.",
+      "nl": "Sluit de pen aan zonder laadstation en controleer of de USB-kabel gegevens kan overdragen. Meldt iOS dat het accessoire te veel stroom vraagt? Sluit dan een netlader, een powerbank of een krachtige USB-C-poort van een laptop aan op de camera-adapter. De melding kan ook verschijnen als je geen voeding hebt aangesloten of als de USB-poort te weinig stroom levert, zelfs wanneer de telefoon aangeeft dat die wordt opgeladen. Vraagt iOS je om in te loggen bij iCloud? Tik dan op ‘Annuleer’.",
+      "ru": "Подключите ручку без зарядной станции и убедитесь, что кабель USB поддерживает передачу данных. Если iOS сообщает, что аксессуар потребляет слишком много энергии, подайте питание на адаптер для камеры от сетевого зарядного устройства, внешнего аккумулятора или мощного порта USB-C ноутбука. Предупреждение может появиться при отсутствии внешнего питания или при подключении к маломощному порту USB, даже если телефон показывает, что заряжается. Если появится запрос на вход в iCloud, нажмите «Отмена»."
     },
     "ios_connect_cable_body_usbc": {
       "en": "Connect the pen without its charging station and make sure the USB cable supports data transfer. An unpowered multi-port USB-C hub can draw too much power on its own. Use a direct data cable or a simple single-port adapter. If you need the hub, connect a charger to its pass-through power port. If asked to sign in to iCloud, tap Cancel.",
       "de": "Schließe den Stift ohne Ladestation an und prüfe, ob das USB-Kabel Daten übertragen kann. Ein USB-C-Hub mit mehreren Anschlüssen kann ohne eigene Stromversorgung schon für sich zu viel Strom ziehen. Nutze ein direktes Datenkabel oder einen einfachen Adapter mit einem Anschluss. Wenn du den Hub brauchst, schließe ein Ladegerät an seinen Ladeanschluss an. Tippe bei der Aufforderung zur iCloud-Anmeldung auf „Abbrechen“.",
       "fr": "Branchez le stylet sans sa station de charge et vérifiez que le câble USB permet le transfert de données. Un hub USB-C multiport sans alimentation peut consommer trop d’énergie à lui seul. Utilisez un câble de données direct ou un adaptateur à un seul port. Si vous avez besoin du hub, branchez un chargeur sur son entrée d’alimentation. Si une connexion à iCloud vous est proposée, touchez Annuler.",
-      "it": "Collega la penna senza la base di ricarica e verifica che il cavo USB supporti il trasferimento dei dati. Un hub USB-C multiporta senza alimentazione può assorbire troppa energia già da solo. Usa un cavo dati diretto o un semplice adattatore con una sola porta. Se ti serve l’hub, collega un alimentatore al suo ingresso di ricarica. Se ti viene chiesto di accedere a iCloud, tocca Annulla."
+      "it": "Collega la penna senza la base di ricarica e verifica che il cavo USB supporti il trasferimento dei dati. Un hub USB-C multiporta senza alimentazione può assorbire troppa energia già da solo. Usa un cavo dati diretto o un semplice adattatore con una sola porta. Se ti serve l’hub, collega un alimentatore al suo ingresso di ricarica. Se ti viene chiesto di accedere a iCloud, tocca Annulla.",
+      "nl": "Sluit de pen aan zonder laadstation en controleer of de USB-kabel gegevens kan overdragen. Een USB-C-hub met meerdere poorten zonder eigen voeding kan zelf al te veel stroom vragen. Sluit de pen rechtstreeks aan met een datakabel of een eenvoudige adapter met één poort. Heb je de hub nodig? Sluit dan een lader aan op de voedingsingang van de hub. Vraagt iOS je om in te loggen bij iCloud? Tik dan op ‘Annuleer’.",
+      "ru": "Подключите ручку без зарядной станции и убедитесь, что кабель USB поддерживает передачу данных. Концентратор USB-C с несколькими портами без внешнего питания может сам по себе потреблять слишком много энергии. Подключайтесь напрямую кабелем с передачей данных или через простой адаптер с одним портом. Если нужен концентратор, подключите зарядное устройство к его входу питания. Если появится запрос на вход в iCloud, нажмите «Отмена»."
     },
     "ios_connect_remembered": {
       "en": "Folder access is saved securely on this device. Pen Library will reconnect automatically next time you open the app or replug your pen.",
       "de": "Der Ordnerzugriff wird sicher auf diesem Gerät gespeichert. Pen Library verbindet sich beim nächsten Öffnen oder erneuten Anstecken automatisch wieder.",
       "fr": "L’accès au dossier est enregistré en toute sécurité sur cet appareil. Pen Library se reconnectera automatiquement à la prochaine ouverture de l’app ou lorsque vous rebrancherez le stylet.",
-      "it": "L’accesso alla cartella è salvato in modo sicuro su questo dispositivo. Pen Library si riconnetterà automaticamente quando riapri l’app o ricolleghi la penna."
+      "it": "L’accesso alla cartella è salvato in modo sicuro su questo dispositivo. Pen Library si riconnetterà automaticamente quando riapri l’app o ricolleghi la penna.",
+      "nl": "Toegang tot de map wordt veilig op dit apparaat bewaard. Pen Library maakt automatisch weer verbinding als je de app opnieuw opent of je pen opnieuw aansluit.",
+      "ru": "Доступ к папке безопасно сохранён на этом устройстве. Pen Library автоматически восстановит подключение, когда вы снова откроете приложение или подключите ручку."
     },
     "ios_connect_step_open": {
       "en": "Open in Files",
       "de": "In „Dateien“ öffnen",
       "fr": "Ouvrir dans Fichiers",
-      "it": "Apri in File"
+      "it": "Apri in File",
+      "nl": "Openen in Bestanden",
+      "ru": "Открыть в «Файлах»"
     },
     "ios_reconnect_pen": {
       "en": "Reconnect pen",
       "de": "Stift neu verbinden",
       "fr": "Reconnecter le stylet",
-      "it": "Ricollega la penna"
+      "it": "Ricollega la penna",
+      "nl": "Pen opnieuw aansluiten",
+      "ru": "Подключить ручку снова"
     },
     "ios_help_setup_1": {
       "en": "For Lightning, connect your tiptoi pen with an Apple Lightning to USB 3 Camera Adapter powered by a wall charger, a power bank, or a high-power laptop USB-C port. For USB-C, use a direct data cable or a single-port USB-C to USB-A adapter. Avoid unpowered multi-port hubs.",
       "de": "Schließe den tiptoi-Stift bei Lightning über einen Apple Lightning auf USB 3 Kamera-Adapter an. Versorge den Adapter über ein Netzladegerät, eine Powerbank oder einen leistungsstarken USB-C-Anschluss am Laptop mit Strom. Bei USB-C nutze ein direktes Datenkabel oder einen USB-C-auf-USB-A-Adapter mit einem Anschluss. Vermeide USB-Hubs mit mehreren Anschlüssen ohne eigene Stromversorgung.",
       "fr": "Avec Lightning, branchez votre stylet tiptoi via un adaptateur Apple Lightning vers appareil photo USB 3 alimenté par un chargeur secteur, une batterie externe ou un port USB-C puissant d’un ordinateur portable. Avec USB-C, utilisez un câble de données direct ou un adaptateur USB-C vers USB-A à un seul port. Évitez les hubs multiports sans alimentation.",
-      "it": "Con Lightning, collega la penna tiptoi con un adattatore Apple da Lightning a USB 3 per fotocamere, alimentato da un alimentatore da parete, un power bank o una porta USB-C ad alta potenza del portatile. Con USB-C, usa un cavo dati diretto o un adattatore da USB-C a USB-A con una sola porta. Evita gli hub multiporta senza alimentazione."
+      "it": "Con Lightning, collega la penna tiptoi con un adattatore Apple da Lightning a USB 3 per fotocamere, alimentato da un alimentatore da parete, un power bank o una porta USB-C ad alta potenza del portatile. Con USB-C, usa un cavo dati diretto o un adattatore da USB-C a USB-A con una sola porta. Evita gli hub multiporta senza alimentazione.",
+      "nl": "Sluit je tiptoi-pen bij Lightning aan met een Apple Lightning-naar-USB 3-camera-adapter. Geef de adapter stroom via een netlader, een powerbank of een krachtige USB-C-poort van een laptop. Sluit de pen bij USB-C rechtstreeks aan met een datakabel of een USB-C-naar-USB-A-adapter met één poort. Vermijd hubs met meerdere poorten zonder eigen voeding.",
+      "ru": "Если на телефоне разъём Lightning, подключите ручку tiptoi через адаптер Apple Lightning — USB 3 для подключения камеры. Подайте питание на адаптер от сетевого зарядного устройства, внешнего аккумулятора или мощного порта USB-C ноутбука. Для USB-C подключайтесь напрямую кабелем с передачей данных или через адаптер USB-C — USB-A с одним портом. Избегайте концентраторов с несколькими портами без внешнего питания."
     },
     "ios_help_setup_2": {
       "en": "Tap Open Files picker, select the tiptoi drive under Locations, and tap Open without entering a subfolder.",
       "de": "Tippe auf „Dateien-Auswahl öffnen“, wähle unter „Speicherorte“ das Laufwerk „tiptoi“ aus und tippe auf „Öffnen“, ohne einen Unterordner zu öffnen.",
       "fr": "Touchez Ouvrir le sélecteur Fichiers, sélectionnez le volume tiptoi sous Emplacements, puis touchez Ouvrir sans entrer dans un sous-dossier.",
-      "it": "Tocca Apri selettore File, seleziona l’unità tiptoi sotto Posizioni e tocca Apri senza aprire alcuna sottocartella."
+      "it": "Tocca Apri selettore File, seleziona l’unità tiptoi sotto Posizioni e tocca Apri senza aprire alcuna sottocartella.",
+      "nl": "Tik op ‘Bestandskiezer openen’ en kies het tiptoi-station onder ‘Locaties’. Tik op ‘Open’ zonder een submap te openen.",
+      "ru": "Нажмите «Открыть выбор папки», выберите накопитель tiptoi в разделе «Места» и нажмите «Открыть», не заходя во вложенные папки."
     },
     "ios_help_setup_3": {
       "en": "Browse the Library and tap Put on pen. Every file is written to a temporary name, read back from USB with SHA-256 verification, and never overwrites existing files.",
       "de": "Durchstöbere die Bibliothek und tippe auf „Auf den Stift“. Jede Datei wird zuerst temporär geschrieben, per SHA-256 direkt vom Stift zurückgelesen und überschreibt niemals vorhandene Dateien.",
       "fr": "Parcourez la bibliothèque et touchez Mettre sur le stylet. Chaque fichier est écrit sous un nom temporaire, relu depuis le stylet avec vérification SHA-256, sans jamais écraser un fichier existant.",
-      "it": "Sfoglia la libreria e tocca Metti sulla penna. Ogni file viene scritto con un nome temporaneo e riletto dalla penna per la verifica SHA-256, senza sovrascrivere i file esistenti."
+      "it": "Sfoglia la libreria e tocca Metti sulla penna. Ogni file viene scritto con un nome temporaneo e riletto dalla penna per la verifica SHA-256, senza sovrascrivere i file esistenti.",
+      "nl": "Blader door de Bibliotheek en tik op ‘Op de pen zetten’. De app schrijft elk bestand eerst onder een tijdelijke naam, leest het via USB terug en controleert het met SHA-256. Bestaande bestanden worden nooit overschreven.",
+      "ru": "Найдите нужный материал в библиотеке и нажмите «Записать на ручку». Приложение записывает каждый файл под временным именем, затем читает его с ручки по USB и проверяет по SHA-256. Существующие файлы не перезаписываются."
     },
     "ios_help_licenses_title": {
       "en": "Open-source licenses & notices",
       "de": "Open-Source-Lizenzen & Hinweise",
       "fr": "Licences open source et mentions",
-      "it": "Licenze open source e avvisi"
+      "it": "Licenze open source e avvisi",
+      "nl": "Opensourcelicenties en kennisgevingen",
+      "ru": "Лицензии и уведомления об открытом ПО"
     },
     "ios_help_version_1_s": {
       "en": "Version %1$s",
       "de": "Version %1$s",
       "fr": "Version %1$s",
-      "it": "Versione %1$s"
+      "it": "Versione %1$s",
+      "nl": "Versie %1$s",
+      "ru": "Версия %1$s"
     },
     "ios_storage_clear_cache": {
       "en": "Clear cover cache",
       "de": "Cover-Cache leeren",
       "fr": "Vider le cache des couvertures",
-      "it": "Svuota cache copertine"
+      "it": "Svuota cache copertine",
+      "nl": "Covercache wissen",
+      "ru": "Очистить кэш обложек"
     },
     "ios_storage_cache_cleared": {
       "en": "Cover cache cleared.",
       "de": "Cover-Cache geleert.",
       "fr": "Cache des couvertures vidé.",
-      "it": "Cache delle copertine svuotata."
+      "it": "Cache delle copertine svuotata.",
+      "nl": "Covercache gewist.",
+      "ru": "Кэш обложек очищен."
     },
     "ios_local_gme_import_offline": {
       "en": "Save verified copy on phone",
       "de": "Geprüfte Kopie auf dem Handy sichern",
       "fr": "Enregistrer une copie vérifiée sur le téléphone",
-      "it": "Salva copia verificata sul telefono"
+      "it": "Salva copia verificata sul telefono",
+      "nl": "Gecontroleerde kopie op de telefoon bewaren",
+      "ru": "Сохранить проверенную копию на телефоне"
     },
     "ios_local_gme_saved_offline": {
       "en": "Verified copy saved on this phone.",
       "de": "Geprüfte Kopie auf diesem Handy gespeichert.",
       "fr": "Copie vérifiée enregistrée sur ce téléphone.",
-      "it": "Copia verificata salvata su questo telefono."
+      "it": "Copia verificata salvata su questo telefono.",
+      "nl": "Gecontroleerde kopie op deze telefoon opgeslagen.",
+      "ru": "Проверенная копия сохранена на этом телефоне."
     },
     "ios_local_gme_choose": {
       "en": "Choose .gme file",
       "de": ".gme-Datei wählen",
       "fr": "Choisir un fichier .gme",
-      "it": "Scegli file .gme"
+      "it": "Scegli file .gme",
+      "nl": ".gme-bestand kiezen",
+      "ru": "Выбрать файл .gme"
     },
     "ios_language_system": {
       "en": "System language",
       "de": "Systemsprache",
       "fr": "Langue du système",
-      "it": "Lingua di sistema"
+      "it": "Lingua di sistema",
+      "nl": "Systeemtaal",
+      "ru": "Язык устройства"
     },
     "ios_done": {
       "en": "Done",
       "de": "Fertig",
       "fr": "Terminé",
-      "it": "Fine"
+      "it": "Fine",
+      "nl": "Klaar",
+      "ru": "Готово"
     },
     "ios_close": {
       "en": "Close",
       "de": "Schließen",
       "fr": "Fermer",
-      "it": "Chiudi"
+      "it": "Chiudi",
+      "nl": "Sluiten",
+      "ru": "Закрыть"
     },
     "ios_save": {
       "en": "Save",
       "de": "Speichern",
       "fr": "Enregistrer",
-      "it": "Salva"
+      "it": "Salva",
+      "nl": "Opslaan",
+      "ru": "Сохранить"
     },
     "ios_transfers_active": {
       "en": "Active transfer",
       "de": "Aktive Übertragung",
       "fr": "Transfert en cours",
-      "it": "Trasferimento attivo"
+      "it": "Trasferimento attivo",
+      "nl": "Actieve overdracht",
+      "ru": "Текущий перенос"
     },
     "ios_transfers_waiting": {
       "en": "Waiting",
       "de": "Warteschlange",
       "fr": "En attente",
-      "it": "In attesa"
+      "it": "In attesa",
+      "nl": "Wachtrij",
+      "ru": "В очереди"
     },
     "ios_transfers_recent": {
       "en": "Recent outcomes",
       "de": "Letzte Ergebnisse",
       "fr": "Résultats récents",
-      "it": "Risultati recenti"
+      "it": "Risultati recenti",
+      "nl": "Recente resultaten",
+      "ru": "Последние результаты"
     },
     "ios_transfers_empty": {
       "en": "No transfers yet.",
       "de": "Noch keine Übertragungen.",
       "fr": "Aucun transfert pour le moment.",
-      "it": "Nessun trasferimento al momento."
+      "it": "Nessun trasferimento al momento.",
+      "nl": "Nog geen overdrachten.",
+      "ru": "Переносов пока нет."
     },
     "ios_transfers_waiting_count_1_d": {
       "en": "+%1$d waiting",
       "de": "+%1$d wartend",
       "fr": "+%1$d en attente",
-      "it": "+%1$d in attesa"
+      "it": "+%1$d in attesa",
+      "nl": "+%1$d in de wachtrij",
+      "ru": "+%1$d в очереди"
     },
     "ios_file_sha256": {
       "en": "Verified SHA-256",
       "de": "Geprüfte SHA-256",
       "fr": "SHA-256 vérifié",
-      "it": "SHA-256 verificato"
+      "it": "SHA-256 verificato",
+      "nl": "Gecontroleerde SHA-256",
+      "ru": "SHA-256 проверен"
     },
     "ios_pen_hero_subtitle_demo": {
       "en": "Sample pen · read-only",
       "de": "Beispielstift · schreibgeschützt",
       "fr": "Lecteur d’exemple · lecture seule",
-      "it": "Lettore di esempio · sola lettura"
+      "it": "Lettore di esempio · sola lettura",
+      "nl": "Voorbeeldpen · alleen bekijken",
+      "ru": "Демонстрационная ручка · только чтение"
     },
     "ios_more_manage_storage": {
       "en": "Manage phone storage & backups",
       "de": "Handyspeicher & Sicherungen verwalten",
       "fr": "Gérer le stockage et les sauvegardes",
-      "it": "Gestisci archivio e backup del telefono"
+      "it": "Gestisci archivio e backup del telefono",
+      "nl": "Telefoonopslag en back-ups beheren",
+      "ru": "Управлять памятью телефона и резервными копиями"
     },
     "ios_more_app_language": {
       "en": "App language",
       "de": "App-Sprache",
       "fr": "Langue de l’app",
-      "it": "Lingua dell’app"
+      "it": "Lingua dell’app",
+      "nl": "Apptaal",
+      "ru": "Язык приложения"
     },
     "ios_library_search_placeholder": {
       "en": "Search titles, series, or audio ID",
       "de": "Titel, Reihe oder Audio-ID suchen",
       "fr": "Rechercher un titre, une série ou un ID audio",
-      "it": "Cerca titoli, serie o ID audio"
+      "it": "Cerca titoli, serie o ID audio",
+      "nl": "Zoek op titel, serie of audio-ID",
+      "ru": "Поиск по названию, серии или ID аудио"
     },
     "ios_pen_search_placeholder": {
       "en": "Search installed titles",
       "de": "Installierte Titel suchen",
       "fr": "Rechercher dans les titres installés",
-      "it": "Cerca tra i titoli installati"
+      "it": "Cerca tra i titoli installati",
+      "nl": "Geïnstalleerde titels zoeken",
+      "ru": "Поиск по установленным материалам"
     },
     "ios_rename_placeholder": {
       "en": "Pen name",
       "de": "Stiftname",
       "fr": "Nom du stylet",
-      "it": "Nome della penna"
+      "it": "Nome della penna",
+      "nl": "Naam van de pen",
+      "ru": "Имя ручки"
     },
     "ios_backup_restore_confirm_title_1_s": {
       "en": "Restore to %1$s?",
       "de": "Auf %1$s wiederherstellen?",
       "fr": "Restaurer sur %1$s ?",
-      "it": "Ripristinare su %1$s?"
+      "it": "Ripristinare su %1$s?",
+      "nl": "Terugzetten op %1$s?",
+      "ru": "Восстановить на ручку «%1$s»?"
     },
     "ios_forget_pen_confirm_title_1_s": {
       "en": "Forget %1$s?",
       "de": "%1$s vergessen?",
       "fr": "Oublier %1$s ?",
-      "it": "Dimenticare %1$s?"
+      "it": "Dimenticare %1$s?",
+      "nl": "Profiel van %1$s verwijderen?",
+      "ru": "Удалить профиль ручки «%1$s»?"
     },
     "ios_clear_downloads_confirm_title": {
       "en": "Delete phone downloads?",
       "de": "Handy-Downloads löschen?",
       "fr": "Supprimer les téléchargements du téléphone ?",
-      "it": "Eliminare i download sul telefono?"
+      "it": "Eliminare i download sul telefono?",
+      "nl": "Downloads op de telefoon verwijderen?",
+      "ru": "Удалить загрузки с телефона?"
     },
     "ios_clear_all_confirm_title": {
       "en": "Delete all phone audio?",
       "de": "Alle Audiodateien auf dem Handy löschen?",
       "fr": "Supprimer tout l’audio du téléphone ?",
-      "it": "Eliminare tutto l’audio sul telefono?"
+      "it": "Eliminare tutto l’audio sul telefono?",
+      "nl": "Alle audio op de telefoon verwijderen?",
+      "ru": "Удалить всё аудио с телефона?"
     },
     "ios_delete_backup_confirm_title": {
       "en": "Delete backup?",
       "de": "Sicherung löschen?",
       "fr": "Supprimer la sauvegarde ?",
-      "it": "Eliminare il backup?"
+      "it": "Eliminare il backup?",
+      "nl": "Back-up verwijderen?",
+      "ru": "Удалить резервную копию?"
     },
     "ios_cancel_transfer": {
       "en": "Cancel",
       "de": "Abbrechen",
       "fr": "Annuler",
-      "it": "Annulla"
+      "it": "Annulla",
+      "nl": "Annuleren",
+      "ru": "Отмена"
     },
     "ios_remove_from_pen_title_1_s": {
       "en": "Remove from %1$s?",
       "de": "Von %1$s entfernen?",
       "fr": "Retirer de %1$s ?",
-      "it": "Rimuovere da %1$s?"
+      "it": "Rimuovere da %1$s?",
+      "nl": "Verwijderen van %1$s?",
+      "ru": "Удалить с ручки «%1$s»?"
     },
     "ios_delete_button": {
       "en": "Delete",
       "de": "Löschen",
       "fr": "Supprimer",
-      "it": "Elimina"
+      "it": "Elimina",
+      "nl": "Verwijderen",
+      "ru": "Удалить"
     },
     "ios_remove_button": {
       "en": "Remove",
       "de": "Entfernen",
       "fr": "Retirer",
-      "it": "Rimuovi"
+      "it": "Rimuovi",
+      "nl": "Verwijderen",
+      "ru": "Удалить"
     },
     "ios_restore_button": {
       "en": "Restore",
       "de": "Wiederherstellen",
       "fr": "Restaurer",
-      "it": "Ripristina"
+      "it": "Ripristina",
+      "nl": "Terugzetten",
+      "ru": "Восстановить"
     },
     "ios_load_catalog": {
       "en": "Load catalog",
       "de": "Katalog laden",
       "fr": "Charger le catalogue",
-      "it": "Carica catalogo"
+      "it": "Carica catalogo",
+      "nl": "Catalogus laden",
+      "ru": "Загрузить каталог"
     },
     "ios_retry": {
       "en": "Retry",
       "de": "Erneut versuchen",
       "fr": "Réessayer",
-      "it": "Riprova"
+      "it": "Riprova",
+      "nl": "Opnieuw proberen",
+      "ru": "Повторить"
     },
     "ios_file_details": {
       "en": "File details",
       "de": "Dateidetails",
       "fr": "Détails du fichier",
-      "it": "Dettagli file"
+      "it": "Dettagli file",
+      "nl": "Bestandsdetails",
+      "ru": "Сведения о файле"
     },
     "ios_phone_copies": {
       "en": "Phone copies",
       "de": "Handykopien",
       "fr": "Copies sur le téléphone",
-      "it": "Copie sul telefono"
+      "it": "Copie sul telefono",
+      "nl": "Kopieën op de telefoon",
+      "ru": "Копии на телефоне"
     },
     "ios_connect_your_pen": {
       "en": "Connect your pen",
       "de": "Stift verbinden",
       "fr": "Connecter votre stylet",
-      "it": "Collega la penna"
+      "it": "Collega la penna",
+      "nl": "Sluit je pen aan",
+      "ru": "Подключить ручку"
     },
     "ios_audio_retention": {
       "en": "Audio retention",
       "de": "Audiospeicherung",
       "fr": "Conservation audio",
-      "it": "Conservazione audio"
+      "it": "Conservazione audio",
+      "nl": "Opslag van audio",
+      "ru": "Хранение аудио"
     },
     "ios_clear_downloads": {
       "en": "Clear downloads",
       "de": "Downloads leeren",
       "fr": "Effacer les téléchargements",
-      "it": "Cancella download"
+      "it": "Cancella download",
+      "nl": "Downloads wissen",
+      "ru": "Очистить загрузки"
     },
     "ios_delete_all_phone_audio": {
       "en": "Delete all phone audio",
       "de": "Alle Audiodateien löschen",
       "fr": "Supprimer tout l’audio du téléphone",
-      "it": "Elimina tutto l’audio"
+      "it": "Elimina tutto l’audio",
+      "nl": "Alle audio op de telefoon verwijderen",
+      "ru": "Удалить всё аудио с телефона"
     },
     "ios_pen_storage_title": {
       "en": "Pen storage",
       "de": "Stiftspeicher",
       "fr": "Stockage du stylet",
-      "it": "Memoria della penna"
+      "it": "Memoria della penna",
+      "nl": "Penopslag",
+      "ru": "Память ручки"
     },
     "ios_sync_review_title": {
       "en": "Sync review",
       "de": "Sync-Übersicht",
       "fr": "Vérification de synchro",
-      "it": "Verifica sincronizzazione"
+      "it": "Verifica sincronizzazione",
+      "nl": "Synchronisatie controleren",
+      "ru": "Проверка синхронизации"
     },
     "ios_sort": {
       "en": "Sort",
       "de": "Sortieren",
       "fr": "Trier",
-      "it": "Ordina"
+      "it": "Ordina",
+      "nl": "Sorteren",
+      "ru": "Сортировать"
     },
     "ios_refresh": {
       "en": "Refresh",
       "de": "Aktualisieren",
       "fr": "Actualiser",
-      "it": "Aggiorna"
+      "it": "Aggiorna",
+      "nl": "Vernieuwen",
+      "ru": "Обновить"
     }
   }
 }

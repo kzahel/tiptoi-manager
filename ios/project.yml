@@ -10,6 +10,8 @@ options:
     - de
     - fr
     - it
+    - nl
+    - ru
 
 packages:
   PenLibraryCore:
@@ -54,6 +56,8 @@ targets:
           - de
           - fr
           - it
+          - nl
+          - ru
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         ITSAppUsesNonExemptEncryption: false

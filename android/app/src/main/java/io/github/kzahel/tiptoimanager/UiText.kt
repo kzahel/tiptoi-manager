@@ -9,7 +9,7 @@ import android.os.LocaleList
 /** In-app language tags offered by More → App language and `res/xml/locales_config.xml`. */
 object AppLocales {
     /** Bundled UI translations; English is the source and fallback. `""` follows the system. */
-    val SUPPORTED: List<String> = listOf("en", "de", "fr", "it")
+    val SUPPORTED: List<String> = listOf("en", "de", "fr", "it", "nl", "ru")
 
     /**
      * The supported primary language of a tag such as `it`, `it-IT`, `it_IT` or a comma-separated

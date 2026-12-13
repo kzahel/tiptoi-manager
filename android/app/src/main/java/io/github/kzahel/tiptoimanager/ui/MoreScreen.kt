@@ -282,6 +282,8 @@ internal fun AppLanguage.label(): String = when (this) {
     AppLanguage.GERMAN -> "Deutsch"
     AppLanguage.FRENCH -> "Français"
     AppLanguage.ITALIAN -> "Italiano"
+    AppLanguage.DUTCH -> "Nederlands"
+    AppLanguage.RUSSIAN -> "Русский"
 }
 
 internal fun AudioRetention.copyLabel(): String = when (this) {

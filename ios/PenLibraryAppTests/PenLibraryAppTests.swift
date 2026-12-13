@@ -126,6 +126,8 @@ final class PenLibraryAppTests: XCTestCase {
             (.de, ["Wird von Pen 1 entfernt…", "Wird auf Pen 1 wiederhergestellt…", "Wird heruntergeladen…", "Wird auf Pen 1 installiert…"]),
             (.fr, ["Retrait de Pen 1…", "Restauration sur Pen 1…", "Téléchargement…", "Installation sur Pen 1…"]),
             (.it, ["Rimozione da Pen 1…", "Ripristino su Pen 1…", "Download in corso…", "Installazione su Pen 1…"]),
+            (.nl, ["Verwijderen van Pen 1…", "Terugzetten op Pen 1…", "Downloaden…", "Installeren op Pen 1…"]),
+            (.ru, ["Удаление с ручки «Pen 1»…", "Восстановление на ручку «Pen 1»…", "Загрузка…", "Установка на ручку «Pen 1»…"]),
         ]
         let actions: [TransferActionKind] = [.remove, .restore, .download, .install]
         for (language, headings) in expected {
@@ -645,6 +647,7 @@ final class PenLibraryAppTests: XCTestCase {
         let locales: [(AppLanguage, String)] = [
             (.en, "Phone storage"), (.de, "Smartphone-Speicher"),
             (.fr, "Stockage du téléphone"), (.it, "Spazio sul telefono"),
+            (.nl, "Telefoonopslag"), (.ru, "Память телефона"),
         ]
         var messages = Set<String>()
         for (language, storageLabel) in locales {
@@ -1236,7 +1239,7 @@ final class PenLibraryAppTests: XCTestCase {
             stage: "Canceled",
             stageInfo: TransferStageInfo(code: .canceled)
         )
-        for lang in [AppLanguage.en, .de, .fr, .it] {
+        for lang in [AppLanguage.en, .de, .fr, .it, .nl, .ru] {
             let l10n = L10n(language: lang)
             let subtitle = l10n.transferRecentSubtitle(canceledItem)
             let stage = l10n.transferStage(canceledItem)

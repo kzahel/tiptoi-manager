@@ -17,7 +17,7 @@ import java.util.Locale
 
 /** In-app display language (`UiText` override), independent of the catalog languages. */
 enum class AppLanguage(val tag: String) {
-    SYSTEM(""), ENGLISH("en"), GERMAN("de"), FRENCH("fr"), ITALIAN("it");
+    SYSTEM(""), ENGLISH("en"), GERMAN("de"), FRENCH("fr"), ITALIAN("it"), DUTCH("nl"), RUSSIAN("ru");
 
     companion object {
         /** Accepts `""`, `it`, `it-IT`, or a comma-separated locale list; unknown tags read as [SYSTEM]. */
