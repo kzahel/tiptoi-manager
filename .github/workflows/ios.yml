@@ -16,7 +16,7 @@ concurrency:
 jobs:
   ios-core-and-app:
     runs-on: macos-15
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -152,6 +152,15 @@ jobs:
             -project ios/PenLibraryApp.xcodeproj \
             -scheme PenLibraryApp \
             -only-testing:PenLibraryAppTests \
+            -destination "id=${SIM_UDID}" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Run PenLibraryApp UI tests on iOS Simulator
+        run: |
+          xcodebuild test \
+            -project ios/PenLibraryApp.xcodeproj \
+            -scheme PenLibraryApp \
+            -only-testing:PenLibraryAppUITests \
             -destination "id=${SIM_UDID}" \
             CODE_SIGNING_ALLOWED=NO
 

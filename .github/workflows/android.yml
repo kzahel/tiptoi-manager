@@ -99,7 +99,7 @@ jobs:
 
   virtual-usb-emulator:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -121,7 +121,7 @@ jobs:
             echo 'The release manifest declares the debug virtual pen provider.' >&2
             exit 1
           fi
-      - name: Run demo and virtual USB SAF instrumentation
+      - name: Run demo, virtual USB SAF, and Compose UI instrumentation
         shell: bash
         run: |
           sudo chmod a+rw /dev/kvm
@@ -133,6 +133,10 @@ jobs:
           timeout 90 adb -s emulator-5580 wait-for-device
           # shellcheck disable=SC2016
           timeout 240 bash -c 'until [[ $(adb -s emulator-5580 shell getprop sys.boot_completed | tr -d "\r") == 1 ]]; do sleep 2; done'
+          adb -s emulator-5580 shell wm dismiss-keyguard || true
+          adb -s emulator-5580 shell input keyevent 82 || true
+          adb -s emulator-5580 shell wm size 1080x1920
+          adb -s emulator-5580 shell wm density 360
           adb -s emulator-5580 install -r android/app/build/outputs/apk/debug/app-debug.apk
           adb -s emulator-5580 install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           adb -s emulator-5580 shell am instrument -w -r -e demoReadOnly true \
@@ -141,6 +145,11 @@ jobs:
           adb -s emulator-5580 shell am instrument -w -r -e virtualUsbSuite true \
             io.github.kzahel.tiptoimanager.debug.test/io.github.kzahel.tiptoimanager.UsbSmokeInstrumentation | tee "$RUNNER_TEMP/virtual-usb-smoke.txt"
           tr -d '\r' < "$RUNNER_TEMP/virtual-usb-smoke.txt" | grep -Fxq 'INSTRUMENTATION_CODE: -1'
+          adb -s emulator-5580 shell am instrument -w -r \
+            io.github.kzahel.tiptoimanager.debug.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/compose-ui.txt"
+          tr -d '\r' < "$RUNNER_TEMP/compose-ui.txt" | grep -Fxq 'INSTRUMENTATION_CODE: -1'
+          tr -d '\r' < "$RUNNER_TEMP/compose-ui.txt" | grep -Eq '^OK \([1-9][0-9]* tests?\)$'
+          ! tr -d '\r' < "$RUNNER_TEMP/compose-ui.txt" | grep -Fq 'FAILURES!!!'
 
   publish:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

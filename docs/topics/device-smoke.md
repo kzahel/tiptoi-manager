@@ -33,8 +33,10 @@ drain. The notification action must open the Compose Transfers sheet on a
 cold launch and reopen it in the running activity after Back dismisses it.
 The suite reads the Cancel button and waiting count through the accessibility
 tree. It cleans up its fixtures after every run. No folder grant or catalog
-download is required. Preview and release CI run both this suite and `-e demoReadOnly true`
-and require `INSTRUMENTATION_CODE: -1` from each. Release manifest checks keep
+download is required. Preview and release CI run `-e demoReadOnly true`, `-e virtualUsbSuite true`,
+and the full `AndroidJUnitRunner` Compose UI + cover-override instrumentation
+suite on an API 35 emulator and require `INSTRUMENTATION_CODE: -1` (plus JUnit
+`OK (N tests)` with no failures for `AndroidJUnitRunner`). Release manifest checks keep
 the debug provider out of the production app.
 
 These runs verify the SAF adapter and storage safety paths on Android using an
@@ -56,10 +58,11 @@ adb -s YOUR_EMULATOR shell am instrument -w -r \
 ```
 
 `-e package` runs every Compose class (`ComposeShellTest`, `PenScreensTest`,
-`LibraryScreensTest`, `AppFlowTest`, `MainActivityDemoFlowTest` and the
-`ComposeE2eTest.kt` classes below); `-e class` selects individual ones.
+`LibraryScreensTest`, `AppFlowTest`, `MainActivityDemoFlowTest`,
+`VirtualPenLanguageSwitchE2eTest`, and the `ComposeE2eTest.kt` classes below);
+`-e class` selects individual ones.
 
-The M3 Compose suite returns `OK (117 tests)` and
+The M3 Compose suite returns `OK (123 tests)` and
 `INSTRUMENTATION_CODE: -1`. Component tests render Pen, Library / Title Details,
 Sync Review, More and Help & about in Light and Dark with synthetic state.
 `MainActivityDemoFlowTest` (in `AppFlowTest.kt`) launches the real activity,
@@ -95,7 +98,7 @@ route navigation and the licenses sheet.
 Run `io.github.kzahel.tiptoimanager.CoverOverridesAndroidTest` with the same
 runner to check all eight EXIF orientations and metadata stripping using
 generated photos in the emulator's app-private cache.
-Omit the package filter to run all 118 JUnit instrumentation tests together.
+Omit the package filter to run all 124 JUnit instrumentation tests together.
 
 ## Physical pens
 
