@@ -138,6 +138,24 @@ class LanguageAdaptationTest {
         assertTrue(pen.parts().isEmpty())
     }
 
+    @Test fun scanRecordsEachInstalledHeaderLanguageFromTheFirstSector() {
+        val pen = attach("GERMAN")
+        pen.put("French.gme", book("FRENCH", size = 4096))
+        pen.put("Universal.gme", book(null, size = 4096))
+        pen.put("Short.gme", FakePenVolume.gme(PRODUCT, 64))
+        val files = core.scan(TREE).files.associateBy { it.name }
+        assertEquals("FRENCH", files.getValue("French.gme").language)
+        assertNull(files.getValue("Universal.gme").language)
+        assertNull(files.getValue("Short.gme").language)
+        assertEquals(PRODUCT, files.getValue("Short.gme").id)
+        assertNull(files.getValue("Short.gme").problem)
+
+        // After an adapted install the pen file reads back as universal.
+        val french = book("FRENCH", size = 4096)
+        core.install(core.scan(TREE), entry(french), cached(french), CancellationCheck.NONE, adaptLanguageIn = staging, progress = noProgress)
+        assertNull(core.scan(TREE).files.single { it.name == NAME }.language)
+    }
+
     @Test fun readBackIsVerifiedAgainstTheAdaptedHash() {
         val pen = attach("GERMAN")
         val french = book("FRENCH", size = 4096)

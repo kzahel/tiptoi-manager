@@ -127,7 +127,7 @@ class ManagerApp : Application() {
                                     entryLanguages: Map<CatalogEntry, CatalogLanguage>): List<ResolvedTapRequest> {
         val connection = displayConnection ?: return emptyList()
         return resolveTapRequests(connection.pendingTapAudioIds, entries,
-            connection.files.map { SavedPenFile(it.name, it.size, it.id, it.problem, it.modifiedAt) },
+            connection.files.map { SavedPenFile(it.name, it.size, it.id, it.problem, it.modifiedAt, it.language) },
             connection.identity.language, entryLanguages)
     }
 
@@ -558,7 +558,7 @@ class ManagerApp : Application() {
         val key = live.connectionId ?: return
         if (!autoInstallGuard.claim(key) || (!profile.autoInstallQueued && !profile.autoInstallTapped)) return
         val targets = targets(profile)
-        val liveFiles = live.files.map { SavedPenFile(it.name, it.size, it.id, it.problem, it.modifiedAt) }
+        val liveFiles = live.files.map { SavedPenFile(it.name, it.size, it.id, it.problem, it.modifiedAt, it.language) }
         val entries = library.catalog
         val entryLanguages = library.entryLanguages
         val penLanguage = live.identity.language

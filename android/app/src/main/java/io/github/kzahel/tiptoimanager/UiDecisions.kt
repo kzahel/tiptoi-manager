@@ -183,9 +183,14 @@ sealed interface ResolvedTapRequest {
  *
  * [catalog] must be the active catalog languages only. With several candidates (for example
  * audio ID 274 in the DE, FR and NL catalogs), a known [penLanguage] that matches exactly one
- * candidate's catalog language in [entryLanguages] narrows the request to that entry. Once any file
- * with the tapped audio ID is on the pen, a multi-candidate request is settled and yields nothing,
- * because `system/download.log` is never rewritten and would otherwise keep a stale review card.
+ * candidate's catalog language in [entryLanguages] narrows the request to that entry. Once a file
+ * with the tapped audio ID that the pen will play is installed, a multi-candidate request is settled
+ * and yields nothing, because `system/download.log` is never rewritten and would otherwise keep a
+ * stale review card. A file plays when its header [SavedPenFile.language] is universal (including
+ * adapted copies) or compatible with [penLanguage] ([GmeLanguage.isCompatible]). An unadapted
+ * foreign file (for example a `FRENCH` header on a `GERMAN` pen) does not settle the request, so
+ * the pen-language title is still offered; a narrowed entry whose own filename is already on the
+ * pen is never offered, because installing it would collide with the existing file.
  */
 fun resolveTapRequests(
     audioIds: List<Int>,
@@ -200,9 +205,12 @@ fun resolveTapRequests(
         when {
             entry != null -> if (installedFiles.any(entry::isInstalledOn)) null else ResolvedTapRequest.Ready(id, entry)
             candidates.isEmpty() -> ResolvedTapRequest.Unknown(id)
-            installedFiles.any { it.id == id } -> null
-            else -> narrowByPenLanguage(candidates, penLanguage, entryLanguages)?.let { ResolvedTapRequest.Ready(id, it) }
-                ?: ResolvedTapRequest.Ambiguous(id, candidates)
+            installedFiles.any { it.id == id && GmeLanguage.isCompatible(it.language, penLanguage) } -> null
+            else -> when (val narrowed = narrowByPenLanguage(candidates, penLanguage, entryLanguages)) {
+                null -> ResolvedTapRequest.Ambiguous(id, candidates)
+                else -> if (installedFiles.any { narrowed.occupiesDestination(it.name) }) null
+                    else ResolvedTapRequest.Ready(id, narrowed)
+            }
         }
     }
 

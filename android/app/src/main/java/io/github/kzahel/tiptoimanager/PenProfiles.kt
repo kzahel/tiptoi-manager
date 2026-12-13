@@ -28,7 +28,9 @@ data class PenIdentity(val key: String, val serialSuffix: String?, val firmware:
     }
 }
 
-data class SavedPenFile(val name: String, val size: Long, val id: Int?, val problem: String?, val modifiedAt: Long?)
+/** [language] is the file's GME header language (`null` when universal or unknown, including older `pens.json`). */
+data class SavedPenFile(val name: String, val size: Long, val id: Int?, val problem: String?, val modifiedAt: Long?,
+    val language: String? = null)
 data class PenProfile(val id: String, val identity: PenIdentity, val name: String, val lastSeen: Long,
     val fingerprint: String, val tree: String, val files: List<SavedPenFile>, val free: Long?,
     val useFamily: Boolean = true, val additions: List<CatalogEntry> = emptyList(), val fingerprints: Set<String> = setOf(fingerprint),
@@ -53,7 +55,8 @@ class PenProfiles(private val file: File) {
                 require(key.matches(Regex("(serial|metadata):[0-9a-f]{64}")))
                 val id = json.getString("id"); UUID.fromString(id)
                 val files = json.getJSONArray("files").objects().map {
-                    SavedPenFile(it.getString("name"), it.getLong("size"), it.intOrNull("id"), it.stringOrNull("problem"), it.longOrNull("modifiedAt"))
+                    SavedPenFile(it.getString("name"), it.getLong("size"), it.intOrNull("id"), it.stringOrNull("problem"), it.longOrNull("modifiedAt"),
+                        it.stringOrNull("language"))
                 }
                 require(files.all { it.name.endsWith(".gme", true) && it.size >= 0 })
                 PenProfile(id, PenIdentity(key, identity.stringOrNull("serialSuffix"), identity.stringOrNull("firmware"),
@@ -154,7 +157,8 @@ class PenProfiles(private val file: File) {
                 .put("free", pen.free).put("useFamily", pen.useFamily).put("additions", encodeEntries(pen.additions)).put("fingerprints", JSONArray(pen.fingerprints.toList()))
                 .put("totalBytes", pen.totalBytes).put("autoInstallQueued", pen.autoInstallQueued).put("autoInstallTapped", pen.autoInstallTapped)
                 .put("files", JSONArray(pen.files.map { entry -> JSONObject().put("name", entry.name).put("size", entry.size)
-                    .put("id", entry.id).put("problem", entry.problem).put("modifiedAt", entry.modifiedAt) }))
+                    .put("id", entry.id).put("problem", entry.problem).put("modifiedAt", entry.modifiedAt)
+                    .put("language", entry.language) }))
         }))
         atomicWrite(file, root.toString().toByteArray())
         all = pens; family = selected

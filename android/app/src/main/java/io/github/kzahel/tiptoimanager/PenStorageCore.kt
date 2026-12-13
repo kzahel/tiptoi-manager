@@ -1,7 +1,6 @@
 package io.github.kzahel.tiptoimanager
 
 import java.io.ByteArrayOutputStream
-import java.io.DataInputStream
 import java.io.File
 import java.io.InputStream
 import java.util.UUID
@@ -13,6 +12,8 @@ internal data class PenVolumeFile(
     val id: Int?,
     val problem: String?,
     val modifiedAt: Long?,
+    /** GME header language (`null` when universal, unreadable or too short to carry one). */
+    val language: String? = null,
 )
 
 internal data class PenVolumeSnapshot(
@@ -57,13 +58,15 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
         val files = entries.filter { it.name.endsWith(".gme", true) }.map { entry ->
             var id: Int? = null
             var problem: String? = null
+            var language: String? = null
             try {
-                val header = ByteArray(24)
-                volume.openRead(entry.id)?.use { DataInputStream(it).readFully(header) }
+                // 0x60 bytes still sit inside the first 512-byte sector, so the language costs no extra I/O.
+                val header = volume.openRead(entry.id)?.use { it.readUpTo(Gme.HEADER_BYTES) }
                     ?: error(t(R.string.error_file_cannot_be_opened))
                 id = Gme.productId(header)
+                if (entry.size >= Gme.MIN_LANGUAGE_FILE_BYTES) language = Gme.headerLanguage(header)
             } catch (_: Exception) { problem = "unreadable_header" }
-            PenVolumeFile(entry.id, entry.name, entry.size, id, problem, entry.modifiedAt)
+            PenVolumeFile(entry.id, entry.name, entry.size, id, problem, entry.modifiedAt, language)
         }.sortedBy { it.name.lowercase() }
         val free = volume.freeBytes(treeId, entries)
         if (!details) return PenVolumeSnapshot(treeId, sha256(raw), files, free, identity)
@@ -314,4 +317,16 @@ private fun InputStream.readBytesBounded(limit: Int): ByteArray {
         output.write(buffer, 0, n)
     }
     return output.toByteArray()
+}
+
+/** Reads at most [limit] bytes, stopping early at end of stream. */
+private fun InputStream.readUpTo(limit: Int): ByteArray {
+    val bytes = ByteArray(limit)
+    var offset = 0
+    while (offset < limit) {
+        val count = read(bytes, offset, limit - offset)
+        if (count < 0) break
+        offset += count
+    }
+    return bytes.copyOf(offset)
 }

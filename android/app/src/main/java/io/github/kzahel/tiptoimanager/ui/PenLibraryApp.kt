@@ -394,7 +394,7 @@ fun PenLibraryApp(app: ManagerApp, controller: AppController) {
         val inspection = pending.inspection
         val review = reviewLocalGme(
             inspection.displayName, inspection.audioId, inspection.sizeBytes, inspection.error,
-            pen?.files.orEmpty().map { SavedPenFile(it.name, it.size, it.id, it.problem, it.modifiedAt) },
+            pen?.files.orEmpty().map { SavedPenFile(it.name, it.size, it.id, it.problem, it.modifiedAt, it.language) },
             pen?.free, penConnected = bound && !session.demoMode,
         )
         LocalGmeSheet(
@@ -643,7 +643,7 @@ private fun MoreRoute(
     val model = buildMoreScreenModel(
         viewed = profile,
         penConnected = session.viewedPen != null,
-        liveFiles = session.viewedPen?.files.orEmpty().map { SavedPenFile(it.name, it.size, it.id, it.problem, it.modifiedAt) },
+        liveFiles = session.viewedPen?.files.orEmpty().map { SavedPenFile(it.name, it.size, it.id, it.problem, it.modifiedAt, it.language) },
         catalogLanguages = languages,
         appLanguageTag = controller.platform.appLanguageTag(),
         theme = theme,

@@ -5,7 +5,8 @@ import android.net.Uri
 import androidx.core.net.toUri
 import java.io.File
 
-data class PenFile(val uri: Uri, val name: String, val size: Long, val id: Int?, val problem: String?, val modifiedAt: Long? = null)
+data class PenFile(val uri: Uri, val name: String, val size: Long, val id: Int?, val problem: String?, val modifiedAt: Long? = null,
+    val language: String? = null)
 data class PenSnapshot(val tree: Uri, val fingerprint: String, val files: List<PenFile>, val free: Long?, val identity: PenIdentity,
     val totalBytes: Long? = null, val pendingTapAudioIds: List<Int> = emptyList(), val connectionId: String? = null) {
     val ids: Int get() = files.mapNotNull { it.id }.distinct().size
@@ -19,7 +20,7 @@ class PenStorage(resolver: ContentResolver) {
 
     fun scan(tree: Uri): PenSnapshot {
         val scan = core.scan(tree.toString())
-        val files = scan.files.map { PenFile(it.docId.toUri(), it.name, it.size, it.id, it.problem, it.modifiedAt) }
+        val files = scan.files.map { PenFile(it.docId.toUri(), it.name, it.size, it.id, it.problem, it.modifiedAt, it.language) }
         return PenSnapshot(tree, scan.fingerprint, files, scan.free, scan.identity, scan.total, scan.pendingTapAudioIds)
     }
 
@@ -56,5 +57,5 @@ class PenStorage(resolver: ContentResolver) {
     private fun PenSnapshot.toVolumeSnapshot() =
         PenVolumeSnapshot(tree.toString(), fingerprint, files.map { it.toVolumeFile() }, free, identity, totalBytes, pendingTapAudioIds)
 
-    private fun PenFile.toVolumeFile() = PenVolumeFile(uri.toString(), name, size, id, problem, modifiedAt)
+    private fun PenFile.toVolumeFile() = PenVolumeFile(uri.toString(), name, size, id, problem, modifiedAt, language)
 }

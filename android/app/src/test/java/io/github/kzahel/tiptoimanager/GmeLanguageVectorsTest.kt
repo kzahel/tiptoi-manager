@@ -39,7 +39,7 @@ class GmeLanguageVectorsTest {
 
     @Test fun headerLanguageExtraction() {
         val cases = root.getJSONArray("headerCases").objects()
-        assertTrue(cases.size >= 12)
+        assertTrue(cases.size >= 14)
         for (case in cases) {
             val name = case.getString("name")
             val bytes = hex(case.getString("hex"))
@@ -57,6 +57,9 @@ class GmeLanguageVectorsTest {
             assertEquals("$name german pen", case.getBoolean("compatibleWithGermanPen"), GmeLanguage.isCompatible(language, "GERMAN"))
         }
         assertNull(Gme.languageOffset(ByteArray(Gme.HEADER_BYTES - 1)))
+        // Only all 8 date digits move the field: a lone digit after the version is part of the language.
+        val stray = cases.single { it.getString("name") == "single_digit_is_not_a_date" }
+        assertEquals(0x51, stray.getInt("languageOffset"))
     }
 
     @Test fun canonicalCodesCompatibilityAndCatalogLanguages() {
@@ -189,7 +192,8 @@ class GmeLanguageVectorsTest {
                     .also { entry -> languages[entry] = CatalogLanguage.entries.single { it.code == json.getString("language") } }
             }
             val installed = case.getJSONArray("installedFiles").objects().map {
-                SavedPenFile(it.getString("name"), it.getLong("size"), it.getInt("id"), null, null)
+                SavedPenFile(it.getString("name"), it.getLong("size"), it.getInt("id"), null, null,
+                    if (it.has("language")) it.stringOrNull("language") else null)
             }
             val ids = case.getJSONArray("audioIds").let { a -> (0 until a.length()).map(a::getInt) }
             val resolved = resolveTapRequests(ids, catalog, installed, case.stringOrNull("penLanguage"), languages)

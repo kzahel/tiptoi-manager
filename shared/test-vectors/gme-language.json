@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "description": "GME header language field extraction (byte 0x20 version length, optional 8-byte ASCII date, language zero-padded to 0x5F), pen/file language compatibility, exact language-neutral adaptation output (language field zeroed, trailing little-endian unsigned 32-bit byte-sum checksum recomputed, same size), and pen-language tap narrowing. Synthetic bytes only; no publisher audio.",
+  "description": "GME header language field extraction (byte 0x20 version length, optional 8-byte ASCII date skipped only when all 8 bytes are digits, language zero-padded to 0x5F), pen/file language compatibility, exact language-neutral adaptation output (language field zeroed, trailing little-endian unsigned 32-bit byte-sum checksum recomputed, same size), and pen-language tap narrowing. Synthetic bytes only; no publisher audio.",
   "headerCases": [
     {
       "name": "de_old_vlen48_german",
@@ -77,6 +77,17 @@
       "languageOffset": 81,
       "language": "FRENCH",
       "canonicalCode": "fr",
+      "compatibleWithGermanPen": false
+    },
+    {
+      "name": "single_digit_is_not_a_date",
+      "hex": "00020000000400008b23000000000000000000001201000000000000000000003043484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e303930374652454e43480000000000000000a7aeb5bcc3cad1d8dfe6edf4fb020910171e252c333a41484f565d64b51d0000",
+      "size": 128,
+      "expectedId": 274,
+      "sha256": "8555f014c30dd90f530a0ecca19d0735b4b8e59cc01cdb62763ebad3a58ae2ce",
+      "languageOffset": 81,
+      "language": "7FRENCH",
+      "canonicalCode": null,
       "compatibleWithGermanPen": false
     },
     {
@@ -836,6 +847,274 @@
         }
       ],
       "penLanguage": null,
+      "expected": []
+    },
+    {
+      "name": "adapted_universal_installed_file_suppresses_tap_card",
+      "audioIds": [
+        274
+      ],
+      "catalog": [
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Entdecke_die_Musik.gme",
+          "filename": "Entdecke_die_Musik.gme",
+          "size": 1000,
+          "language": "de_DE"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/A_la_decouverte_de_la_musique.gme",
+          "filename": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "language": "fr_FR"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Ontdek_de_muziek.gme",
+          "filename": "Ontdek_de_muziek.gme",
+          "size": 1000,
+          "language": "nl_NL"
+        }
+      ],
+      "installedFiles": [
+        {
+          "name": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "id": 274,
+          "language": null
+        }
+      ],
+      "penLanguage": "GERMAN",
+      "expected": []
+    },
+    {
+      "name": "compatible_header_installed_file_suppresses_tap_card",
+      "audioIds": [
+        274
+      ],
+      "catalog": [
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Entdecke_die_Musik.gme",
+          "filename": "Entdecke_die_Musik.gme",
+          "size": 1000,
+          "language": "de_DE"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/A_la_decouverte_de_la_musique.gme",
+          "filename": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "language": "fr_FR"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Ontdek_de_muziek.gme",
+          "filename": "Ontdek_de_muziek.gme",
+          "size": 1000,
+          "language": "nl_NL"
+        }
+      ],
+      "installedFiles": [
+        {
+          "name": "Custom274.gme",
+          "size": 1000,
+          "id": 274,
+          "language": "GERMAN"
+        }
+      ],
+      "penLanguage": "GERMAN",
+      "expected": []
+    },
+    {
+      "name": "unadapted_foreign_installed_file_keeps_pen_language_request",
+      "audioIds": [
+        274
+      ],
+      "catalog": [
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Entdecke_die_Musik.gme",
+          "filename": "Entdecke_die_Musik.gme",
+          "size": 1000,
+          "language": "de_DE"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/A_la_decouverte_de_la_musique.gme",
+          "filename": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "language": "fr_FR"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Ontdek_de_muziek.gme",
+          "filename": "Ontdek_de_muziek.gme",
+          "size": 1000,
+          "language": "nl_NL"
+        }
+      ],
+      "installedFiles": [
+        {
+          "name": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "id": 274,
+          "language": "FRENCH"
+        }
+      ],
+      "penLanguage": "GERMAN",
+      "expected": [
+        {
+          "kind": "ready",
+          "audioId": 274,
+          "filename": "Entdecke_die_Musik.gme"
+        }
+      ]
+    },
+    {
+      "name": "unadapted_foreign_installed_file_without_narrowing_stays_ambiguous",
+      "audioIds": [
+        274
+      ],
+      "catalog": [
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Entdecke_die_Musik.gme",
+          "filename": "Entdecke_die_Musik.gme",
+          "size": 1000,
+          "language": "de_DE"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/A_la_decouverte_de_la_musique.gme",
+          "filename": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "language": "fr_FR"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Ontdek_de_muziek.gme",
+          "filename": "Ontdek_de_muziek.gme",
+          "size": 1000,
+          "language": "nl_NL"
+        }
+      ],
+      "installedFiles": [
+        {
+          "name": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "id": 274,
+          "language": "FRENCH"
+        }
+      ],
+      "penLanguage": "ENGLISH",
+      "expected": [
+        {
+          "kind": "ambiguous",
+          "audioId": 274,
+          "filenames": [
+            "Entdecke_die_Musik.gme",
+            "A_la_decouverte_de_la_musique.gme",
+            "Ontdek_de_muziek.gme"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "foreign_installed_file_on_unknown_pen_language_suppresses",
+      "audioIds": [
+        274
+      ],
+      "catalog": [
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Entdecke_die_Musik.gme",
+          "filename": "Entdecke_die_Musik.gme",
+          "size": 1000,
+          "language": "de_DE"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/A_la_decouverte_de_la_musique.gme",
+          "filename": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "language": "fr_FR"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Ontdek_de_muziek.gme",
+          "filename": "Ontdek_de_muziek.gme",
+          "size": 1000,
+          "language": "nl_NL"
+        }
+      ],
+      "installedFiles": [
+        {
+          "name": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "id": 274,
+          "language": "FRENCH"
+        }
+      ],
+      "penLanguage": null,
+      "expected": []
+    },
+    {
+      "name": "narrowed_filename_already_on_pen_is_never_offered",
+      "audioIds": [
+        274
+      ],
+      "catalog": [
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Entdecke_die_Musik.gme",
+          "filename": "Entdecke_die_Musik.gme",
+          "size": 1000,
+          "language": "de_DE"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/A_la_decouverte_de_la_musique.gme",
+          "filename": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "language": "fr_FR"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Ontdek_de_muziek.gme",
+          "filename": "Ontdek_de_muziek.gme",
+          "size": 1000,
+          "language": "nl_NL"
+        }
+      ],
+      "installedFiles": [
+        {
+          "name": "Entdecke_die_Musik.gme",
+          "size": 1000,
+          "id": 274,
+          "language": "FRENCH"
+        }
+      ],
+      "penLanguage": "GERMAN",
       "expected": []
     },
     {

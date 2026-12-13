@@ -16,7 +16,10 @@ From [`GME-Format.md`](../../references/tttool/GME-Format.md) (tttool, MIT) and
 2026-12-13 physical testing:
 
 - `0x20`: version string length `vlen`, then `vlen` ASCII bytes from `0x21`.
-- An 8-byte ASCII date (`YYYYMMDD`) follows when its first byte is a digit.
+- An optional 8-byte ASCII date (`YYYYMMDD`) follows. The app skips it only
+  when all 8 bytes are ASCII digits, as in real headers, so one stray digit
+  never shifts the language field by 8. A digit-led date that would run past
+  `0x60` cannot be checked and leaves the language unknown.
 - The optional language string follows (`langOffset = 0x21 + vlen [+ 8]`),
   zero-padded up to and including `0x5F`. Real headers: `DE-old` `vlen=48`
   `GERMAN\0` at `0x59`; `DE-new` `vlen=49` with `0x5A..0x5F` all zero; `FR`
@@ -57,8 +60,10 @@ sync selection, auto-load), local custom `.gme` installs and backup restores,
    language, and a SHA-256 equal to the written bytes.
 4. The adapted copy and its SHA-256 go through the unchanged staged-write path.
    Read-back must match the **adapted** hash.
-5. The temporary copy is deleted in `finally`. Startup also clears
-   `transfer-audio/`.
+5. The temporary copy in `transfer-audio/` is deleted on every exit path
+   (success, failure, cancel) on a best-effort basis: the delete never masks
+   the transfer outcome. If a delete fails, the leftover is swept when the app
+   next starts (`PhoneStorageStore` clears `transfer-audio/`).
 
 The phone's `downloads/` cache and backups keep the unmodified upstream bytes,
 so another pen gets an install tailored to its own language. `.tiptoi.log`,
@@ -76,9 +81,20 @@ Pen Home and Pen Storage show **Pen language: …** from `.tiptoi.log`.
 (`LibraryState.catalog`), never disabled cached locales. When several active
 entries share the tapped audio ID, a known pen language that matches exactly one
 entry's catalog language narrows the request to that entry. Auto-load re-checks
-the same narrowed candidate. A multi-candidate request is dropped once any file
-with that audio ID is on the pen, because the read-only `download.log` would
-otherwise keep a stale review card.
+the same narrowed candidate. A multi-candidate request is dropped once a file
+with that audio ID **that the pen will play** is installed, because the
+read-only `download.log` would otherwise keep a stale review card.
+
+The pen scan reads the first `0x60` bytes of each `.gme` (still inside the first
+512-byte sector, so no extra I/O) and records the header language on
+`PenVolumeFile` / `SavedPenFile.language` (optional in `pens.json`; `null` when
+universal, unreadable or shorter than `0x64` bytes). An installed file settles
+the request when that language is universal (adapted copies included) or
+`GmeLanguage.isCompatible` with the pen. An unadapted foreign file (for example
+a `FRENCH` header on a `GERMAN` pen) does not settle it, so the pen-language
+title is still offered or auto-loaded. A narrowed entry whose own filename is
+already on the pen is never offered, because installing it would collide.
+With an unknown pen language, any file with the ID settles the request.
 
 ## Evidence
 

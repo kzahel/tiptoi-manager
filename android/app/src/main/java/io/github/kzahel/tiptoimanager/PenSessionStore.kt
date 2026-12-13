@@ -72,7 +72,7 @@ class PenSessionStore(val profiles: PenProfiles, private val preferences: Shared
             current.identity.key != snapshot.identity.key || current.fingerprint != snapshot.fingerprint || current.tree != snapshot.tree
         } == true
         val profile = profiles.observe(snapshot.identity, snapshot.fingerprint, snapshot.tree.toString(), snapshot.files.map {
-            SavedPenFile(it.name, it.size, it.id, it.problem, it.modifiedAt)
+            SavedPenFile(it.name, it.size, it.id, it.problem, it.modifiedAt, it.language)
         }, snapshot.free, System.currentTimeMillis(), snapshot.totalBytes)
         if (changedIdentity) connectionId = UUID.randomUUID().toString()
         pen = snapshot.copy(connectionId = connectionId)

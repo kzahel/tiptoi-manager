@@ -62,6 +62,37 @@ class TapLanguageTest {
         assertTrue(library.resolve(null, installed).isEmpty())
     }
 
+    @Test fun anAdaptedOrCompatibleInstalledFileSuppressesTheTapCard() {
+        val library = library(setOf(de, fr, nl))
+        // An adapted copy has an empty (universal) header language, so the German pen plays it.
+        val adapted = listOf(SavedPenFile("A_la_decouverte_de_la_musique.gme", 64, 274, null, null, language = null))
+        assertTrue(library.resolve("GERMAN", adapted).isEmpty())
+        val matching = listOf(SavedPenFile("Custom274.gme", 64, 274, null, null, language = "GERMAN"))
+        assertTrue(library.resolve("GERMAN", matching).isEmpty())
+        assertTrue(library.resolve("DE", matching).isEmpty())
+    }
+
+    @Test fun anUnadaptedForeignInstalledFileDoesNotHideThePlayableTapRequest() {
+        val library = library(setOf(de, fr, nl))
+        val (german, french, dutch) = library.catalog
+        val foreign = listOf(SavedPenFile(french.filename, 64, 274, null, null, language = "FRENCH"))
+        assertEquals(listOf(ResolvedTapRequest.Ready(274, german)), library.resolve("GERMAN", foreign))
+        // Without a narrowing match the request stays a review card instead of disappearing.
+        assertEquals(listOf(ResolvedTapRequest.Ambiguous(274, listOf(german, french, dutch))), library.resolve("ENGLISH", foreign))
+        // An unknown pen language cannot judge playability, so any file with the ID settles the request.
+        assertTrue(library.resolve(null, foreign).isEmpty())
+
+        // Auto-load picks the German title next to the French file.
+        val pen = PenProfile("blue", PenIdentity("serial:blue", "1234", "7GE0026", "GERMAN", null), "Blue", 0, "fp", "tree",
+            foreign, 500L * 1024 * 1024, autoInstallTapped = true)
+        assertEquals(listOf(AutoInstallPick(german, AutoInstallSource.TAPPED)), planAutoInstalls(pen, foreign, pen.free, null,
+            emptyList(), library.resolve("GERMAN", foreign), library.catalog, penLanguage = "GERMAN", entryLanguages = library.entryLanguages))
+
+        // The German filename already on the pen (with a foreign header) is never offered over itself.
+        val collision = listOf(SavedPenFile(german.filename, 64, 274, null, null, language = "FRENCH"))
+        assertTrue(library.resolve("GERMAN", collision).isEmpty())
+    }
+
     @Test fun autoLoadInstallsOnlyThePenLanguageMatch() {
         val library = library(setOf(de, fr, nl))
         val german = library.catalog.first()

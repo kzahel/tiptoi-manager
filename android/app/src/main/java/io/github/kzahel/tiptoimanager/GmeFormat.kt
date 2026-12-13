@@ -19,7 +19,7 @@ data class GmeAdaptation(val source: GmeResult, val adapted: GmeResult, val lang
 /**
  * GME header, language field and trailing checksum rules (see `references/tttool/GME-Format.md`):
  * `0x20` holds a length-prefixed version string, optionally followed by an 8-byte ASCII date
- * (present when its first byte is a digit), then an optional language string zero-padded up to
+ * (`YYYYMMDD`, present only when all 8 bytes are ASCII digits), then an optional language string zero-padded up to
  * `0x5F`. A pen ignores a file whose language differs from its own; an empty field is universal.
  * The last 4 bytes are the little-endian unsigned 32-bit sum of every preceding byte.
  */
@@ -40,17 +40,23 @@ object Gme {
     }
 
     /**
-     * Start of the language field, or `null` when [header] is shorter than [HEADER_BYTES] or the
-     * version string or date would end past `0x60` (an out-of-bounds version length).
+     * Start of the language field, or `null` when [header] is shorter than [HEADER_BYTES], the
+     * version string ends past `0x60` (an out-of-bounds version length), or a digit after the
+     * version starts a date that would end past `0x60` (it cannot be checked, so the field is
+     * unknown). The 8 date bytes are skipped only when every one is an ASCII digit, so a single
+     * stray digit never shifts the field by 8.
      */
     fun languageOffset(header: ByteArray): Int? {
         if (header.size < HEADER_BYTES) return null
         val afterVersion = VERSION_OFFSET + 1 + (header[VERSION_OFFSET].toInt() and 255)
         if (afterVersion > HEADER_BYTES) return null
-        val hasDate = afterVersion < HEADER_BYTES && header[afterVersion].toInt().toChar() in '0'..'9'
-        val offset = afterVersion + if (hasDate) DATE_BYTES else 0
-        return offset.takeIf { it <= HEADER_BYTES }
+        if (afterVersion == HEADER_BYTES || !header[afterVersion].isAsciiDigit()) return afterVersion
+        if (afterVersion + DATE_BYTES > HEADER_BYTES) return null
+        val hasDate = (afterVersion until afterVersion + DATE_BYTES).all { header[it].isAsciiDigit() }
+        return afterVersion + if (hasDate) DATE_BYTES else 0
     }
+
+    private fun Byte.isAsciiDigit(): Boolean = this in '0'.code.toByte()..'9'.code.toByte()
 
     /**
      * The header language (for example `GERMAN`, `FRENCH` or the truncated `ITALIA`) with
