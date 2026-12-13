@@ -1,0 +1,143 @@
+name: iOS App Store release
+on:
+  push:
+    tags: ['ios-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-app-store-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: macos-26
+    timeout-minutes: 55
+    outputs:
+      version: ${{ steps.archive.outputs.version }}
+      build: ${{ steps.archive.outputs.build }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+
+      - name: Check localization, store files, and tooling
+        run: |
+          python3 scripts/ios_i18n.py check
+          python3 -m unittest discover -s scripts
+          python3 scripts/check_ios_store.py
+          node --check scripts/ios_app_store.mjs
+
+      - name: Run Swift core tests
+        working-directory: ios/PenLibraryCore
+        run: swift test
+
+      - name: Generate the Xcode project
+        run: |
+          xcodebuild -version
+          command -v xcodegen >/dev/null || brew install xcodegen
+          xcodegen generate --spec ios/project.yml
+
+      - name: Prepare App Store screenshots
+        run: |
+          if ! python3 scripts/check_ios_store.py --require-screenshots; then
+            command -v magick >/dev/null || brew install imagemagick
+            python3 scripts/ios_screenshots.py
+          fi
+          python3 scripts/check_ios_store.py --require-screenshots
+          tar -czf "$RUNNER_TEMP/pen-library-screenshots.tar.gz" -C store/ios screenshots
+
+      - name: Archive unsigned Release build
+        id: archive
+        run: |
+          archive="$RUNNER_TEMP/PenLibraryApp.xcarchive"
+          xcodebuild -project ios/PenLibraryApp.xcodeproj -scheme PenLibraryApp \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$archive" CODE_SIGNING_ALLOWED=NO archive
+          python3 - "$archive" <<'PY'
+          import os
+          import plistlib
+          from pathlib import Path
+          import re
+          import sys
+
+          app = Path(sys.argv[1]) / "Products/Applications/PenLibraryApp.app"
+          with (app / "Info.plist").open("rb") as file:
+              info = plistlib.load(file)
+          with (app / "PrivacyInfo.xcprivacy").open("rb") as file:
+              privacy = plistlib.load(file)
+          assert info["CFBundleIdentifier"] == "io.github.kzahel.tiptoimanager"
+          assert info["ITSAppUsesNonExemptEncryption"] is False
+          assert privacy["NSPrivacyTracking"] is False
+          assert privacy["NSPrivacyCollectedDataTypes"] == []
+          version, build = info["CFBundleShortVersionString"], info["CFBundleVersion"]
+          assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version)
+          assert re.fullmatch(r"[0-9]+(?:\.[0-9]+){0,2}", build)
+          if os.environ["GITHUB_EVENT_NAME"] == "push":
+              assert os.environ["GITHUB_REF"] == f"refs/tags/ios-v{version}", "Tag must match the archived version"
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as file:
+              print(f"version={version}\nbuild={build}", file=file)
+          PY
+          tar -czf "$RUNNER_TEMP/pen-library-archive.tar.gz" -C "$RUNNER_TEMP" PenLibraryApp.xcarchive
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ios-release-inputs
+          path: |
+            ${{ runner.temp }}/pen-library-archive.tar.gz
+            ${{ runner.temp }}/pen-library-screenshots.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  ios-app-store:
+    needs: prepare
+    runs-on: macos-26
+    timeout-minutes: 60
+    environment: ios-app-store
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ios-release-inputs
+          path: ${{ runner.temp }}
+
+      - name: Extract and validate release inputs
+        run: |
+          tar -xzf "$RUNNER_TEMP/pen-library-archive.tar.gz" -C "$RUNNER_TEMP"
+          tar -xzf "$RUNNER_TEMP/pen-library-screenshots.tar.gz" -C store/ios
+          python3 scripts/check_ios_store.py --require-screenshots
+
+      - name: Cloud-sign, upload, and wait for a validated build
+        env:
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+          IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+          IOS_ASC_APP_ID: ${{ vars.IOS_ASC_APP_ID }}
+        run: node scripts/ios_app_store.mjs upload "$RUNNER_TEMP/PenLibraryApp.xcarchive"
+
+      - name: Attach build and sync listings
+        env:
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+          IOS_ASC_APP_ID: ${{ vars.IOS_ASC_APP_ID }}
+          IOS_ASC_CONTENT_RIGHTS_DECLARATION: ${{ vars.IOS_ASC_CONTENT_RIGHTS_DECLARATION }}
+          IOS_REVIEW_CONTACT_FIRST_NAME: ${{ secrets.IOS_REVIEW_CONTACT_FIRST_NAME }}
+          IOS_REVIEW_CONTACT_LAST_NAME: ${{ secrets.IOS_REVIEW_CONTACT_LAST_NAME }}
+          IOS_REVIEW_CONTACT_EMAIL: ${{ secrets.IOS_REVIEW_CONTACT_EMAIL }}
+          IOS_REVIEW_CONTACT_PHONE: ${{ secrets.IOS_REVIEW_CONTACT_PHONE }}
+          IOS_REVIEW_CONTACT_SOURCE_APP_ID: ${{ vars.IOS_REVIEW_CONTACT_SOURCE_APP_ID }}
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          RELEASE_BUILD: ${{ needs.prepare.outputs.build }}
+        run: |
+          args=(release "$RELEASE_VERSION" "$RELEASE_BUILD")
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/tags/ios-v* ]]; then
+            args+=(--submit)
+          fi
+          node scripts/ios_app_store.mjs "${args[@]}"

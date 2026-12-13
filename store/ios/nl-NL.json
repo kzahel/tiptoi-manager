@@ -1,0 +1,12 @@
+{
+  "locale": "nl-NL",
+  "name": "Pen Library for tiptoi",
+  "subtitle": "Beheer je pen via USB",
+  "promotionalText": "Zet audio op je pen vanaf iPhone of iPad, kies de taal per boek en herstel gecontroleerde back-ups offline. Probeer de demo zonder pen.",
+  "description": "Beheer je tiptoi-pen via USB vanaf je iPhone of iPad. Tik op ‘Een pen verbinden’ en selecteer de pen in de Bestanden-app van Apple. Je hebt geen computer, laadstation of account nodig.\n\nGebruik voor een iPhone met Lightning de Apple Lightning-naar-USB 3-camera-adapter met een externe voedingsbron. Verbind een iPhone of iPad met USB-C rechtstreeks met een USB-C-datakabel. Vermijd hubs met meerdere poorten zonder eigen voeding.\n\nBlader door boekcatalogi in het Duits, Frans, Nederlands, Italiaans en Russisch. De interface is beschikbaar in het Engels, Duits, Frans, Italiaans, Nederlands en Russisch. Wissel de audiotaal per boek als er een andere taalversie beschikbaar is. Met de optionele aanpassing speelt compatibele audio ook af op een pen die op een andere taal is ingesteld.\n\nPen Library leest het bestand terug van de pen om elke overdracht te controleren. Als je bevestigt dat je een boek wilt verwijderen, maakt en controleert de app eerst een lokale back-up. Zo kun je het boek offline terugzetten. Beheer profielen voor meerdere pennen en importeer eigen .gme-bestanden.\n\nGa naar ‘Meer → Demomodus’ om de ingebouwde alleen-lezen voorbeeldbibliotheek zonder pen te proberen.\n\nPen Library heeft geen advertenties, accounts of analytics. De app leest openbare boekcatalogi van tiptoi.graehlarts.com en haalt audio en omslagen rechtstreeks op bij Ravensburger. Gegevens van je pen en bibliotheek blijven op je apparaat.\n\nPen Library is een onafhankelijke opensource-app zonder band met Ravensburger. tiptoi is een handelsmerk van Ravensburger.",
+  "keywords": "USB,boeken,audio,bibliotheek,back-up,herstel,offline,taal,bestanden",
+  "supportUrl": "https://kzahel.github.io/tiptoi-manager/",
+  "marketingUrl": "https://kzahel.github.io/tiptoi-manager/",
+  "privacyPolicyUrl": "https://kzahel.github.io/tiptoi-manager/privacy/",
+  "whatsNew": "Versie 0.5.0 brengt Pen Library naar iPhone en iPad met gecontroleerde USB-overdrachten, audiotaal per boek, offline back-ups en een demomodus."
+}

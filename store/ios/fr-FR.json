@@ -1,0 +1,12 @@
+{
+  "locale": "fr-FR",
+  "name": "Pen Library for tiptoi",
+  "subtitle": "Gérez votre stylet par USB",
+  "promotionalText": "Installez des fichiers audio depuis votre iPhone ou iPad, changez la langue par titre et restaurez vos sauvegardes hors ligne. Essayez la démo sans stylet.",
+  "description": "Gérez votre stylet tiptoi par USB depuis votre iPhone ou iPad. Touchez « Connecter un stylet », puis sélectionnez le stylet dans l’app Fichiers d’Apple. Aucun ordinateur, socle de recharge ou compte n’est nécessaire.\n\nSur un iPhone Lightning, utilisez l’adaptateur Apple Lightning vers USB 3 pour appareil photo, branché à une alimentation externe. Sur un iPhone ou iPad USB-C, utilisez un câble de données USB-C en connexion directe. Évitez les concentrateurs multiports non alimentés.\n\nParcourez les catalogues en allemand, français, néerlandais, italien et russe. L’interface est disponible en anglais, allemand, français, italien, néerlandais et russe. Changez la langue audio d’un livre lorsqu’une autre édition est disponible. Une adaptation facultative permet de lire les fichiers compatibles sur un stylet réglé dans une autre langue.\n\nPen Library relit le fichier depuis le stylet pour vérifier chaque transfert. Lorsque vous confirmez la suppression d’un livre, l’app crée et vérifie d’abord une sauvegarde locale. Vous pouvez ainsi restaurer le livre hors ligne. Gérez plusieurs profils de stylet et importez vos propres fichiers .gme.\n\nDans « Plus → Mode démo », explorez la bibliothèque d’exemple intégrée en lecture seule, sans stylet.\n\nPen Library ne contient ni publicité, ni compte, ni outil d’analyse. L’app consulte les catalogues publics de tiptoi.graehlarts.com et télécharge les fichiers audio et les couvertures directement auprès de Ravensburger. Vos données restent sur votre appareil.\n\nPen Library est une app indépendante et open source, sans affiliation avec Ravensburger. tiptoi est une marque de Ravensburger.",
+  "keywords": "USB,stylet,livres,audio,bibliothèque,sauvegarde,hors ligne,langue,fichiers",
+  "supportUrl": "https://kzahel.github.io/tiptoi-manager/",
+  "marketingUrl": "https://kzahel.github.io/tiptoi-manager/",
+  "privacyPolicyUrl": "https://kzahel.github.io/tiptoi-manager/privacy/",
+  "whatsNew": "La version 0.5.0 arrive sur iPhone et iPad avec des transferts USB vérifiés, le changement de langue par titre, les sauvegardes hors ligne et un mode démo."
+}

@@ -228,3 +228,30 @@ stage writes to `.tiptoi-manager-<uuid>.part` with full read-back SHA-256
 before rename, require a verified local phone backup before deleting a pen
 file, key inventory by filename + audio ID, and keep `.tiptoi.log` strictly
 read-only with hashed serial profiles only.
+
+## App Store distribution
+
+The public iOS release version and build are set in
+[`ios/project.yml`](../../ios/project.yml). XcodeGen includes
+[`PrivacyInfo.xcprivacy`](../../ios/PenLibraryApp/Resources/PrivacyInfo.xcprivacy)
+as an app resource. It declares no tracking or data collection and lists the
+required reasons for UserDefaults, file timestamps, and disk space access.
+Help & about links to the privacy policy, setup guide, and source code.
+
+[`store/ios/`](../../store/ios/README.md) contains the six localized listings,
+App Review walkthrough, and release notes. Use
+[`scripts/check_ios_store.py`](../../scripts/check_ios_store.py) to validate
+metadata, the manifest, icon, and screenshot formats offline.
+[`scripts/ios_screenshots.py`](../../scripts/ios_screenshots.py) captures the
+USB-C setup guide and the read-only demo on disposable 6.9-inch iPhone and
+13-inch iPad simulators. Generated screenshots use the sample library’s
+original artwork.
+
+[`scripts/ios_app_store.mjs`](../../scripts/ios_app_store.mjs) registers the
+bundle identifier, checks App Store Connect status, cloud-signs and uploads the
+Release archive, syncs listings and screenshots, and attaches and optionally
+submits a validated build.
+[The iOS release workflow](../../.github/workflows/ios-release.yml) runs
+the same checks and submission path. Signing and review contact settings are
+read at runtime. See the [release setup](../../store/ios/README.md#app-store-connect)
+for the account prerequisites and commands.

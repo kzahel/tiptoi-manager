@@ -1,0 +1,9 @@
+Welcome to Pen Library. No login or account is required. You can review the app without a physical tiptoi pen.
+
+1. Open the More tab and turn on Demo mode. The banner identifies the full sample library as read-only.
+2. Open Library to browse the cover grid. Use the layout button to switch to the list and tap a sample book to open Title Details. Open the sample music book and tap Put on pen to see the read-only notice. Demo mode uses sample books and pen data and blocks all writes.
+3. Open Pen to see the demo pen’s storage and installed books. In More, open Phone storage to see the backups screen.
+4. For optional hardware testing, turn Demo mode off. Attach a tiptoi USB pen, tap Connect a pen, then open Files and select the pen’s root folder. Access is granted through Apple’s standard UIDocumentPickerViewController. An iPhone with Lightning requires an Apple Lightning to USB 3 Camera Adapter connected to external power.
+5. To explore Audio language, turn Demo mode off and open a book with more than one audio edition in the live Library. With a pen connected and a different edition installed, Title Details offers Switch audio language.
+
+The app reads public book catalogs over HTTPS from tiptoi.graehlarts.com and downloads book covers and audio directly from Ravensburger CDNs. No user or pen data is uploaded. Pen Library is independent, open source, and unaffiliated with Ravensburger.

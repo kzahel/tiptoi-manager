@@ -192,9 +192,13 @@
 "ios_file_sha256" = "Geprüfte SHA-256";
 "ios_forget_pen_confirm_title_1_s" = "%1$@ vergessen?";
 "ios_help_licenses_title" = "Open-Source-Lizenzen & Hinweise";
+"ios_help_links_title" = "Links";
+"ios_help_privacy_link" = "Datenschutzerklärung";
 "ios_help_setup_1" = "Schließe den tiptoi-Stift bei Lightning über einen Apple Lightning auf USB 3 Kamera-Adapter an. Versorge den Adapter über ein Netzladegerät, eine Powerbank oder einen leistungsstarken USB-C-Anschluss am Laptop mit Strom. Bei USB-C nutze ein direktes Datenkabel oder einen USB-C-auf-USB-A-Adapter mit einem Anschluss. Vermeide USB-Hubs mit mehreren Anschlüssen ohne eigene Stromversorgung.";
 "ios_help_setup_2" = "Tippe auf „Dateien-Auswahl öffnen“, wähle unter „Speicherorte“ das Laufwerk „tiptoi“ aus und tippe auf „Öffnen“, ohne einen Unterordner zu öffnen.";
 "ios_help_setup_3" = "Durchstöbere die Bibliothek und tippe auf „Auf den Stift“. Jede Datei wird zuerst temporär geschrieben, per SHA-256 direkt vom Stift zurückgelesen und überschreibt niemals vorhandene Dateien.";
+"ios_help_source_link" = "Quellcode (GitHub)";
+"ios_help_support_link" = "Hilfe & Einrichtung";
 "ios_help_version_1_s" = "Version %1$@";
 "ios_language_system" = "Systemsprache";
 "ios_lib_downloading" = "Wird heruntergeladen…";

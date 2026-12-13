@@ -192,9 +192,13 @@
 "ios_file_sha256" = "Gecontroleerde SHA-256";
 "ios_forget_pen_confirm_title_1_s" = "Profiel van %1$@ verwijderen?";
 "ios_help_licenses_title" = "Opensourcelicenties en kennisgevingen";
+"ios_help_links_title" = "Links";
+"ios_help_privacy_link" = "Privacybeleid";
 "ios_help_setup_1" = "Sluit je tiptoi-pen bij Lightning aan met een Apple Lightning-naar-USB 3-camera-adapter. Geef de adapter stroom via een netlader, een powerbank of een krachtige USB-C-poort van een laptop. Sluit de pen bij USB-C rechtstreeks aan met een datakabel of een USB-C-naar-USB-A-adapter met één poort. Vermijd hubs met meerdere poorten zonder eigen voeding.";
 "ios_help_setup_2" = "Tik op ‘Bestandskiezer openen’ en kies het tiptoi-station onder ‘Locaties’. Tik op ‘Open’ zonder een submap te openen.";
 "ios_help_setup_3" = "Blader door de Bibliotheek en tik op ‘Op de pen zetten’. De app schrijft elk bestand eerst onder een tijdelijke naam, leest het via USB terug en controleert het met SHA-256. Bestaande bestanden worden nooit overschreven.";
+"ios_help_source_link" = "Broncode (GitHub)";
+"ios_help_support_link" = "Hulp en installatiegids";
 "ios_help_version_1_s" = "Versie %1$@";
 "ios_language_system" = "Systeemtaal";
 "ios_lib_downloading" = "Downloaden…";

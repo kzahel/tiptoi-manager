@@ -20,6 +20,86 @@ final class PenLibraryAppUITests: XCTestCase {
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.15)
     }
 
+    func testCaptureAppStoreScreenshots() throws {
+        let environment = ProcessInfo.processInfo.environment
+        try XCTSkipIf(environment["TIPTOI_CAPTURE_SCREENSHOTS"] != "1", "App Store capture is opt-in")
+        let language = try XCTUnwrap(environment["TIPTOI_SCREENSHOT_LOCALE"])
+        XCTAssertTrue(["en", "de", "fr", "it", "nl", "ru"].contains(language))
+        let path = try XCTUnwrap(environment["TIPTOI_SCREENSHOT_DIR"])
+        XCTAssertTrue(path.hasPrefix("/tmp/"))
+        let output = URL(fileURLWithPath: path, isDirectory: true)
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+
+        let app = XCUIApplication()
+        XCUIDevice.shared.orientation = .portrait
+        app.launchArguments = ["--reset-state", "--language", language, "--usb-connector", "usbc", "--theme", "light"]
+        app.launch()
+
+        let tabBar = app.tabBars.firstMatch
+        // The compact iPhone layout exposes a UITabBar. On iPad, SwiftUI puts
+        // the same tabs in the top navigation chrome, outside that query.
+        let tabLabels = try XCTUnwrap([
+            "en": ["Pen", "Library", "More"],
+            "de": ["Stift", "Bibliothek", "Mehr"],
+            "fr": ["Stylet", "Bibliothèque", "Plus"],
+            "it": ["Penna", "Libreria", "Altro"],
+            "nl": ["Pen", "Bibliotheek", "Meer"],
+            "ru": ["Ручка", "Библиотека", "Ещё"],
+        ][language])
+
+        func tab(_ index: Int) {
+            let button = tabBar.exists ? tabBar.buttons.element(boundBy: index) : app.buttons[tabLabels[index]].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 8), "Missing tab \(tabLabels[index]): \(app.debugDescription)")
+            tapElement(button)
+        }
+
+        func capture(_ name: String, whenReady element: XCUIElement) throws {
+            XCTAssertTrue(element.waitForExistence(timeout: 8), "Screen did not load for \(name)")
+            try XCUIScreen.main.screenshot().pngRepresentation.write(to: output.appendingPathComponent(name))
+        }
+
+        func reveal(_ element: XCUIElement, scroll: () -> Void) {
+            for _ in 0..<5 {
+                if element.isHittable && (!tabBar.exists || !element.frame.intersects(tabBar.frame)) { break }
+                scroll()
+            }
+            XCTAssertTrue(element.isHittable)
+        }
+
+        let connect = app.buttons["pen.welcome.connectButton"]
+        XCTAssertTrue(connect.waitForExistence(timeout: 8))
+        tapElement(connect)
+        try capture("01-connect.png", whenReady: app.buttons["connect.openFilesPickerButton"])
+
+        tab(2)
+        let demo = app.switches["more.demoToggle"]
+        reveal(demo) { scrollUp(app) }
+        demo.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        let banner = app.buttons["demo.exitButton"]
+        XCTAssertTrue(banner.waitForExistence(timeout: 8))
+
+        tab(1)
+        let sample = app.descendants(matching: .any)["library.card.Sample_music.gme"].firstMatch
+        try capture("02-library.png", whenReady: sample)
+        tapElement(sample)
+        try capture("03-title.png", whenReady: app.buttons["titleDetail.putOnPenButton"])
+
+        tab(0)
+        try capture("04-pen.png", whenReady: app.descendants(matching: .any)["pen.hero.storageGlance"].firstMatch)
+
+        tab(2)
+        let theme = app.segmentedControls["more.themePicker"]
+        reveal(theme) { app.swipeDown() }
+        tapElement(theme.buttons.element(boundBy: 2))
+        tab(1)
+        let back = app.navigationBars.buttons.element(boundBy: 0)
+        if app.staticTexts["titleDetail.title"].exists {
+            XCTAssertTrue(back.waitForExistence(timeout: 5))
+            tapElement(back)
+        }
+        try capture("05-dark.png", whenReady: sample)
+    }
+
     func testConnectWizardAdaptsToUsbConnector() {
         let app = XCUIApplication()
         let cases = [
