@@ -459,7 +459,8 @@ private fun PrimaryActionArea(
             } else if (model.canInstall) {
                 Button(
                     onClick = actions.onPutOnPen,
-                    enabled = canWriteToPen,
+                    // Never beside another language of this book; that write is the confirmed switch only.
+                    enabled = canWriteToPen && model.otherLanguageOnPen == null,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag(LibraryTags.PUT_ON_PEN),
                 ) {
                     Icon(PenIcons.Transfer, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -513,7 +514,7 @@ private fun PrimaryActionArea(
             } else {
                 Button(
                     onClick = actions.onRestoreBackup,
-                    enabled = canWriteToPen,
+                    enabled = canWriteToPen && model.otherLanguageOnPen == null,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag(LibraryTags.RESTORE_BUTTON),
                 ) { Text(LibraryCopy.RESTORE_OFFLINE, style = MaterialTheme.typography.titleSmall) }
                 Text(LibraryCopy.RESTORE_OFFLINE_BODY, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)

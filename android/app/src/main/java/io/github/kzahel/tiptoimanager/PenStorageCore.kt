@@ -208,12 +208,18 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
      * 4. [remove]: verified phone backup, recheck, then delete.
      * 5. [install]: optional D22 adaptation, staged `.part`, read-back SHA-256, rename.
      *
-     * If step 5 fails (not by cancellation), the verified backup is put back unchanged through
-     * [restore]; either way the backup stays on the phone. Returns the backup of [old].
+     * The verified backup of [old] always stays on the phone (Phone copies). If step 5 fails, an
+     * automatic rollback ([rollBack]) is attempted only when it is provably safe; it is never
+     * promised: it can be refused (stale connection, the new file already committed) or fail
+     * (for example a tight pen where [old] was larger than [entry]). A cancellation after the
+     * removal never writes again and reports that the backup is kept. Returns the backup of [old].
+     *
+     * [rollbackGuard] must verify that the approved connection is still the live one (never
+     * [CancellationCheck.NONE] in the app): a stale or reconnected session must never write back.
      */
     fun switchLanguage(
         snapshot: PenVolumeSnapshot, old: PenVolumeFile, entry: CatalogEntry, backupRoot: File,
-        cancel: CancellationCheck, adaptLanguageIn: File?, prepareSource: () -> File,
+        cancel: CancellationCheck, rollbackGuard: CancellationCheck, adaptLanguageIn: File?, prepareSource: () -> File,
         progress: (stage: String, bytes: Long, total: Long) -> Unit,
     ): RemovalBackup {
         cancel.checkCancelled()
@@ -248,17 +254,47 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
         try {
             install(fresh, entry, source, cancel, adaptLanguageIn = adaptLanguageIn) { stage, bytes -> progress(stage, bytes, entry.size) }
         } catch (failure: Exception) {
-            if (failure is TransferCancelledException) throw failure
-            val restored = runCatching {
-                restore(fresh, backup, null, CancellationCheck.NONE) { stage, bytes -> progress(stage, bytes, backup.size) }
-            }.isSuccess
+            // Canceled after the removal: never write again, but say where the old language is.
+            if (failure is TransferCancelledException) throw TransferCancelledException(t(R.string.error_language_switch_canceled_backup_kept))
             val reason = failure.message ?: t(R.string.msg_operation_failed_reconnect_and_try_again)
-            throw IllegalStateException(
-                if (restored) t(R.string.error_language_switch_restored_1_s, reason) else t(R.string.error_language_switch_backup_kept_1_s, reason),
-                failure,
-            )
+            throw IllegalStateException(rollBack(fresh, entry, backup, reason, rollbackGuard, progress), failure)
         }
         return backup
+    }
+
+    /**
+     * After a failed language-switch install, puts [backup] back only when that is provably safe,
+     * and returns the honest outcome message. Nothing is written when:
+     * - [guard] fails: the approved connection ended (stale or reconnected session) or the user canceled;
+     * - a rescan cannot confirm the same pen ([snapshot]'s identity and fingerprint);
+     * - [entry]'s destination (or legacy spelling) is on the pen: the new file may have committed
+     *   (for example a provider rename that succeeded before its result could be read), and
+     *   restoring would leave both languages side by side;
+     * - any other file now carries the audio ID.
+     * A refused or failed restore (such as too little space) keeps the verified phone backup.
+     */
+    private fun rollBack(
+        snapshot: PenVolumeSnapshot, entry: CatalogEntry, backup: RemovalBackup, reason: String,
+        guard: CancellationCheck, progress: (stage: String, bytes: Long, total: Long) -> Unit,
+    ): String {
+        val kept = t(R.string.error_language_switch_backup_kept_1_s, reason)
+        val after = try {
+            guard.checkCancelled()
+            scan(snapshot.treeId, details = false)
+        } catch (_: Exception) {
+            return kept
+        }
+        if (after.identity.key != snapshot.identity.key || after.fingerprint != snapshot.fingerprint || !after.identity.hasSerial) return kept
+        if (after.files.any { entry.occupiesDestination(it.name) }) {
+            return t(R.string.error_language_switch_new_file_present_1_s_2_s, reason, entry.filename)
+        }
+        if (after.files.any { it.id == entry.id || it.name.equals(backup.filename, true) }) return kept
+        return try {
+            restore(after, backup, null, guard) { stage, bytes -> progress(stage, bytes, backup.size) }
+            t(R.string.error_language_switch_restored_1_s, reason)
+        } catch (_: Exception) {
+            kept
+        }
     }
 
     private fun sameFile(a: PenVolumeFile, b: PenVolumeFile): Boolean = a.docId == b.docId && a.name == b.name &&

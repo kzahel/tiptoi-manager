@@ -591,6 +591,7 @@ class LibraryScreenModelTest {
         ).copy(
             entryLanguages = mapOf(deMusic to CatalogLanguage.DE, deFigure1 to CatalogLanguage.DE, deFigure2 to CatalogLanguage.DE),
             cachedCatalog = allLanguages.keys.toList(), cachedEntryLanguages = allLanguages,
+            cachedCatalogsByLanguage = allLanguages.entries.groupBy({ it.value }, { it.key }),
             adaptForeignLanguageAudio = adapt, demoMode = demo,
         )
 
@@ -645,6 +646,37 @@ class LibraryScreenModelTest {
         assertNull(detail(route(frMusic), variantSnapshot(emptyList())).languageSwitch)
         // Two files with the audio ID (an unrelated companion) never offer a switch.
         assertNull(detail(route(frMusic), variantSnapshot(listOf(germanOnPen, file("Extra.gme", 274)))).languageSwitch)
+    }
+
+    @Test fun aBackupOfThisLanguageCannotBeRestoredBesideAnotherLanguageOnThePen() {
+        val germanOnPen = file(deMusic.filename, 274, size = 30 * mb)
+        val frenchBackup = backup(frMusic.filename, 274, size = frMusic.size)
+        val model = detail(route(frMusic), variantSnapshot(listOf(germanOnPen)).copy(backups = listOf(frenchBackup)))
+
+        assertEquals(PrimaryTitleAction.RESTORE_OFFLINE, model.primaryAction)
+        assertEquals(frenchBackup, model.phoneCopies.backup)
+        assertNotNull(model.otherLanguageOnPen)
+        // Phone copies → Restore backup would put French beside German: only the switch writes.
+        assertFalse(model.phoneCopies.canRestore)
+        assertNotNull(model.languageSwitch)
+
+        // Without another language on the pen the backup restores as before.
+        assertTrue(detail(route(frMusic), variantSnapshot(emptyList()).copy(backups = listOf(frenchBackup))).phoneCopies.canRestore)
+    }
+
+    @Test fun anUnlistedFileWithTheSameAudioIdIsNeverOfferedAsALanguageSwitch() {
+        // The family's own `MyBook.gme` reuses ID 274 with a German header but is no catalog variant.
+        val custom = file("MyBook.gme", 274).copy(language = "GERMAN")
+        val model = detail(route(frMusic), variantSnapshot(listOf(custom)))
+        assertNull(model.otherLanguageOnPen)
+        assertNull(model.languageSwitch)
+        // The Library card keeps its usual quick action rather than treating it as a variant.
+        val snapshot = variantSnapshot(listOf(custom)).copy(
+            catalog = listOf(deMusic, frMusic),
+            entryLanguages = mapOf(deMusic to CatalogLanguage.DE, frMusic to CatalogLanguage.FR),
+            catalogLanguages = setOf(CatalogLanguage.DE, CatalogLanguage.FR),
+        )
+        assertNotNull(library(snapshot).items.single { it.filename == frMusic.filename }.quickAction)
     }
 
     @Test fun libraryCardsHideQuickInstallBesideAnotherLanguageAndShowLanguageTags() {

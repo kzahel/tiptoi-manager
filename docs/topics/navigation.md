@@ -213,8 +213,11 @@ selectedEdition)` wire them to the app.
   sentence when it applies) with **Switch to <language>**. That button opens
   a destructive `ActionConfirmSheet` listing the backup, removal, install and
   read-back steps, then queues `ManagerApp.switchBookLanguage`
-  ([contract](pen-storage.md#per-book-language-switch-android)). The Library
-  card for such a title shows no `+`.
+  ([contract](pen-storage.md#per-book-language-switch-android)). The sheet
+  says the old file is backed up to the phone first and stays in Phone copies
+  if the switch fails or is canceled; it does not promise an automatic
+  rollback. The Library card for such a title shows no `+`, and Phone copies
+  → **Restore backup** is unavailable for it (the switch is the only write).
 
   A file without a catalog entry explains that it can't be downloaded. Pen
   checkboxes (**All pens** plus one per pen: *On pen*, *Queued*, *Not

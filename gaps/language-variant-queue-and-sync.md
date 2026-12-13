@@ -10,6 +10,9 @@ key only on filename:
   (`PenPlan`) and opt-in automatic loading of queued titles can add a second
   language next to the one already on the pen. Tapped `system/download.log`
   requests are not affected: they settle by pen language.
+- More → Phone copies & backups still restores a backup by filename. Title
+  Details disables Restore backup beside another language, but the More list
+  does not check language variants yet.
 - The switch has JVM/virtual-USB evidence only (`LanguageSwitchTest`). No
   physical-pen run of backup → remove → adapted install, or of the rollback
   after a failed install, is recorded in the [acceptance ledger](../docs/acceptance.md).

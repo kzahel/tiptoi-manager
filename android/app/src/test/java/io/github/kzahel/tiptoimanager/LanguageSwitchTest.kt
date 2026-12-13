@@ -75,12 +75,17 @@ class LanguageSwitchTest {
         adapt: File? = staging,
         stages: MutableList<String> = mutableListOf(),
         prepared: () -> Unit = {},
+        rollbackGuard: CancellationCheck = connectionLive,
     ): RemovalBackup {
         val scan = core.scan(TREE)
         val old = scan.files.single { it.name == GERMAN }
-        return core.switchLanguage(scan, old, entry, backupRoot, CancellationCheck.NONE, adapt,
+        return core.switchLanguage(scan, old, entry, backupRoot, CancellationCheck.NONE, rollbackGuard, adapt,
             prepareSource = { prepared(); source() }) { stage, _, _ -> stages += stage }
     }
+
+    /** The approved connection is still live (the app checks session connection ID and identity). */
+    private var rollbackChecks = 0
+    private val connectionLive = CancellationCheck { rollbackChecks++ }
 
     private fun assertUntouched(pen: FakePenVolume.Pen, before: Map<String, String>) {
         assertEquals(before, pen.snapshot())
@@ -157,7 +162,8 @@ class LanguageSwitchTest {
         volume.attach(TREE, other)
         val before = other.snapshot()
         assertThrows(IllegalStateException::class.java) {
-            core.switchLanguage(scan, old, frenchEntry, backupRoot, CancellationCheck.NONE, staging, { prepared++; cache() }) { _, _, _ -> }
+            core.switchLanguage(scan, old, frenchEntry, backupRoot, CancellationCheck.NONE, connectionLive, staging,
+                { prepared++; cache() }) { _, _, _ -> }
         }
         assertEquals(0, prepared)
         assertEquals(before, other.snapshot())
@@ -189,6 +195,8 @@ class LanguageSwitchTest {
         val error = assertThrows(IllegalStateException::class.java) { switch() }
 
         assertEquals(t(R.string.error_language_switch_restored_1_s, "read-back"), error.message)
+        // The rollback was gated by the approved-connection check, not CancellationCheck.NONE.
+        assertTrue(rollbackChecks > 0)
         assertEquals(before.filterKeys { it != GERMAN }, pen.snapshot().filterKeys { it != GERMAN })
         assertArrayEquals(german, pen.bytes(GERMAN))
         assertFalse(FRENCH in pen.names())
@@ -206,13 +214,99 @@ class LanguageSwitchTest {
         val old = scan.files.single { it.name == GERMAN }
         volume.afterDelete = { token.cancel() }
 
-        assertThrows(TransferCancelledException::class.java) {
-            core.switchLanguage(scan, old, frenchEntry, backupRoot, token, staging, { cache() }) { _, _, _ -> }
+        val canceled = assertThrows(TransferCancelledException::class.java) {
+            core.switchLanguage(scan, old, frenchEntry, backupRoot, token, connectionLive, staging, { cache() }) { _, _, _ -> }
         }
+        // The cancellation says where the old language is instead of a bare "Canceled".
+        assertEquals(t(R.string.error_language_switch_canceled_backup_kept), canceled.message)
         assertEquals(setOf(".tiptoi.log", "Other.gme"), pen.names())
         assertTrue(volume.writes.isEmpty())
         val kept = backupRoot.listFiles().orEmpty().single()
         assertArrayEquals(german, File(kept, "content.gme").readBytes())
+    }
+
+    @Test fun rollbackIsRefusedWhenTheNewLanguageAlreadyCommittedOnThePen() {
+        val pen = attachGermanPen()
+        // SAF renamed the verified file but its result could not be read back: the install throws
+        // although the new language is already final on the pen.
+        volume.renamedEntryError = IOException("renamed entry unavailable")
+
+        val error = assertThrows(IllegalStateException::class.java) { switch() }
+
+        assertEquals(t(R.string.error_language_switch_new_file_present_1_s_2_s, "renamed entry unavailable", FRENCH), error.message)
+        // Never both languages side by side: the old file was not put back.
+        assertEquals(setOf(".tiptoi.log", "Other.gme", FRENCH), pen.names())
+        assertEquals(1, volume.writes.size)
+        assertEquals(listOf(FRENCH), volume.renameRequests)
+        val kept = backupRoot.listFiles().orEmpty().single()
+        assertArrayEquals(german, File(kept, "content.gme").readBytes())
+    }
+
+    @Test fun rollbackNeverWritesThroughAStaleOrReconnectedConnection() {
+        val pen = attachGermanPen()
+        var writes = 0
+        volume.afterWrite = { bytes -> if (++writes == 1) bytes.copyOf().also { it[0x30] = (it[0x30] + 1).toByte() } else bytes }
+        // The approved connection ended (for example the pen was replugged) before the rollback.
+        val stale = CancellationCheck { error("connection ended") }
+
+        val error = assertThrows(IllegalStateException::class.java) { switch(rollbackGuard = stale) }
+
+        assertEquals(t(R.string.error_language_switch_backup_kept_1_s, "read-back"), error.message)
+        assertEquals(setOf(".tiptoi.log", "Other.gme"), pen.names())
+        assertEquals(1, volume.writes.size)
+        assertTrue(volume.renameRequests.isEmpty())
+        assertArrayEquals(german, File(backupRoot.listFiles().orEmpty().single(), "content.gme").readBytes())
+
+        // A guard that passes the first check but fails once the restore starts writes nothing either.
+        val second = attachGermanPen()
+        backupRoot.deleteRecursively()
+        volume.writes.clear()
+        writes = 0
+        var checks = 0
+        val dropsDuringRestore = CancellationCheck { if (++checks > 1) error("connection ended") }
+        assertThrows(IllegalStateException::class.java) { switch(rollbackGuard = dropsDuringRestore) }
+        assertEquals(setOf(".tiptoi.log", "Other.gme"), second.names())
+        assertEquals(1, volume.writes.size)
+    }
+
+    @Test fun rollbackIsRefusedWhenAnotherPenIsMountedAfterTheFailure() {
+        attachGermanPen()
+        val other = volume.pen("FAKE-B02", language = "GERMAN").also { it.put("Other.gme", FakePenVolume.gme(99), modifiedAt = 11L) }
+        var writes = 0
+        volume.afterWrite = { bytes ->
+            if (++writes == 1) {
+                volume.attach(TREE, other)
+                bytes.copyOf().also { it[0x30] = (it[0x30] + 1).toByte() }
+            } else bytes
+        }
+        val before = other.snapshot()
+
+        assertThrows(IllegalStateException::class.java) { switch() }
+
+        assertEquals(before, other.snapshot())
+        assertEquals(1, volume.writes.size)
+    }
+
+    @Test fun tightPenRollbackThatDoesNotFitKeepsTheBackupAndSaysSo() {
+        // The old language (300 KB) is larger than the new one (200 KB): after its removal the new
+        // file fits with the 1 MiB reserve, but putting the old one back would not.
+        val bigGerman = book("GERMAN", payload = 1, size = 300_003)
+        val pen = volume.pen("FAKE-A01", language = "GERMAN").also { volume.attach(TREE, it) }
+        val oldDocument = pen.put(GERMAN, bigGerman, modifiedAt = 10L).id
+        pen.put("Other.gme", FakePenVolume.gme(99), modifiedAt = 11L)
+        pen.freeBytes = 1_048_576L + french.size - bigGerman.size
+        // Only the old language's removal frees space (deleting the failed `.part` frees nothing staged).
+        volume.afterDelete = { id -> if (id == oldDocument) pen.freeBytes = pen.freeBytes!! + bigGerman.size }
+        var writes = 0
+        volume.afterWrite = { bytes -> if (++writes == 1) bytes.copyOf().also { it[0x30] = (it[0x30] + 1).toByte() } else bytes }
+
+        val error = assertThrows(IllegalStateException::class.java) { switch() }
+
+        assertEquals(t(R.string.error_language_switch_backup_kept_1_s, "read-back"), error.message)
+        assertEquals(setOf(".tiptoi.log", "Other.gme"), pen.names())
+        assertEquals(1, volume.writes.size)
+        assertTrue(pen.names().none { it.endsWith(".part") })
+        assertArrayEquals(bigGerman, File(backupRoot.listFiles().orEmpty().single(), "content.gme").readBytes())
     }
 
     private companion object {

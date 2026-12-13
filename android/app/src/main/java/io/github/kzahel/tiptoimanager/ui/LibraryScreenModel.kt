@@ -156,6 +156,12 @@ data class LibrarySnapshot(
     val unavailableCatalogs: Set<CatalogLanguage> = emptySet(),
     /** Feed language of every cached entry, including inactive languages (per-book language variants). */
     val cachedEntryLanguages: Map<CatalogEntry, CatalogLanguage> = entryLanguages,
+    /**
+     * Each cached feed's own entry list before cross-feed deduplication, so per-book language
+     * variants count companions per language ([CatalogLanguageVariants.forAudioId]).
+     */
+    val cachedCatalogsByLanguage: Map<CatalogLanguage, List<CatalogEntry>> =
+        cachedEntryLanguages.entries.groupBy({ it.value }, { it.key }),
 ) {
     val viewed: PenProfile? get() = profiles.find { it.id == viewedProfileId }
 
@@ -171,7 +177,7 @@ data class LibrarySnapshot(
 
     /** 1-to-1 language variants of [audioId] across all cached catalogs ([CatalogLanguageVariants]). */
     fun languageVariants(audioId: Int?): List<Pair<CatalogLanguage, CatalogEntry>> =
-        if (demoMode) emptyList() else CatalogLanguageVariants.forAudioId(audioId, cachedEntryLanguages)
+        if (demoMode) emptyList() else CatalogLanguageVariants.forAudioId(audioId, cachedCatalogsByLanguage)
 
     fun backup(filename: String, audioId: Int?, entry: CatalogEntry?): RemovalBackup? {
         if (demoMode) return null
@@ -594,7 +600,10 @@ fun buildTitleDetailModel(
             backup = backup,
             canSaveDownload = !snapshot.demoMode && transfer == null && entry != null && cachedBytes == null &&
                 snapshot.audioRetention == AudioRetention.KEEP,
-            canRestore = backup != null && connected && !installed && !filenameConflict && transfer == null,
+            // Another language of this 1-to-1 book is on the pen: restoring this backup beside it would
+            // leave two files with one audio ID, so only the confirmed Switch to <language> writes.
+            canRestore = backup != null && connected && !installed && !filenameConflict && transfer == null &&
+                otherLanguageOnPen == null,
         ),
         audioRetention = snapshot.audioRetention,
         catalogVersion = entry?.version,

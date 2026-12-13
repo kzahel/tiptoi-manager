@@ -200,7 +200,7 @@ class ManagerApp : Application() {
             val canceled = item.state == TransferState.CANCELED
             TransferInfo(item.action, item.bookKey, item.filename, item.title,
                 when (item.state) {
-                    TransferState.CANCELED -> t(R.string.ui_transfer_canceled)
+                    TransferState.CANCELED -> item.error ?: t(R.string.ui_transfer_canceled)
                     TransferState.FAILED -> item.error ?: t(R.string.msg_operation_failed_reconnect_and_try_again)
                     else -> item.stage
                 }, item.percent, item.state == TransferState.RUNNING || item.state == TransferState.QUEUED,

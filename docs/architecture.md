@@ -71,7 +71,9 @@ contracts:
    Switching a 1-to-1 book to another language (Android Title Details) is one
    confirmed transfer. It verifies the new language on the phone first, takes
    the verified backup and deletes the old file, then makes the staged,
-   read-back-verified install. A failed install puts the backup back. It never leaves two
+   read-back-verified install. The backup always stays on the phone; a failed
+   install is rolled back only through the approved, still-live connection and
+   never when the new file already committed. It never leaves two
    languages of one audio ID side by side ([pen storage](topics/pen-storage.md#per-book-language-switch-android)).
 3. **File identity ≠ product ID alone** ([research](topics/research.md), [book-metadata](topics/book-metadata.md)):
    Multiple official `.gme` files can intentionally share one audio product ID

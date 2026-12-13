@@ -19,6 +19,11 @@ data class LibraryState(
      * stay on [catalog] and [entryLanguages].
      */
     internal val cachedEntryLanguages: Map<CatalogEntry, CatalogLanguage> = emptyMap(),
+    /**
+     * Every cached feed's own entry list, **before** cross-feed deduplication. Per-book language
+     * variants count companions per language here ([CatalogLanguageVariants.forAudioId]).
+     */
+    internal val cachedCatalogsByLanguage: Map<CatalogLanguage, List<CatalogEntry>> = emptyMap(),
     internal val catalogRevision: Long = 0,
 )
 
@@ -59,6 +64,7 @@ class LibraryStore(
     /** All known files, including inactive languages, for pen matching. Tap requests use [catalog]. */
     internal val cachedCatalog get() = state.value.cachedCatalog
     internal val cachedEntryLanguages get() = state.value.cachedEntryLanguages
+    internal val cachedCatalogsByLanguage get() = state.value.cachedCatalogsByLanguage
     internal val hasCachedCatalog get() = cachedCatalog.isNotEmpty()
 
     private fun catalogChanged(): LibraryState {
@@ -70,8 +76,11 @@ class LibraryStore(
                 if (seen.add(entry.fileKey())) languages[entry] = language
             }
         }
+        val byLanguage = CatalogLanguage.entries.mapNotNull { language ->
+            cachedByLanguage[language]?.entries?.takeIf { it.isNotEmpty() }?.let { language to it }
+        }.toMap()
         return current.copy(cachedCatalog = languages.keys.toList(), cachedEntryLanguages = languages,
-            catalogRevision = current.catalogRevision + 1)
+            cachedCatalogsByLanguage = byLanguage, catalogRevision = current.catalogRevision + 1)
     }
 
     private fun hostedFile(language: CatalogLanguage) = File(directory, "catalog-v1-${language.code}.json")
@@ -180,10 +189,12 @@ class LibraryStore(
                 failed += language
             }
         }
-        refreshInactive()
+        // A freshly cached inactive feed is no longer unavailable either: re-enabling it later must
+        // not show a stale "unavailable" banner from an earlier failure.
+        val inactiveRefreshed = refreshInactive()
         synchronized(this) {
             val latest = state.value
-            val unavailable = (latest.unavailableCatalogs - refreshed) + if (reportFailures) failed else emptySet()
+            val unavailable = (latest.unavailableCatalogs - refreshed - inactiveRefreshed) + if (reportFailures) failed else emptySet()
             if (unavailable != latest.unavailableCatalogs) state.publish(latest.copy(unavailableCatalogs = unavailable))
         }
         CatalogRefresh(refreshed, failed)
@@ -191,17 +202,24 @@ class LibraryStore(
 
     /**
      * Silent, best-effort check of stale live feeds that are not active, after the active ones.
-     * Never uses the German direct fallback, never reports into `unavailableCatalogs`, and never
+     * Never uses the German direct fallback, never *adds* to `unavailableCatalogs`, and never
      * changes the active selection, Browse or tap resolution (those read active languages only).
+     * Returns the languages refreshed successfully, which the caller clears from
+     * `unavailableCatalogs`.
      */
-    private fun refreshInactive() {
-        if (!cacheInactiveLanguages) return
+    private fun refreshInactive(): Set<CatalogLanguage> {
+        if (!cacheInactiveLanguages) return emptySet()
+        val refreshed = mutableSetOf<CatalogLanguage>()
         for (language in CatalogLanguage.entries) {
             val current = state.value
-            if (current.demoMode) return
+            if (current.demoMode) break
             if (!language.liveSupported || language in current.activeLanguages || isFresh(language, nowMs())) continue
-            try { refreshHosted(language) } catch (_: Exception) { /* Keep any cached copy; retried at the next check. */ }
+            try {
+                refreshHosted(language)
+                refreshed += language
+            } catch (_: Exception) { /* Keep any cached copy; retried at the next check. */ }
         }
+        return refreshed
     }
 
     private fun refreshHosted(language: CatalogLanguage) {

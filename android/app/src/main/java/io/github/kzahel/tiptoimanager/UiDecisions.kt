@@ -271,14 +271,20 @@ object CatalogLanguageVariants {
     /**
      * Variants in [CatalogLanguage.entries] order when [audioId] is a non-support ID listed in two
      * or more cached languages, with exactly one entry per language and distinct filenames;
-     * otherwise empty. [cachedEntryLanguages] maps each cached entry to its feed language.
+     * otherwise empty.
+     *
+     * [cachedByLanguage] must be each cached feed's own, **un-deduplicated** entry list: counting
+     * after cross-feed deduplication would hide a companion. If DE lists `A.gme` and FR lists
+     * `A.gme` + `B.gme` for one audio ID, deduplication leaves DE `A` / FR `B` and would look
+     * 1-to-1, while FR really ships two files.
      */
-    fun forAudioId(audioId: Int?, cachedEntryLanguages: Map<CatalogEntry, CatalogLanguage>): List<Pair<CatalogLanguage, CatalogEntry>> {
+    fun forAudioId(audioId: Int?, cachedByLanguage: Map<CatalogLanguage, List<CatalogEntry>>): List<Pair<CatalogLanguage, CatalogEntry>> {
         if (audioId == null || !isTapAudioId(audioId)) return emptyList()
-        val byLanguage = cachedEntryLanguages.entries
-            .filter { (entry, _) -> entry.id == audioId && !supportFile(entry.filename, entry.id) }
-            .groupBy({ it.value }, { it.key })
+        val byLanguage = cachedByLanguage
+            .mapValues { (_, entries) -> entries.filter { it.id == audioId } }
+            .filterValues { it.isNotEmpty() }
         if (byLanguage.size < 2 || byLanguage.values.any { it.size != 1 }) return emptyList()
+        if (byLanguage.values.any { supportFile(it.single().filename, audioId) }) return emptyList()
         val variants = CatalogLanguage.entries.mapNotNull { language -> byLanguage[language]?.single()?.let { language to it } }
         if (variants.map { it.second.filename.lowercase(java.util.Locale.ROOT) }.distinct().size != variants.size) return emptyList()
         return variants
@@ -288,8 +294,9 @@ object CatalogLanguageVariants {
      * Another language of the same 1-to-1 book that is on the pen while [entry] is not, so a
      * plain install would put two files with one audio ID on the pen. Requires [entry] to be one
      * of [variants], its destination to be free, and exactly one readable pen file with the audio
-     * ID: a catalog variant (by filename) or, failing that, a file whose header language names
-     * another variant's language. Anything else (custom files, companions, duplicates) is `null`.
+     * ID that **positively matches another catalog variant** by filename (or its legacy spelling)
+     * and audio ID. A file is never replaced on header language alone: an unlisted or renamed file
+     * (`MyBook.gme` with ID 274), companions and duplicates are `null`.
      */
     fun otherLanguageOnPen(
         entry: CatalogEntry,
@@ -300,9 +307,7 @@ object CatalogLanguageVariants {
         if (installedFiles.any { entry.occupiesDestination(it.name) || entry.matchesTitleFile(it.name, it.id) }) return null
         val file = installedFiles.filter { it.id == entry.id }.singleOrNull() ?: return null
         if (file.problem != null || !BookActions.removable(file.name, file.id)) return null
-        val language = variants.firstOrNull { (_, variant) -> variant.matchesTitleFile(file.name, file.id) }?.first
-            ?: CatalogLanguage.fromPenLanguage(file.language)?.takeIf { header -> variants.any { it.first == header } }
-            ?: return null
+        val language = variants.firstOrNull { (_, variant) -> variant.matchesTitleFile(file.name, file.id) }?.first ?: return null
         return if (language == own) null else OtherLanguageOnPen(file, language)
     }
 }

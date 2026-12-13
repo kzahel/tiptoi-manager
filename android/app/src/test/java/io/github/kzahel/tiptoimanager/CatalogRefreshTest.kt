@@ -210,6 +210,53 @@ class CatalogRefreshTest {
         assertTrue(restarted.refreshIfStale().unavailable.isEmpty())
     }
 
+    @Test fun perFeedEntryListsKeepCompanionsThatCrossFeedDeduplicationHides() {
+        val root = temporary.newFolder()
+        fun file(name: String) = """{"audioId":274,"filename":"$name","version":"1","sizeBytes":64,
+            "url":"https://files.tiptoi.ravensburger.cloud/applications/$name"}"""
+        fun feed(language: CatalogLanguage, vararg names: String) =
+            """{"schemaVersion":1,"locale":"${language.code}","files":[${names.joinToString(",") { file(it) }}],"products":[]}"""
+        hostedFile(root, de).writeText(feed(de, "A.gme"))
+        hostedFile(root, fr).writeText(feed(fr, "A.gme", "B.gme"))
+        val library = store(root).apply { load(setOf(de)) }
+
+        // The shared file appears once in the deduplicated views but in both feeds' own lists.
+        assertEquals(listOf("A.gme", "B.gme"), library.cachedCatalog.map { it.filename })
+        assertEquals(listOf(de, fr), library.cachedEntryLanguages.values.toList())
+        assertEquals(listOf("A.gme"), library.cachedCatalogsByLanguage.getValue(de).map { it.filename })
+        assertEquals(listOf("A.gme", "B.gme"), library.cachedCatalogsByLanguage.getValue(fr).map { it.filename })
+        // So ID 274 is rejected as a multi-file set rather than offered as DE `A` / FR `B`.
+        assertEquals(emptyList<Any>(), CatalogLanguageVariants.forAudioId(274, library.cachedCatalogsByLanguage))
+    }
+
+    @Test fun anInactiveFeedCachedInTheBackgroundClearsItsStaleUnavailableBanner() {
+        val root = temporary.newFolder()
+        var frenchOnline = false
+        val library = store(root, HostedCatalogFetcher { url, _, _ ->
+            when (url) {
+                deUrl -> PublisherResponse(false, hosted(de, "Deutsch.gme"), null)
+                frUrl -> if (frenchOnline) PublisherResponse(false, hosted(fr, "Francais.gme"), null) else throw IOException("offline")
+                else -> throw IOException("inactive offline")
+            }
+        }, cacheInactive = true).apply { load(setOf(de, fr)) }
+
+        assertEquals(setOf(fr), library.refresh(force = true).unavailable)
+        assertEquals(setOf(fr), library.state.value.unavailableCatalogs)
+
+        // French is turned off, then its feed is cached by a background check of inactive feeds.
+        library.setActiveLanguages(setOf(de))
+        frenchOnline = true
+        now += LibraryStore.CATALOG_TTL_MS
+        assertEquals(CatalogRefresh(setOf(de), emptySet()), library.refreshIfStale())
+        assertTrue(fr in library.cachedCatalogsByLanguage)
+        assertTrue(library.state.value.unavailableCatalogs.isEmpty())
+
+        // Re-enabling it shows the fresh cache without a stale "unavailable" banner.
+        library.setActiveLanguages(setOf(de, fr))
+        assertTrue(library.state.value.unavailableCatalogs.isEmpty())
+        assertEquals(listOf("Deutsch.gme", "Francais.gme"), library.catalog.map { it.filename })
+    }
+
     @Test fun refreshAlsoCachesStaleInactiveLiveCatalogsSilentlyWithoutChangingBrowseOrTaps() {
         val root = temporary.newFolder()
         val requests = mutableListOf<String>()
@@ -251,7 +298,7 @@ class CatalogRefreshTest {
         val german = library.catalog.single()
         assertEquals(listOf(ResolvedTapRequest.Ready(274, german)),
             resolveTapRequests(listOf(274), library.catalog, emptyList(), "FRENCH", library.entryLanguages))
-        assertEquals(5, CatalogLanguageVariants.forAudioId(274, library.cachedEntryLanguages).size)
+        assertEquals(5, CatalogLanguageVariants.forAudioId(274, library.cachedCatalogsByLanguage).size)
 
         // Fresh inactive feeds are not requested again; a forced manual refresh checks only active ones.
         requests.clear()

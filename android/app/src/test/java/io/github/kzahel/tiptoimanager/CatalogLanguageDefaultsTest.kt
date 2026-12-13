@@ -108,33 +108,47 @@ class CatalogLanguageDefaultsTest {
     private val itMusic = entry("Scopriamo_la_musica.gme", 274)
 
     @Test fun variantsNeedOneFilePerLanguageInTwoOrMoreLanguagesInCatalogOrder() {
-        val cached = linkedMapOf(nlMusic to nl, frMusic to fr, deMusic to de, entry("Other.gme", 275) to de)
+        val cached = linkedMapOf(nl to listOf(nlMusic), fr to listOf(frMusic), de to listOf(deMusic, entry("Other.gme", 275)))
         assertEquals(listOf(de to deMusic, fr to frMusic, nl to nlMusic), CatalogLanguageVariants.forAudioId(274, cached))
         assertEquals(emptyList<Any>(), CatalogLanguageVariants.forAudioId(275, cached))
         assertEquals(emptyList<Any>(), CatalogLanguageVariants.forAudioId(null, cached))
-        assertEquals(emptyList<Any>(), CatalogLanguageVariants.forAudioId(274, mapOf(deMusic to de)))
+        assertEquals(emptyList<Any>(), CatalogLanguageVariants.forAudioId(274, mapOf(de to listOf(deMusic))))
         // The same filename listed in two feeds is one file, not a language variant.
-        assertEquals(emptyList<Any>(), CatalogLanguageVariants.forAudioId(274, mapOf(deMusic to de, deMusic.copy(version = "2") to fr)))
+        assertEquals(emptyList<Any>(), CatalogLanguageVariants.forAudioId(274,
+            mapOf(de to listOf(deMusic), fr to listOf(deMusic.copy(version = "2")))))
         // Support content never qualifies.
         assertEquals(emptyList<Any>(), CatalogLanguageVariants.forAudioId(14999,
-            mapOf(entry("WissenManage.gme", 14999) to de, entry("WissenManage_FR.gme", 14999) to fr)))
+            mapOf(de to listOf(entry("WissenManage.gme", 14999)), fr to listOf(entry("WissenManage_FR.gme", 14999)))))
     }
 
     @Test fun multiFileCompanionSetsNeverQualifyWithoutHardcodedIds() {
         // ID 53 figures and ID 68 Wissen & Quizzen ship several files per language.
         val figures = linkedMapOf(
-            entry("Spielfiguren_Bauernhof.gme", 53) to de, entry("Spielfiguren_Zoo.gme", 53) to de,
-            entry("Figurines_Ferme.gme", 53) to fr,
+            de to listOf(entry("Spielfiguren_Bauernhof.gme", 53), entry("Spielfiguren_Zoo.gme", 53)),
+            fr to listOf(entry("Figurines_Ferme.gme", 53)),
         )
         assertEquals(emptyList<Any>(), CatalogLanguageVariants.forAudioId(53, figures))
         val quiz = linkedMapOf(
-            entry("Wissen_Quizzen_Natur.gme", 68) to de, entry("Wissen_Quizzen_Technik.gme", 68) to de,
-            entry("Savoir_Quiz_Nature.gme", 68) to fr, entry("Savoir_Quiz_Technique.gme", 68) to fr,
+            de to listOf(entry("Wissen_Quizzen_Natur.gme", 68), entry("Wissen_Quizzen_Technik.gme", 68)),
+            fr to listOf(entry("Savoir_Quiz_Nature.gme", 68), entry("Savoir_Quiz_Technique.gme", 68)),
         )
         assertEquals(emptyList<Any>(), CatalogLanguageVariants.forAudioId(68, quiz))
         // Two versions of one filename in a single language are ambiguous too.
         assertEquals(emptyList<Any>(), CatalogLanguageVariants.forAudioId(274,
-            mapOf(deMusic to de, deMusic.copy(version = "2", url = deMusic.url + "?") to de, frMusic to fr)))
+            mapOf(de to listOf(deMusic, deMusic.copy(version = "2", url = deMusic.url + "?")), fr to listOf(frMusic))))
+    }
+
+    @Test fun companionsAreCountedPerFeedBeforeCrossFeedDeduplication() {
+        // DE lists A; FR lists A *and* its companion B for the same audio ID. Deduplicating across
+        // feeds first (first language wins) would leave DE `A` / FR `B` and look like 1-to-1.
+        val a = entry("A.gme", 274)
+        val b = entry("B.gme", 274)
+        val perFeed = linkedMapOf(de to listOf(a), fr to listOf(a, b))
+        assertEquals(emptyList<Any>(), CatalogLanguageVariants.forAudioId(274, perFeed))
+        val deduplicated = linkedMapOf(de to listOf(a), fr to listOf(b))
+        assertEquals("the deduplicated view hides FR's second file", 2, CatalogLanguageVariants.forAudioId(274, deduplicated).size)
+        // With B on the pen, viewing A never offers a switch that would drop a companion.
+        assertNull(CatalogLanguageVariants.otherLanguageOnPen(a, CatalogLanguageVariants.forAudioId(274, perFeed), listOf(file("B.gme", 274))))
     }
 
     @Test fun otherLanguageOnPenIsTheSingleInstalledVariantOfAnotherLanguage() {
@@ -145,9 +159,6 @@ class CatalogLanguageDefaultsTest {
         // An adapted (universal) copy is still recognized by its catalog filename.
         val adapted = file(deMusic.filename.uppercase(), 274, null)
         assertEquals(OtherLanguageOnPen(adapted, de), CatalogLanguageVariants.otherLanguageOnPen(frMusic, variants, listOf(adapted)))
-        // A renamed file is recognized by its header language when that is another variant.
-        val renamed = file("Musik_kopie.gme", 274, "ITALIA")
-        assertEquals(OtherLanguageOnPen(renamed, it), CatalogLanguageVariants.otherLanguageOnPen(frMusic, variants, listOf(renamed)))
 
         fun none(entry: CatalogEntry, files: List<SavedPenFile>, list: List<Pair<CatalogLanguage, CatalogEntry>> = variants) =
             assertNull(CatalogLanguageVariants.otherLanguageOnPen(entry, list, files))
@@ -160,6 +171,11 @@ class CatalogLanguageDefaultsTest {
         none(frMusic, listOf(file(deMusic.filename, 274, "GERMAN", problem = "unreadable_header")))
         none(nlMusic, listOf(germanOnPen))                                                 // viewed entry is no variant
         none(frMusic, listOf(germanOnPen), emptyList())
+        // Never replaceable on header language alone: unlisted or renamed files are the family's own.
+        none(frMusic, listOf(file("MyBook.gme", 274, "GERMAN")))
+        none(frMusic, listOf(file("Musik_kopie.gme", 274, "ITALIA")))
+        // A catalog filename with another audio ID is not that variant either.
+        none(frMusic, listOf(file(deMusic.filename, 275, "GERMAN")))
     }
 }
 

@@ -158,8 +158,8 @@ class TransferQueue(
         val stage = work.run(task)
         // A task that returns has committed. A late cancellation cannot undo that.
         work.item.copy(state = TransferState.COMPLETED, stage = stage, percent = null)
-    } catch (_: TransferCancelledException) {
-        work.item.copy(state = TransferState.CANCELED, percent = null)
+    } catch (canceled: TransferCancelledException) {
+        work.item.copy(state = TransferState.CANCELED, percent = null, error = canceled.message)
     } catch (failure: Throwable) {
         work.item.copy(state = TransferState.FAILED, percent = null, error = failure.message)
     }

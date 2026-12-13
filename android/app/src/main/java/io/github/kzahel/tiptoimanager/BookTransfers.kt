@@ -178,28 +178,34 @@ internal class BookTransfers(
 
     /**
      * Title Details **Switch to <language>**: [entry] replaces [oldFile], another language of the
-     * same 1-to-1 book, after an explicit confirmation. The new language is fetched (or taken from
-     * the verified cache) and verified on the phone before the pen is touched; then the old file
-     * gets a verified phone backup before it is removed, and the new one is installed through the
-     * staged, read-back-verified path with D22 adaptation ([PenStorageCore.switchLanguage]).
-     * A temporary download is always deleted; Transfer only also drops a used cached copy.
+     * same 1-to-1 book, after an explicit confirmation. The new language comes from the verified
+     * cache, else an existing verified phone backup of it (works offline), else a fresh download,
+     * and is verified on the phone before the pen is touched; then the old file gets a verified
+     * phone backup before it is removed, and the new one is installed through the staged,
+     * read-back-verified path with D22 adaptation ([PenStorageCore.switchLanguage]). A rollback
+     * after a failed install may only write while [selected]'s approved connection is still live
+     * ([approvedConnectionGuard]). A temporary download is always deleted; Transfer only also
+     * drops a used cached copy. A backup used as the source is never modified or deleted.
      */
     fun TransferTask.switchBookLanguage(oldFile: PenFile, entry: CatalogEntry, selected: PenSnapshot): String {
         val retention = phone.state.value.audioRetention
         val temporary = File(phone.phoneAudio.temporary, entry.cacheKey + ".part")
         var usedCache = false
         try {
-            storage.switchLanguage(selected, oldFile, entry, phone.backups.directory, cancellation, languageStaging(),
+            storage.switchLanguage(selected, oldFile, entry, phone.backups.directory, cancellation,
+                approvedConnectionGuard(selected), languageStaging(),
                 prepareSource = {
                     when {
                         phone.cached(entry) -> phone.cache(entry).also { usedCache = true }
-                        retention == AudioRetention.KEEP -> { fetchToCache(entry); usedCache = true; phone.cache(entry) }
-                        else -> {
-                            temporary.parentFile?.mkdirs()
-                            Downloads.fetch(entry.url, temporary, entry.size, cancellation) {
-                                progressBytes(t(R.string.msg_downloading_temporary_copy), it, entry.size)
+                        else -> verifiedBackupSource(entry, selected) ?: when (retention) {
+                            AudioRetention.KEEP -> { fetchToCache(entry); usedCache = true; phone.cache(entry) }
+                            else -> {
+                                temporary.parentFile?.mkdirs()
+                                Downloads.fetch(entry.url, temporary, entry.size, cancellation) {
+                                    progressBytes(t(R.string.msg_downloading_temporary_copy), it, entry.size)
+                                }
+                                temporary
                             }
-                            temporary
                         }
                     }
                 },
@@ -212,6 +218,41 @@ internal class BookTransfers(
         val cleaned = !usedCache || retention != AudioRetention.TRANSFER_ONLY || !phone.cache(entry).exists() || phone.cache(entry).delete()
         return if (cleaned) t(R.string.msg_language_switched_1_s, entry.title)
             else t(R.string.msg_installed_and_verified_phone_cleanup_failed_use_phone_storage)
+    }
+
+    /**
+     * The newest phone backup of [entry] itself (same filename or legacy spelling, audio ID and
+     * catalog size) whose bytes still match its recorded SHA-256, or `null`. Lets a language
+     * switch run offline; [PenStorageCore.switchLanguage] re-inspects it like any other source.
+     */
+    private fun TransferTask.verifiedBackupSource(entry: CatalogEntry, selected: PenSnapshot): File? {
+        val backup = phone.backups.latest(entry.filename, selected.fingerprint, selected.identity.key, catalogEntry = entry)
+            ?.takeIf { it.size == entry.size && it.file.isFile } ?: return null
+        progress(t(R.string.msg_checking_backup))
+        val digest = try {
+            backup.file.inputStream().buffered().use { RawIntegrity.inspect(it, backup.size, cancellation) }
+        } catch (canceled: TransferCancelledException) {
+            throw canceled
+        } catch (_: Exception) {
+            return null
+        }
+        return backup.file.takeIf { digest.sha256 == backup.sha256 }
+    }
+
+    /**
+     * Passes only while [selected]'s approved connection is the live, writable session for the same
+     * pen (identity, fingerprint, tree), and the task was not canceled. Used for the language-switch
+     * rollback so a stale or reconnected session can never write back to the pen.
+     */
+    private fun TransferTask.approvedConnectionGuard(selected: PenSnapshot) = CancellationCheck {
+        cancellation.checkCancelled()
+        val live = session.state.value
+        val pen = live.writablePen
+        check(selected.connectionId != null && pen != null && pen.connectionId == selected.connectionId &&
+            live.connectionId == selected.connectionId && pen.identity.key == selected.identity.key &&
+            pen.fingerprint == selected.fingerprint && pen.tree == selected.tree) {
+            t(R.string.error_the_connected_pen_changed_scan_again)
+        }
     }
 
     fun TransferTask.restore(backup: RemovalBackup, selected: PenSnapshot): String {

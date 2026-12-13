@@ -55,10 +55,10 @@ class PenStorage(resolver: ContentResolver) {
         core.remove(snapshot.toVolumeSnapshot(), selected.toVolumeFile(), backupRoot, cancel, progress)
 
     fun switchLanguage(snapshot: PenSnapshot, old: PenFile, entry: CatalogEntry, backupRoot: File,
-        cancel: CancellationCheck, adaptLanguageIn: File?, prepareSource: () -> File,
+        cancel: CancellationCheck, rollbackGuard: CancellationCheck, adaptLanguageIn: File?, prepareSource: () -> File,
         progress: (String, Long, Long) -> Unit): RemovalBackup =
-        core.switchLanguage(snapshot.toVolumeSnapshot(), old.toVolumeFile(), entry, backupRoot, cancel, adaptLanguageIn,
-            prepareSource, progress)
+        core.switchLanguage(snapshot.toVolumeSnapshot(), old.toVolumeFile(), entry, backupRoot, cancel, rollbackGuard,
+            adaptLanguageIn, prepareSource, progress)
 
     private fun PenSnapshot.toVolumeSnapshot() =
         PenVolumeSnapshot(tree.toString(), fingerprint, files.map { it.toVolumeFile() }, free, identity, totalBytes, pendingTapAudioIds)

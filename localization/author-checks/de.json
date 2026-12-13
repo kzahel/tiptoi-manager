@@ -1,5 +1,5 @@
 {
-  "author": "claude-opus-5-5-lang-ux",
+  "author": "claude-opus-5-5-lang-ux-review-fixes",
   "locale": "de",
   "resources": {
     "app_cover_failed": {
@@ -398,9 +398,19 @@
       "translationHash": "691aededda9873b58da4ba75e04f560e58f7dfafdcfa34382c24402ef9e87111"
     },
     "error_language_switch_backup_kept_1_s": {
-      "sourceHash": "f42d8f83829f3adb8bb1c1db07222194352b78adf10667f6306e1eb227e75b71",
-      "terminologyHash": "7177c59f3fd0bfe0f0bba28316902c0d96692dfd8e98635fccdf81298494e77e",
-      "translationHash": "d2e27a91e2d8bfa315ba314f92093a09a61dcfcc588182a130edb2916e6b84f6"
+      "sourceHash": "89c6ff1ad27f3dac47415ef44ae46034835fef7c92ccdf938545b3c7d775b130",
+      "terminologyHash": "54a460336c7f4561d47c7ab79e643240d93feff8399c17385817be577070aa62",
+      "translationHash": "fb077c84a76396bf8e536cb188875f11fecb92dcbe7a2d451de0c0aaf9060ec9"
+    },
+    "error_language_switch_canceled_backup_kept": {
+      "sourceHash": "e14628f83ed53358a715e1952f4093ba707896d92d3d5b7a3b3782103d7098cc",
+      "terminologyHash": "54a460336c7f4561d47c7ab79e643240d93feff8399c17385817be577070aa62",
+      "translationHash": "25dd9c5688d5be03c0d4f4fb9b8a6f7a6ad86a8f91a56f55b219c8dacfb80e32"
+    },
+    "error_language_switch_new_file_present_1_s_2_s": {
+      "sourceHash": "431cbc5cedf298b6be638a537b238264f2e828746c7bf4b4ea2a3aeaecde92f7",
+      "terminologyHash": "54a460336c7f4561d47c7ab79e643240d93feff8399c17385817be577070aa62",
+      "translationHash": "2a5b5398d955de872e756f08cf0a5f91c72b38c97650c1c4c7208e86e3ad1155"
     },
     "error_language_switch_restored_1_s": {
       "sourceHash": "4c3b2347159082ad2656cd6bef9c8c23a1a2d30ed18d4058b70dbfef33da8b29",
@@ -1338,9 +1348,9 @@
       "translationHash": "41b9c20ffd1acf07fae6ea58baab7b726801cfe3162b0568debd54802d3154bb"
     },
     "lib_switch_confirm_body_1_s_2_s_3_s_4_s_5_s": {
-      "sourceHash": "4f6108e956a48e307f111d51580aea438d77fdf2f39e7cc529937661d7037f16",
+      "sourceHash": "a9a1cada78029994e147f867741fff84417475857430758adce88f442844cb6b",
       "terminologyHash": "2bb520f9dbe20476ff424655714351fc895764f8b07dc029977e72209917c036",
-      "translationHash": "c1c75fe3987c90fb4edde4d64fcc553adf6ab3b47b32db4230e59fc85f0e4cc1"
+      "translationHash": "76482f59d645045c5db88a724e4b95315f690e638a338181f81ae3b6d973ad36"
     },
     "lib_switch_confirm_title_1_s": {
       "sourceHash": "15fcea958cf78fdc7f8ce9204afe1b1357c45a8650c7cbc79630994902ce240e",

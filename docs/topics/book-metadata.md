@@ -78,11 +78,16 @@ Demo mode never adopts a language.
 background refresh of the active languages, `LibraryStore` also checks the
 other live feeds that are stale. All five together are about 124 KB, and the
 checks use the same ETag/304 validators and 24-hour freshness. These checks
-are silent and best effort: no German direct fallback, no entry in
+are silent and best effort: no German direct fallback, no new entry in
 `unavailableCatalogs`, no change to the active selection, Browse or tap
-resolution, and a failure keeps any cached copy until the next check.
+resolution, and a failure keeps any cached copy until the next check. A
+successful background check *removes* that language from
+`unavailableCatalogs`, so re-enabling it later never shows a stale
+"unavailable" banner for a freshly cached feed.
 `LibraryState.cachedEntryLanguages` records the feed language of every cached
-entry. It drives only the per-book language variants on Title Details
+entry (first feed wins for a file listed twice), and
+`LibraryState.cachedCatalogsByLanguage` keeps each feed's own list before that
+deduplication. They drive only the per-book language variants on Title Details
 ([pen storage](pen-storage.md#per-book-language-switch-android)), so a user
 browsing one language can still find the same book in another. Demo mode
 makes no request.
