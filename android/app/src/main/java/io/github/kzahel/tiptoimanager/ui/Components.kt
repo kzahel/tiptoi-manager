@@ -604,7 +604,8 @@ private fun TransferOutcome(item: TransferItem) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(headline, style = MaterialTheme.typography.titleSmall)
                 Text(item.title, style = MaterialTheme.typography.bodyMedium)
-                val detail = if (item.state == TransferState.FAILED) item.error else item.stage.takeIf { it.isNotBlank() }
+                // A cancellation can carry what it left behind (for example a kept phone backup).
+                val detail = if (item.state == TransferState.FAILED) item.error else item.error ?: item.stage.takeIf { it.isNotBlank() }
                 if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall)
             }
         }

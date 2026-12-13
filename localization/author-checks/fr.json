@@ -1,5 +1,5 @@
 {
-  "author": "3996cf29-7076-47d8-851c-e9ac0246676c",
+  "author": "claude-opus-5-5-lang-ux-review-fixes",
   "locale": "fr",
   "resources": {
     "app_cover_failed": {
@@ -396,6 +396,31 @@
       "sourceHash": "0eb4d0907ce6d2232e61ed632e61ef3ab2295602b0d34d501a5ce498c70e8b9d",
       "terminologyHash": "428b821a720560d8d0a665ed8930a3133cbb9bffa2baec7a2e7be838d09fae28",
       "translationHash": "b44a451d992976bff85411731eed7e59091b54eed5889292503fcf71fb370c6d"
+    },
+    "error_language_switch_backup_kept_1_s": {
+      "sourceHash": "89c6ff1ad27f3dac47415ef44ae46034835fef7c92ccdf938545b3c7d775b130",
+      "terminologyHash": "d8632350b5968438977e29140e825b4447e6ed3e2e61f64c16d55c2b2f31d085",
+      "translationHash": "d4f74b56ea31f6bab3068fb42733bad05e447dcb87ba27421ba9b2e4edaa803b"
+    },
+    "error_language_switch_canceled_backup_kept": {
+      "sourceHash": "e14628f83ed53358a715e1952f4093ba707896d92d3d5b7a3b3782103d7098cc",
+      "terminologyHash": "d8632350b5968438977e29140e825b4447e6ed3e2e61f64c16d55c2b2f31d085",
+      "translationHash": "2acaf4ed96eebeb844e16068ee4357dac95a0753462e5bebd87fa05dff70cac6"
+    },
+    "error_language_switch_new_file_present_1_s_2_s": {
+      "sourceHash": "431cbc5cedf298b6be638a537b238264f2e828746c7bf4b4ea2a3aeaecde92f7",
+      "terminologyHash": "d8632350b5968438977e29140e825b4447e6ed3e2e61f64c16d55c2b2f31d085",
+      "translationHash": "63e21de33ae354dabac3c7fddcdff08155a75af7fda11a2d7a8c9afacdbfe868"
+    },
+    "error_language_switch_restored_1_s": {
+      "sourceHash": "4c3b2347159082ad2656cd6bef9c8c23a1a2d30ed18d4058b70dbfef33da8b29",
+      "terminologyHash": "d8632350b5968438977e29140e825b4447e6ed3e2e61f64c16d55c2b2f31d085",
+      "translationHash": "f77acd4c47425b49430e28a14addca233c0f311511d5ef67d8c28f4c1233a6c7"
+    },
+    "error_language_switch_unavailable": {
+      "sourceHash": "841f75ef41d617098f8670c1d8c7ffc5a27b1ebc5b5df80dff24c4709343c1f0",
+      "terminologyHash": "428b821a720560d8d0a665ed8930a3133cbb9bffa2baec7a2e7be838d09fae28",
+      "translationHash": "5a265e1846cddf8eab90adc7b6073e5777759a39325ff7246cb01263e18561f5"
     },
     "error_load_pen_profiles_successfully_before_changing_them": {
       "sourceHash": "9414725258066abe5b1bc80cf227aa73d0e673fc419bd0989433c8953ec7a4f9",
@@ -872,6 +897,16 @@
       "terminologyHash": "0bcaa115961e01531a2c149d14a0335d91d4a2b0e75a78906a7b2882fb75e63b",
       "translationHash": "b89c2dfd171d68a5e1d0ff3912dc33ab9c7d14072b68ece2da382d3d48d3162d"
     },
+    "lib_audio_language": {
+      "sourceHash": "36adea869659ebca372579117e3ef7c40edce50634db744f1e1ebfcf621ef46a",
+      "terminologyHash": "0bcaa115961e01531a2c149d14a0335d91d4a2b0e75a78906a7b2882fb75e63b",
+      "translationHash": "74ba250beb8f0285bbae9c9c916f265af670275ccb1e6dfc93f566884334313e"
+    },
+    "lib_audio_language_body": {
+      "sourceHash": "4ddb688870294a0fd99c844526f2c2e61fa5daadb96eb3a8139fe5d515b957c3",
+      "terminologyHash": "0bcaa115961e01531a2c149d14a0335d91d4a2b0e75a78906a7b2882fb75e63b",
+      "translationHash": "43172ec036de1179cd303379ede1fd26bd7967edb7080e3c760359048588ecf3"
+    },
     "lib_backup_copy": {
       "sourceHash": "863201037002588a2046b712ec6d898902d363d7f23211513d421f0273573d9c",
       "terminologyHash": "d8632350b5968438977e29140e825b4447e6ed3e2e61f64c16d55c2b2f31d085",
@@ -1097,6 +1132,11 @@
       "terminologyHash": "0bcaa115961e01531a2c149d14a0335d91d4a2b0e75a78906a7b2882fb75e63b",
       "translationHash": "741af44fc01093a738da582147da2ef6ef10389056b7fbecd4692059cdfaa3df"
     },
+    "lib_language_variant_on_pen_1_s": {
+      "sourceHash": "5a95a482e4710272f763cba1b2c14c3d6e5a580bfe889ba8f3c9933e0567f1cc",
+      "terminologyHash": "428b821a720560d8d0a665ed8930a3133cbb9bffa2baec7a2e7be838d09fae28",
+      "translationHash": "586c4c559381963dfe3ce214fccd5dfcdb762fe0f1957418bffec788673dfff7"
+    },
     "lib_language_warning_1_s_2_s": {
       "sourceHash": "8831e528d9b7630d91877ffd58a737fdecf24776655f2d1c9c1cec4e8f9cff4c",
       "terminologyHash": "e094207aeb4d34071d465242b493f1a22800ead55f7ff854594cd5d3863bce8d",
@@ -1296,6 +1336,36 @@
       "sourceHash": "ad0da8e93ffd579ffab9d91eeee8bc55c877119530649c2319a922939c92b957",
       "terminologyHash": "0bcaa115961e01531a2c149d14a0335d91d4a2b0e75a78906a7b2882fb75e63b",
       "translationHash": "443e52087bee362b414834631054f05b581feba0c566f0c047f8862be3127319"
+    },
+    "lib_switch_adapted": {
+      "sourceHash": "a769ccbcbdd86b4195d500cd777082448e0cbad1ee0dc2a6d9e9943f991c0f92",
+      "terminologyHash": "e094207aeb4d34071d465242b493f1a22800ead55f7ff854594cd5d3863bce8d",
+      "translationHash": "964c444f1830246c720dd6e6276a474750a9afafc4c9ca8c79eb49d602b2322d"
+    },
+    "lib_switch_confirm": {
+      "sourceHash": "71ff986fb6fefb7de22d66abbda4d43db800b01848723c5ac83341e9c4474084",
+      "terminologyHash": "0bcaa115961e01531a2c149d14a0335d91d4a2b0e75a78906a7b2882fb75e63b",
+      "translationHash": "8c1f3deaad019a3347bc84dc655b953867fd8e121f00442520682901161ae7fa"
+    },
+    "lib_switch_confirm_body_1_s_2_s_3_s_4_s_5_s": {
+      "sourceHash": "a9a1cada78029994e147f867741fff84417475857430758adce88f442844cb6b",
+      "terminologyHash": "34701ea122803d3901bce2bad57b3ecb1d489ca37c7c1b7d54e3712c407a5e56",
+      "translationHash": "20092436839ed318a9d95709d93893480c8566ab3bcf906f5501e4bbe16bdd2a"
+    },
+    "lib_switch_confirm_title_1_s": {
+      "sourceHash": "15fcea958cf78fdc7f8ce9204afe1b1357c45a8650c7cbc79630994902ce240e",
+      "terminologyHash": "0bcaa115961e01531a2c149d14a0335d91d4a2b0e75a78906a7b2882fb75e63b",
+      "translationHash": "37799961949e6962252fb24dd562568ffaaa9d852a14e7d1815b12b96e2d1144"
+    },
+    "lib_switch_notice_1_s_2_s_3_s": {
+      "sourceHash": "021540d154c0662e15e284e292ffce73f0ee8fbf8a20fc6a3a8592d8abb5872f",
+      "terminologyHash": "d8632350b5968438977e29140e825b4447e6ed3e2e61f64c16d55c2b2f31d085",
+      "translationHash": "cab8830d53d397c1b9942a90098d9095ef4ab32440f807a28ed458197df565b0"
+    },
+    "lib_switch_to_1_s": {
+      "sourceHash": "827950524121705d43c03570628fb8201fd80e71df290495a0c1d370f83027b4",
+      "terminologyHash": "0bcaa115961e01531a2c149d14a0335d91d4a2b0e75a78906a7b2882fb75e63b",
+      "translationHash": "2f07025c0694a400b81e1694349820510b3ebadc3af6205d372057ddd4457a80"
     },
     "lib_transfer_only_note": {
       "sourceHash": "8429c3401336b157e9458cfb120491f74cc3903c4743faf02b35af95ba28afcc",
@@ -1646,6 +1716,11 @@
       "sourceHash": "d1ce61c0df839b0a75a997ef6eee954cbd96027edbc7bf85492aed8285424731",
       "terminologyHash": "ffbdd725604ab7b5cb3e600e5f8ade54b6bc65786937ed167e6f3a4f0e5a98e0",
       "translationHash": "7874d14b15d428403743c61edc5289dd695ed97648289d39329dcbfdf786f9a3"
+    },
+    "msg_language_switched_1_s": {
+      "sourceHash": "7756be5bd582a97b625a4421a9e68b2e0e90f81f56b6a805a52be3807fb4130f",
+      "terminologyHash": "d287adfe81c5172ae93b198cff7db4b2dfae2a4429db006e418ed9f9ea50ecb8",
+      "translationHash": "9fdfa01393f704a7dc74d0cba54d9ffe3809c9e3597cef9424ed3c4c46bf58cd"
     },
     "msg_operation_failed_reconnect_and_try_again": {
       "sourceHash": "5fc4a3ec0ae956def9d5844ea6720bb509e7b8c14f5d6f0c9747506eecb9550d",
@@ -2246,6 +2321,11 @@
       "sourceHash": "cf565a20b3c5b2ef8ddeea64978da2bb466e3be5f26d8e046b1befc18f2e003c",
       "terminologyHash": "5d8980dd43d9d46d7ae56d372c58046bf26bb12361771871092adde21df20c58",
       "translationHash": "742bf090570abf1e398c8ab8571c36e9b2e23e7ebb47365f2e430031265fb3a5"
+    },
+    "task_switch_language": {
+      "sourceHash": "71ff986fb6fefb7de22d66abbda4d43db800b01848723c5ac83341e9c4474084",
+      "terminologyHash": "0bcaa115961e01531a2c149d14a0335d91d4a2b0e75a78906a7b2882fb75e63b",
+      "translationHash": "8c1f3deaad019a3347bc84dc655b953867fd8e121f00442520682901161ae7fa"
     },
     "task_sync": {
       "sourceHash": "3998684e69f021a1ed42182c901aeb978fbb8970b53cc7cb6198c67c0e2adac9",

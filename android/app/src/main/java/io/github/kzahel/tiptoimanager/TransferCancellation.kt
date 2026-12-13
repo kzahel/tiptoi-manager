@@ -1,6 +1,7 @@
 package io.github.kzahel.tiptoimanager
 
-class TransferCancelledException : RuntimeException()
+/** [message], when set, tells the user what a cancellation left behind (for example a kept phone backup). */
+class TransferCancelledException(message: String? = null) : RuntimeException(message)
 
 fun interface CancellationCheck {
     fun checkCancelled()

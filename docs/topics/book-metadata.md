@@ -56,9 +56,41 @@ pages; their audio remains usable. A multi-edition match is labeled explicitly.
 ## Network and local caches
 
 On Android and iOS, startup loads cached catalogs entirely from disk. Browse
-shows cached entries for the active language selection. Pen-file metadata and tap-ID
-resolution use every cached locale, including inactive ones. An audio ID
-shared by several candidate files remains ambiguous.
+shows cached entries for the active language selection. Pen-file metadata uses
+every cached locale, including inactive ones. `system/download.log` taps resolve
+against the active languages only ([pen storage](pen-storage.md#tap-requests-and-pen-language)).
+An audio ID shared by several candidate files remains ambiguous.
+
+**Default catalog language (Android).** Until the user picks catalog
+languages (Library pill or More, persisted as `catalogLanguages`), the
+selection follows the device language: `CatalogLanguage.defaultForLocale`
+maps `de`/`fr`/`it`/`nl`/`ru` to that live feed and anything else to German.
+When a connected pen reports a known firmware language with a live feed
+(`GERMAN`, `FRENCH`, `ITALIA`/`ITALIAN`, `DUTCH`, `RUSSIA`/`RUSSIAN`, through
+`GmeLanguage` normalization), `PenSessionStore.adoptPenLanguageIfDefault`
+selects that one language. The newly active feed then gets a background check
+if it is missing or stale. The adopted language is stored only as the
+automatic default (`autoCatalogLanguages`), so the next launch starts with it.
+A manual choice is never overridden, by later pens or by the device language.
+Demo mode never adopts a language.
+
+**Background caching of inactive feeds (Android).** After each manual or
+background refresh of the active languages, `LibraryStore` also checks the
+other live feeds that are stale. All five together are about 124 KB, and the
+checks use the same ETag/304 validators and 24-hour freshness. These checks
+are silent and best effort: no German direct fallback, no new entry in
+`unavailableCatalogs`, no change to the active selection, Browse or tap
+resolution, and a failure keeps any cached copy until the next check. A
+successful background check *removes* that language from
+`unavailableCatalogs`, so re-enabling it later never shows a stale
+"unavailable" banner for a freshly cached feed.
+`LibraryState.cachedEntryLanguages` records the feed language of every cached
+entry (first feed wins for a file listed twice), and
+`LibraryState.cachedCatalogsByLanguage` keeps each feed's own list before that
+deduplication. They drive only the per-book language variants on Title Details
+([pen storage](pen-storage.md#per-book-language-switch-android)), so a user
+browsing one language can still find the same book in another. Demo mode
+makes no request.
 
 - The hosted index accepts only the five exact HTTPS locale paths. Each
   payload is capped at 20 MB and validated before replacing

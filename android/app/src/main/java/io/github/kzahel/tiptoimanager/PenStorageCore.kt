@@ -196,6 +196,107 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
         }
     }
 
+    /**
+     * Replaces [old], one language of a 1-to-1 book, with [entry], another language of the same
+     * audio ID, so the pen never holds both. Nothing on the pen changes until every check passes:
+     *
+     * 1. Identity, fingerprint and serial match; [old] is unchanged and removable; it is the only
+     *    file with the audio ID; [entry]'s destination (or legacy spelling) is free.
+     * 2. [prepareSource] supplies the new language on the phone (cache or verified temporary
+     *    download), which is re-verified here (size, product ID, checksum). A failure stops here.
+     * 3. Free space counts the bytes [old] frees, with the usual 1 MiB margin.
+     * 4. [remove]: verified phone backup, recheck, then delete.
+     * 5. [install]: optional D22 adaptation, staged `.part`, read-back SHA-256, rename.
+     *
+     * The verified backup of [old] always stays on the phone (Phone copies). If step 5 fails, an
+     * automatic rollback ([rollBack]) is attempted only when it is provably safe; it is never
+     * promised: it can be refused (stale connection, the new file already committed) or fail
+     * (for example a tight pen where [old] was larger than [entry]). A cancellation after the
+     * removal never writes again and reports that the backup is kept. Returns the backup of [old].
+     *
+     * [rollbackGuard] must verify that the approved connection is still the live one (never
+     * [CancellationCheck.NONE] in the app): a stale or reconnected session must never write back.
+     */
+    fun switchLanguage(
+        snapshot: PenVolumeSnapshot, old: PenVolumeFile, entry: CatalogEntry, backupRoot: File,
+        cancel: CancellationCheck, rollbackGuard: CancellationCheck, adaptLanguageIn: File?, prepareSource: () -> File,
+        progress: (stage: String, bytes: Long, total: Long) -> Unit,
+    ): RemovalBackup {
+        cancel.checkCancelled()
+        check(old.id != null && old.id == entry.id && old.problem == null && !entry.occupiesDestination(old.name)) {
+            t(R.string.error_language_switch_unavailable)
+        }
+        check(BookActions.removable(old.name, old.id) && BookActions.removable(entry.filename, entry.id)) {
+            t(R.string.error_shared_support_files_cannot_be_removed_here)
+        }
+        check(snapshot.files.any { sameFile(it, old) }) { t(R.string.error_select_a_file_from_the_scanned_pen_first) }
+        val fresh = scan(snapshot.treeId, details = false)
+        check(fresh.identity.key == snapshot.identity.key && fresh.fingerprint == snapshot.fingerprint) {
+            t(R.string.error_the_connected_pen_changed_scan_again)
+        }
+        check(fresh.identity.hasSerial) { t(R.string.ui_serial_unavailable_identity_unverified) }
+        val current = fresh.files.singleOrNull { sameFile(it, old) }
+            ?: error(t(R.string.error_this_file_changed_since_the_scan_scan_again_before_removing_it))
+        check(fresh.files.none { entry.occupiesDestination(it.name) }) { t(R.string.error_this_filename_is_already_on_the_pen) }
+        check(fresh.files.none { it.id == entry.id && it.docId != current.docId }) { t(R.string.error_language_switch_unavailable) }
+
+        // The new language must be verified on the phone before anything on the pen is touched.
+        val source = prepareSource()
+        cancel.checkCancelled()
+        progress(t(R.string.msg_checking_download), 0, entry.size)
+        source.inputStream().buffered().use {
+            Gme.inspect(it, entry.size, entry.id, cancel = cancel) { bytes -> progress(t(R.string.msg_checking_download), bytes, entry.size) }
+        }
+        val freeAfterRemoval = fresh.free?.let { if (it > Long.MAX_VALUE - current.size) Long.MAX_VALUE else it + current.size }
+        check(hasInstallSpace(freeAfterRemoval, entry.size)) { t(R.string.error_the_pen_does_not_have_enough_free_space) }
+
+        val backup = remove(fresh, current, backupRoot, cancel) { stage, bytes -> progress(stage, bytes, current.size) }
+        try {
+            install(fresh, entry, source, cancel, adaptLanguageIn = adaptLanguageIn) { stage, bytes -> progress(stage, bytes, entry.size) }
+        } catch (failure: Exception) {
+            // Canceled after the removal: never write again, but say where the old language is.
+            if (failure is TransferCancelledException) throw TransferCancelledException(t(R.string.error_language_switch_canceled_backup_kept))
+            val reason = failure.message ?: t(R.string.msg_operation_failed_reconnect_and_try_again)
+            throw IllegalStateException(rollBack(fresh, entry, backup, reason, rollbackGuard, progress), failure)
+        }
+        return backup
+    }
+
+    /**
+     * After a failed language-switch install, puts [backup] back only when that is provably safe,
+     * and returns the honest outcome message. Nothing is written when:
+     * - [guard] fails: the approved connection ended (stale or reconnected session) or the user canceled;
+     * - a rescan cannot confirm the same pen ([snapshot]'s identity and fingerprint);
+     * - [entry]'s destination (or legacy spelling) is on the pen: the new file may have committed
+     *   (for example a provider rename that succeeded before its result could be read), and
+     *   restoring would leave both languages side by side;
+     * - any other file now carries the audio ID.
+     * A refused or failed restore (such as too little space) keeps the verified phone backup.
+     */
+    private fun rollBack(
+        snapshot: PenVolumeSnapshot, entry: CatalogEntry, backup: RemovalBackup, reason: String,
+        guard: CancellationCheck, progress: (stage: String, bytes: Long, total: Long) -> Unit,
+    ): String {
+        val kept = t(R.string.error_language_switch_backup_kept_1_s, reason)
+        val after = try {
+            guard.checkCancelled()
+            scan(snapshot.treeId, details = false)
+        } catch (_: Exception) {
+            return kept
+        }
+        if (after.identity.key != snapshot.identity.key || after.fingerprint != snapshot.fingerprint || !after.identity.hasSerial) return kept
+        if (after.files.any { entry.occupiesDestination(it.name) }) {
+            return t(R.string.error_language_switch_new_file_present_1_s_2_s, reason, entry.filename)
+        }
+        if (after.files.any { it.id == entry.id || it.name.equals(backup.filename, true) }) return kept
+        return try {
+            restore(after, backup, null, guard) { stage, bytes -> progress(stage, bytes, backup.size) }
+            t(R.string.error_language_switch_restored_1_s, reason)
+        } catch (_: Exception) {
+            kept
+        }
+    }
+
     private fun sameFile(a: PenVolumeFile, b: PenVolumeFile): Boolean = a.docId == b.docId && a.name == b.name &&
         a.size == b.size && a.id == b.id && a.modifiedAt == b.modifiedAt
 

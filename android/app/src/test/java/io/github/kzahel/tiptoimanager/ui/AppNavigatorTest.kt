@@ -51,6 +51,27 @@ class AppNavigatorTest {
         assertFalse(nav.pop())
     }
 
+    @Test fun replacingALanguageVariantKeepsBackReturningToLibrary() {
+        val nav = AppNavigator()
+        nav.selectTab(TopTab.LIBRARY)
+        val german = AppRoute.TitleDetail("Wir_entdecken_die_Musik.gme", 274)
+        val french = AppRoute.TitleDetail("A_la_decouverte_de_la_musique.gme", 274)
+        val dutch = AppRoute.TitleDetail("Wij_ontdekken_de_muziek.gme", 274)
+        nav.push(german)
+        nav.replace(french)
+        nav.replace(dutch)
+        nav.replace(dutch) // Same route: unchanged.
+        assertEquals(listOf(AppRoute.Library, dutch), nav.state.value.stack)
+        assertTrue(nav.back())
+        assertEquals(AppRoute.Library, nav.current)
+        // At a tab root a replacement pushes; a tab root itself is never a replacement.
+        nav.replace(french)
+        assertEquals(listOf(AppRoute.Library, french), nav.state.value.stack)
+        nav.replace(AppRoute.More)
+        assertEquals(listOf(AppRoute.Library, french), nav.state.value.stack)
+        assertEquals(TopTab.LIBRARY, nav.state.value.tab)
+    }
+
     @Test fun titlesWithSharedAudioIdStayDistinct() {
         val nav = AppNavigator()
         nav.push(AppRoute.TitleDetail("Wissen.gme", 7))

@@ -13,6 +13,17 @@ data class LibraryState(
     val activeLanguages: Set<CatalogLanguage> = CatalogLanguage.DEFAULT,
     val entryLanguages: Map<CatalogEntry, CatalogLanguage> = emptyMap(),
     internal val cachedCatalog: List<CatalogEntry> = emptyList(),
+    /**
+     * Feed language of every cached entry, including inactive languages (first language wins for
+     * a file listed twice). Drives per-book language variants only; Browse and tap resolution
+     * stay on [catalog] and [entryLanguages].
+     */
+    internal val cachedEntryLanguages: Map<CatalogEntry, CatalogLanguage> = emptyMap(),
+    /**
+     * Every cached feed's own entry list, **before** cross-feed deduplication. Per-book language
+     * variants count companions per language here ([CatalogLanguageVariants.forAudioId]).
+     */
+    internal val cachedCatalogsByLanguage: Map<CatalogLanguage, List<CatalogEntry>> = emptyMap(),
     internal val catalogRevision: Long = 0,
 )
 
@@ -31,6 +42,11 @@ class LibraryStore(
         }, since, etag)
     },
     private val csvFetcher: () -> ByteArray = { PublisherHttp.get(Catalog.URL, CSV_LIMIT, Catalog::allowedCsvUrl) },
+    /**
+     * Also best-effort refresh stale *inactive* live feeds (all five are about 124 KB together)
+     * after the active ones, so per-book language variants can be offered.
+     */
+    private val cacheInactiveLanguages: Boolean = true,
 ) {
     val covers by lazy { CoverImages(File(directory, "covers")) }
     /** User-chosen local cover photos; separate from the publisher cover cache and all audio. */
@@ -47,13 +63,24 @@ class LibraryStore(
 
     /** All known files, including inactive languages, for pen matching. Tap requests use [catalog]. */
     internal val cachedCatalog get() = state.value.cachedCatalog
+    internal val cachedEntryLanguages get() = state.value.cachedEntryLanguages
+    internal val cachedCatalogsByLanguage get() = state.value.cachedCatalogsByLanguage
     internal val hasCachedCatalog get() = cachedCatalog.isNotEmpty()
 
     private fun catalogChanged(): LibraryState {
         val current = state.value
-        val all = CatalogLanguage.entries.flatMap { cachedByLanguage[it]?.entries.orEmpty() }
-            .distinctBy(CatalogEntry::fileKey)
-        return current.copy(cachedCatalog = all, catalogRevision = current.catalogRevision + 1)
+        val languages = linkedMapOf<CatalogEntry, CatalogLanguage>()
+        val seen = mutableSetOf<CatalogFileKey>()
+        for (language in CatalogLanguage.entries) {
+            for (entry in cachedByLanguage[language]?.entries.orEmpty()) {
+                if (seen.add(entry.fileKey())) languages[entry] = language
+            }
+        }
+        val byLanguage = CatalogLanguage.entries.mapNotNull { language ->
+            cachedByLanguage[language]?.entries?.takeIf { it.isNotEmpty() }?.let { language to it }
+        }.toMap()
+        return current.copy(cachedCatalog = languages.keys.toList(), cachedEntryLanguages = languages,
+            cachedCatalogsByLanguage = byLanguage, catalogRevision = current.catalogRevision + 1)
     }
 
     private fun hostedFile(language: CatalogLanguage) = File(directory, "catalog-v1-${language.code}.json")
@@ -162,12 +189,37 @@ class LibraryStore(
                 failed += language
             }
         }
+        // A freshly cached inactive feed is no longer unavailable either: re-enabling it later must
+        // not show a stale "unavailable" banner from an earlier failure.
+        val inactiveRefreshed = refreshInactive()
         synchronized(this) {
             val latest = state.value
-            val unavailable = (latest.unavailableCatalogs - refreshed) + if (reportFailures) failed else emptySet()
+            val unavailable = (latest.unavailableCatalogs - refreshed - inactiveRefreshed) + if (reportFailures) failed else emptySet()
             if (unavailable != latest.unavailableCatalogs) state.publish(latest.copy(unavailableCatalogs = unavailable))
         }
         CatalogRefresh(refreshed, failed)
+    }
+
+    /**
+     * Silent, best-effort check of stale live feeds that are not active, after the active ones.
+     * Never uses the German direct fallback, never *adds* to `unavailableCatalogs`, and never
+     * changes the active selection, Browse or tap resolution (those read active languages only).
+     * Returns the languages refreshed successfully, which the caller clears from
+     * `unavailableCatalogs`.
+     */
+    private fun refreshInactive(): Set<CatalogLanguage> {
+        if (!cacheInactiveLanguages) return emptySet()
+        val refreshed = mutableSetOf<CatalogLanguage>()
+        for (language in CatalogLanguage.entries) {
+            val current = state.value
+            if (current.demoMode) break
+            if (!language.liveSupported || language in current.activeLanguages || isFresh(language, nowMs())) continue
+            try {
+                refreshHosted(language)
+                refreshed += language
+            } catch (_: Exception) { /* Keep any cached copy; retried at the next check. */ }
+        }
+        return refreshed
     }
 
     private fun refreshHosted(language: CatalogLanguage) {

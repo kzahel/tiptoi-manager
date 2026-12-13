@@ -242,6 +242,23 @@ class TransferQueueTest {
         assertEquals(TransferState.FAILED, byId[failed]?.state)
     }
 
+    @Test fun aCancellationCanReportWhatItLeftBehind() {
+        val ready = CountDownLatch(1)
+        worker.execute { await(ready) }
+        val idle = CountDownLatch(1)
+        val queue = queue(idle)
+        val plain = queue.add("Plain") { throw TransferCancelledException() }
+        val explained = queue.add("Switch") { throw TransferCancelledException("Backup kept on this phone") }
+        ready.countDown()
+        await(idle)
+
+        val byId = queue.state.value.recent.associateBy { it.id }
+        assertEquals(TransferState.CANCELED, byId.getValue(plain).state)
+        assertNull(byId.getValue(plain).error)
+        assertEquals(TransferState.CANCELED, byId.getValue(explained).state)
+        assertEquals("Backup kept on this phone", byId.getValue(explained).error)
+    }
+
     private fun queue(idle: CountDownLatch, transitions: MutableList<Boolean> = mutableListOf()) =
         TransferQueue(worker) { running, summary ->
             check(running == (summary != null))

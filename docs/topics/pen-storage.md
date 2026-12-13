@@ -99,12 +99,97 @@ title is still offered or auto-loaded. A narrowed entry whose own filename is
 already on the pen is never offered, because installing it would collide.
 With an unknown pen language, any file with the ID settles the request.
 
+## Per-book language switch (Android)
+
+Some books are published as one file per language under one audio ID (for
+example ID `274`: `Wir_entdecken_die_Musik.gme`, `A_la_decouverte_de_la_musique.gme`,
+`Wij_ontdekken_de_muziek.gme`). `CatalogLanguageVariants.forAudioId`
+(`UiDecisions.kt`) treats an audio ID as a **1-to-1 book** only when it appears in
+two or more cached catalog languages, with exactly one entry per language and
+distinct filenames. Multi-file companion sets (figures, Wissen & Quizzen,
+Spielwelt bases) therefore never qualify, without hardcoded IDs. The shared
+support ID `14999` never qualifies. Files are counted per feed **before**
+cross-feed deduplication (`LibraryState.cachedCatalogsByLanguage`): if DE lists
+`A.gme` and FR lists `A.gme` + `B.gme` for one ID, the deduplicated view would
+show DE `A` / FR `B`, but FR really ships two files, so the ID is rejected.
+
+Installing a second language beside the first would put two files with one
+audio ID on the pen. `CatalogLanguageVariants.otherLanguageOnPen` finds that
+case: the viewed language is not on the pen, its destination is free, and the
+pen has exactly one readable, removable file with the audio ID, and that file
+**positively matches another catalog variant** by filename (or legacy spelling)
+and audio ID; adapted copies keep their catalog filename and still match. A file
+is never treated as replaceable on its header language alone: an unlisted or
+renamed file (`MyBook.gme` with ID 274) is the family's own and gets no switch.
+Title Details then replaces **Put on pen** with **Switch to <language>**, the
+Library card drops its `+` quick action for that title, and Phone copies →
+**Restore backup** (and the plain Put on pen / Restore buttons) are disabled for
+that title, so a backup of this language can't be restored beside the other one.
+
+The switch requires an explicit destructive confirmation and runs as one queued
+transfer (`BookTransfers.switchBookLanguage` → `PenStorageCore.switchLanguage`):
+
+1. Rescan; the pen identity, fingerprint and serial must match. The old file
+   must be unchanged, removable and the only file with the audio ID, and the
+   new filename (or its legacy spelling) must be free.
+2. The new language comes from the verified phone cache, else from an existing
+   phone backup of that same file whose bytes still match its recorded SHA-256
+   (so a switch works offline), else it is downloaded first: into `downloads/`
+   with Keep downloads, otherwise as a temporary copy in `transfer-audio/`. It
+   is re-verified (size, product ID, checksum). If any of this fails,
+   **nothing on the pen has changed**. A backup used as the source is never
+   modified or deleted.
+3. Free space must cover the new file plus the 1 MiB margin, counting the bytes
+   the old file frees.
+4. The old file gets the usual verified phone backup (size + SHA-256, durable
+   manifest, source and fingerprint recheck) before it is deleted.
+5. The new file goes through D22 adaptation when needed, the staged `.part`,
+   `fsync`, full read-back SHA-256, identity/destination recheck and rename.
+6. The verified backup of the old file always stays on the phone (Phone
+   copies). If step 5 fails, `PenStorageCore.rollBack` attempts to put it back
+   through the normal restore path **only when that is provably safe**:
+   - the rollback guard passes: `BookTransfers` supplies a check that the
+     approved connection is still the live, writable session for the same pen
+     (connection ID, identity, fingerprint, tree) and the task was not canceled,
+     never `CancellationCheck.NONE`, so a stale or reconnected session can never
+     write back;
+   - a fresh rescan shows the same pen;
+   - the new destination (or its legacy spelling) is **not** on the pen. A
+     provider can commit the rename and then fail to return the renamed entry
+     (`RenamedEntryUnavailable`); restoring then would leave both languages side
+     by side, so the app reports that the new file is on the pen and asks for a
+     rescan;
+   - no other file now has the audio ID or the old filename.
+   Automatic rollback is never promised. It can be refused, or it can fail: on
+   a tight pen where the old file was larger than the new one (for example 40
+   MiB old → 30 MiB new plus the 1 MiB reserve), the old file may no longer fit.
+   A cancellation after the removal never writes again. In each of these cases
+   the message says that the verified backup of the old language stays on this
+   phone and can be restored from Phone copies; a canceled transfer carries that
+   text (`TransferCancelledException` message) instead of a bare "Canceled".
+   The confirmation sheet says the same: the backup stays in Phone copies, the
+   app *tries* to put it back if installing fails, and otherwise (no space,
+   or canceled) the user restores it from Phone copies.
+   The pen is rescanned afterwards, a temporary download is deleted, and
+   Transfer only also drops a cached copy it used.
+
+JVM evidence: `LanguageSwitchTest` (virtual USB: adapted install and backup
+bytes, step order, download/verification failure and collision rejection with
+an untouched pen, freed-space accounting, guarded rollback after a failed
+read-back, no rollback when the renamed new file already committed, through a
+stale connection guard or onto another mounted pen, a tight-pen rollback that
+doesn't fit, cancellation keeping the backup with an explaining message),
+`CatalogLanguageDefaultsTest` (per-feed companion counting, positive variant
+match only), `CatalogRefreshTest`, `TransferQueueTest` and
+`LibraryScreenModelTest` (no Restore backup beside another language, no switch
+for an unlisted same-ID file). No physical-pen run of the switch is recorded yet.
+
 ## Evidence
 
 - JVM: `GmeLanguageVectorsTest` (shared vectors, exact adapted bytes, 200 KB
   and 6 MiB streaming), `LanguageAdaptationTest` (virtual-USB install, local
   install, restore, toggle off, read-back against the adapted hash, failure
-  cleanup), `TapLanguageTest`, and the screen-model tests.
-- Physical: the German pen ignoring French `FRENCH`-header audio (2026-12-13).
-  Playback of an **adapted** file on a physical pen is not yet recorded in the
-  [acceptance ledger](../acceptance.md).
+  cleanup), `LanguageSwitchTest`, `TapLanguageTest`, and the screen-model tests.
+- Physical: the German pen ignoring French `FRENCH`-header audio, then playing
+  **adapted** French (iPhone SE) and Dutch (Pixel 7a) copies (2026-12-13,
+  [acceptance ledger](../acceptance.md)).

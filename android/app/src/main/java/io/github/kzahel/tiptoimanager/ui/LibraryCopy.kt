@@ -22,6 +22,26 @@ internal object LibraryCopy {
         else t(R.string.lib_language_warning_1_s_2_s, audio, pen)
     }
 
+    // Title Details: per-book audio language
+    val AUDIO_LANGUAGE get() = t(R.string.lib_audio_language)
+    val AUDIO_LANGUAGE_BODY get() = t(R.string.lib_audio_language_body)
+    /** Spoken chip label: the localized language name, plus "on the pen" for the installed one. */
+    fun languageVariantDescription(variant: TitleLanguageVariant) = catalogLanguageName(variant.language).let {
+        if (variant.onPen) t(R.string.lib_language_variant_on_pen_1_s, it) else it
+    }
+    fun switchNotice(offer: LanguageSwitchOffer, pen: String?): String {
+        val notice = t(R.string.lib_switch_notice_1_s_2_s_3_s, catalogLanguageName(offer.from.language),
+            pen ?: t(R.string.ui_selected_pen), catalogLanguageName(offer.to))
+        return if (offer.adapted) t(R.string.ui_two_sentences, notice, t(R.string.lib_switch_adapted)) else notice
+    }
+    fun switchTo(language: CatalogLanguage) = t(R.string.lib_switch_to_1_s, catalogLanguageName(language))
+    fun switchConfirmTitle(language: CatalogLanguage) = t(R.string.lib_switch_confirm_title_1_s, catalogLanguageName(language))
+    fun switchConfirmBody(offer: LanguageSwitchOffer, pen: String?, newSize: String) = t(
+        R.string.lib_switch_confirm_body_1_s_2_s_3_s_4_s_5_s, catalogLanguageName(offer.from.language), offer.from.file.name,
+        pen ?: t(R.string.ui_selected_pen), catalogLanguageName(offer.to), newSize,
+    )
+    val SWITCH_CONFIRM get() = t(R.string.lib_switch_confirm)
+
     // Library header and browsing
     val GRID_VIEW get() = t(R.string.lib_grid_view)
     val LIST_VIEW get() = t(R.string.lib_list_view)

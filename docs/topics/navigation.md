@@ -14,7 +14,7 @@ app.
 | Pen Storage | Pen Home storage glance | Free space, file list, removal with verified backup |
 | Sync Review | Pen Home **Review** | Additive diff and **Sync N titles** for one pen |
 | Library | Library tab | Cover grid/list, search, filters, catalog languages |
-| Title Details | Any title | Primary action with inline progress, pen checkboxes, file details, phone copies, local cover photo |
+| Title Details | Any title | Primary action with inline progress, per-book audio language, pen checkboxes, file details, phone copies, local cover photo |
 | More | More tab | Automatic loading, languages, appearance, phone storage and backups, tools |
 | Help & about | More | Setup steps, local-only data, version and licenses |
 | Transfers (sheet) | Transfer pill, notification | Active item, waiting items, cancel, latest outcome |
@@ -165,7 +165,10 @@ selectedEdition)` wire them to the app.
   **Board Games**, **Books**, **Queued (N)** and **Backups (N)**. Content is a
   2-column cover `LazyVerticalGrid` or a `LazyColumn` with **no item cap**.
   Cards show the cover, an *On pen* / *Queued* / *Backup* / *Transferring*
-  badge (with text, not color alone), the product type and size. Titles not on
+  badge (with text, not color alone), the product type and size. When more than
+  one catalog language is browsed, grid cards and list rows also show a compact
+  feed tag (`DE`, `FR`, `IT`, `NL`, `RU`; spoken as the language name), as on
+  iOS. Titles not on
   the pen get a `+` button: **Put on pen** when the viewed pen is connected,
   **Queue for next connect** when it is known but unplugged. Custom or unlisted
   files on the viewed pen and unlisted phone backups appear beside catalog
@@ -195,6 +198,26 @@ selectedEdition)` wire them to the app.
   - **QUEUE_FOR_PEN:** an unplugged card with **Queue for next connect**.
   - **QUEUED_FOR_PEN:** a warm card with **Remove from queue**.
   - **RESTORE_OFFLINE:** **Restore to pen (Offline)** from a verified backup.
+
+  **Audio language.** A book published as one file per language
+  (`CatalogLanguageVariants`, from every cached catalog including inactive
+  ones) gets an *Audio language* section with one chip per language. The
+  shown language is selected, and the language on the viewed pen has a check
+  and is announced as "on the pen". Tapping another chip shows that variant
+  through `AppNavigator.replace`, which swaps the top Title Details route, so
+  Back still returns to the Library. `buildTitleDetailModel` resolves the
+  variant from `cachedCatalog` and `cachedEntryLanguages` even when its
+  language is not browsed. When another language of the book is on the
+  connected, writable pen, the INSTALL_NOW / RESTORE_OFFLINE area becomes a
+  notice ("The German version is on Pen 1 …", plus the D22 adaptation
+  sentence when it applies) with **Switch to <language>**. That button opens
+  a destructive `ActionConfirmSheet` listing the backup, removal, install and
+  read-back steps, then queues `ManagerApp.switchBookLanguage`
+  ([contract](pen-storage.md#per-book-language-switch-android)). The sheet
+  says the old file is backed up to the phone first and stays in Phone copies
+  if the switch fails or is canceled; it does not promise an automatic
+  rollback. The Library card for such a title shows no `+`, and Phone copies
+  → **Restore backup** is unavailable for it (the switch is the only write).
 
   A file without a catalog entry explains that it can't be downloaded. Pen
   checkboxes (**All pens** plus one per pen: *On pen*, *Queued*, *Not

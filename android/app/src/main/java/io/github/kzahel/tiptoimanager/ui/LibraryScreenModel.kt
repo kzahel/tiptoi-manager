@@ -5,8 +5,10 @@ import io.github.kzahel.tiptoimanager.BookActions
 import io.github.kzahel.tiptoimanager.BookInfo
 import io.github.kzahel.tiptoimanager.CatalogEntry
 import io.github.kzahel.tiptoimanager.CatalogLanguage
+import io.github.kzahel.tiptoimanager.CatalogLanguageVariants
 import io.github.kzahel.tiptoimanager.GmeLanguage
 import io.github.kzahel.tiptoimanager.MultiPenDisclosure
+import io.github.kzahel.tiptoimanager.OtherLanguageOnPen
 import io.github.kzahel.tiptoimanager.PenProfile
 import io.github.kzahel.tiptoimanager.PrimaryTitleAction
 import io.github.kzahel.tiptoimanager.ProductKind
@@ -90,6 +92,9 @@ data class LibraryScreenModel(
     val penName: String? = null,
     val unavailableCatalogs: Set<CatalogLanguage> = emptySet(),
 ) {
+    /** Cards and rows show their feed code (`DE`, `FR`, …) once more than one language is browsed. */
+    val showLanguageTags: Boolean get() = catalogLanguages.size > 1
+
     fun visible(browse: LibraryBrowseState): List<LibraryItem> =
         filterLibraryItems(items, browse.query, browse.filter, catalogLanguages)
 
@@ -149,6 +154,14 @@ data class LibrarySnapshot(
     val entryLanguages: Map<CatalogEntry, CatalogLanguage> = emptyMap(),
     val cachedCatalog: List<CatalogEntry> = catalog,
     val unavailableCatalogs: Set<CatalogLanguage> = emptySet(),
+    /** Feed language of every cached entry, including inactive languages (per-book language variants). */
+    val cachedEntryLanguages: Map<CatalogEntry, CatalogLanguage> = entryLanguages,
+    /**
+     * Each cached feed's own entry list before cross-feed deduplication, so per-book language
+     * variants count companions per language ([CatalogLanguageVariants.forAudioId]).
+     */
+    val cachedCatalogsByLanguage: Map<CatalogLanguage, List<CatalogEntry>> =
+        cachedEntryLanguages.entries.groupBy({ it.value }, { it.key }),
 ) {
     val viewed: PenProfile? get() = profiles.find { it.id == viewedProfileId }
 
@@ -161,6 +174,10 @@ data class LibrarySnapshot(
         if (demoMode || cachedDownloads[entry.cacheKey] != entry.size) return false
         return if (entry.cacheKey in cachedDownloadIds) cachedDownloadIds[entry.cacheKey] == entry.id else true
     }
+
+    /** 1-to-1 language variants of [audioId] across all cached catalogs ([CatalogLanguageVariants]). */
+    fun languageVariants(audioId: Int?): List<Pair<CatalogLanguage, CatalogEntry>> =
+        if (demoMode) emptyList() else CatalogLanguageVariants.forAudioId(audioId, cachedCatalogsByLanguage)
 
     fun backup(filename: String, audioId: Int?, entry: CatalogEntry?): RemovalBackup? {
         if (demoMode) return null
@@ -198,6 +215,14 @@ fun buildLibraryScreenModel(snapshot: LibrarySnapshot, lookup: TitleLookup): Lib
     }
 
     val cacheKeyCounts = snapshot.catalog.groupingBy { it.cacheKey }.eachCount()
+    // Another language of the same 1-to-1 book on the pen: installing beside it would leave two files
+    // with one audio ID, so the card offers no quick action and Title Details offers a safe switch.
+    val variantsById = mutableMapOf<Int, List<Pair<CatalogLanguage, CatalogEntry>>>()
+    fun otherLanguageOnPen(entry: CatalogEntry): OtherLanguageOnPen? {
+        if (files.none { it.id == entry.id }) return null
+        val variants = variantsById.getOrPut(entry.id) { snapshot.languageVariants(entry.id) }
+        return CatalogLanguageVariants.otherLanguageOnPen(entry, variants, files)
+    }
     val catalogItems = snapshot.catalog.map { entry ->
         val book = lookup.book(entry.filename, entry.id)
         val coverBook = lookup.coverBook(entry.filename, entry.id)
@@ -223,7 +248,7 @@ fun buildLibraryScreenModel(snapshot: LibrarySnapshot, lookup: TitleLookup): Lib
             hasBackup = snapshot.backup(entry.filename, entry.id, entry) != null,
             downloaded = snapshot.cached(entry),
             transferring = transferring,
-            quickAction = if (nameInUse) null else quick(entry, onPen, queued, transferring),
+            quickAction = if (nameInUse || otherLanguageOnPen(entry) != null) null else quick(entry, onPen, queued, transferring),
             searchText = searchText(book?.title, book?.series, entry.title, entry.filename,
                 editions = lookup.books(entry.filename, entry.id)),
         )
@@ -344,6 +369,32 @@ data class PhoneCopies(
  */
 data class TitleLanguageNote(val audioLanguage: CatalogLanguage, val penLanguage: String, val adapted: Boolean)
 
+/** One selectable audio language of a 1-to-1 book on Title Details. */
+data class TitleLanguageVariant(
+    val language: CatalogLanguage,
+    val entry: CatalogEntry,
+    /** The variant Title Details is showing. */
+    val current: Boolean,
+    /** This language's file is on the viewed pen (saved inventory). */
+    val onPen: Boolean,
+) {
+    val route: AppRoute.TitleDetail get() = AppRoute.TitleDetail(entry.filename, entry.id)
+}
+
+/**
+ * **Switch to <language>** replaces Put on pen: [from] (another language of this book) is on the
+ * connected, writable pen, and this variant is not. Confirmed explicitly; the old file is backed
+ * up and verified on the phone before it is removed.
+ */
+data class LanguageSwitchOffer(
+    val from: OtherLanguageOnPen,
+    val to: CatalogLanguage,
+    /** D22: the new file will be adapted on install for the pen's known, different language. */
+    val adapted: Boolean,
+    /** Free space after removing [from] covers the new file plus a 1 MiB margin; `null` when unknown. */
+    val fits: Boolean?,
+)
+
 data class TitleDetailModel(
     val filename: String,
     val audioId: Int?,
@@ -390,6 +441,11 @@ data class TitleDetailModel(
     val demoMode: Boolean = false,
     /** The connected pen's known language differs from this title's catalog language. */
     val languageNote: TitleLanguageNote? = null,
+    /** Two or more 1-to-1 audio languages of this book, in catalog order; empty otherwise. */
+    val languageVariants: List<TitleLanguageVariant> = emptyList(),
+    /** Another language of this 1-to-1 book is on the viewed pen while this one is not. */
+    val otherLanguageOnPen: OtherLanguageOnPen? = null,
+    val languageSwitch: LanguageSwitchOffer? = null,
 ) {
     val route: AppRoute.TitleDetail get() = AppRoute.TitleDetail(filename, audioId)
     val coverSeed: Int get() = audioId ?: filename.lowercase().hashCode()
@@ -484,10 +540,24 @@ fun buildTitleDetailModel(
     )
     val size = file?.size ?: backup?.size ?: entry?.size ?: 0L
     val cachedBytes = entry?.takeIf(snapshot::cached)?.size
-    val audioLanguage = entry?.let { snapshot.entryLanguages[it] }
+    val audioLanguage = entry?.let { snapshot.entryLanguages[it] ?: snapshot.cachedEntryLanguages[it] }
     val penLanguage = viewed?.identity?.language?.takeIf { connected }
     val languageNote = if (audioLanguage != null && penLanguage != null && GmeLanguage.differsFromPen(audioLanguage, penLanguage)) {
         TitleLanguageNote(audioLanguage, penLanguage, snapshot.adaptForeignLanguageAudio)
+    } else null
+    val variants = entry?.let { current -> snapshot.languageVariants(current.id).takeIf { list -> list.any { it.second == current } } }.orEmpty()
+    val languageVariants = variants.map { (language, variant) ->
+        TitleLanguageVariant(language, variant, current = variant == entry, onPen = files.any { variant.matchesTitleFile(it.name, it.id) })
+    }
+    val otherLanguageOnPen = if (entry != null && !installed) CatalogLanguageVariants.otherLanguageOnPen(entry, variants, files) else null
+    val languageSwitch = if (otherLanguageOnPen != null && entry != null && audioLanguage != null && connected &&
+        transfer == null && !filenameConflict && !snapshot.demoMode) {
+        LanguageSwitchOffer(
+            from = otherLanguageOnPen,
+            to = audioLanguage,
+            adapted = snapshot.adaptForeignLanguageAudio && penLanguage != null && GmeLanguage.differsFromPen(audioLanguage, penLanguage),
+            fits = viewed?.free?.let { it + otherLanguageOnPen.file.size >= entry.size + INSTALL_MARGIN },
+        )
     } else null
     val penOptions = if (entry != null && MultiPenDisclosure.showMultiPenControls(snapshot.profiles.size)) {
         MultiPenDisclosure.penSelectionOptions(entry, snapshot.profiles, snapshot.family)
@@ -530,7 +600,10 @@ fun buildTitleDetailModel(
             backup = backup,
             canSaveDownload = !snapshot.demoMode && transfer == null && entry != null && cachedBytes == null &&
                 snapshot.audioRetention == AudioRetention.KEEP,
-            canRestore = backup != null && connected && !installed && !filenameConflict && transfer == null,
+            // Another language of this 1-to-1 book is on the pen: restoring this backup beside it would
+            // leave two files with one audio ID, so only the confirmed Switch to <language> writes.
+            canRestore = backup != null && connected && !installed && !filenameConflict && transfer == null &&
+                otherLanguageOnPen == null,
         ),
         audioRetention = snapshot.audioRetention,
         catalogVersion = entry?.version,
@@ -538,5 +611,8 @@ fun buildTitleDetailModel(
         problem = file?.problem,
         demoMode = snapshot.demoMode,
         languageNote = languageNote,
+        languageVariants = languageVariants,
+        otherLanguageOnPen = otherLanguageOnPen,
+        languageSwitch = languageSwitch,
     )
 }

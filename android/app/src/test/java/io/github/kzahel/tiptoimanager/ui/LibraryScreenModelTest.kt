@@ -7,6 +7,7 @@ import io.github.kzahel.tiptoimanager.CatalogEntry
 import io.github.kzahel.tiptoimanager.CatalogLanguage
 import io.github.kzahel.tiptoimanager.CoverOverrides
 import io.github.kzahel.tiptoimanager.CoverPhotoCodec
+import io.github.kzahel.tiptoimanager.OtherLanguageOnPen
 import io.github.kzahel.tiptoimanager.PenIdentity
 import io.github.kzahel.tiptoimanager.PenProfile
 import io.github.kzahel.tiptoimanager.PrimaryTitleAction
@@ -563,5 +564,133 @@ class LibraryScreenModelTest {
         assertNull(note(french, "GERMAN", connected = false))
         assertNull(detail(AppRoute.TitleDetail(french.filename, french.id),
             snapshot(catalog = listOf(french), profiles = listOf(pen("GERMAN")), connected = true)).languageNote)
+    }
+
+    // -------------------------------------------------------------------------------------------
+    // Per-book audio language variants and the safe switch
+    // -------------------------------------------------------------------------------------------
+
+    private val deMusic = entry("Wir_entdecken_die_Musik.gme", 274)
+    private val frMusic = entry("A_la_decouverte_de_la_musique.gme", 274)
+    private val nlMusic = entry("Wij_ontdekken_de_muziek.gme", 274)
+    private val deFigure1 = entry("Spielfiguren_Bauernhof.gme", 53)
+    private val deFigure2 = entry("Spielfiguren_Zoo.gme", 53)
+    private val frFigure = entry("Figurines_Ferme.gme", 53)
+    private val allLanguages = linkedMapOf(
+        deMusic to CatalogLanguage.DE, deFigure1 to CatalogLanguage.DE, deFigure2 to CatalogLanguage.DE,
+        frMusic to CatalogLanguage.FR, frFigure to CatalogLanguage.FR, nlMusic to CatalogLanguage.NL,
+    )
+
+    /** German is browsed; French and Dutch are only cached in the background. */
+    private fun variantSnapshot(files: List<SavedPenFile>, connected: Boolean = true, penLanguage: String? = "GERMAN",
+                                free: Long? = 2_000 * mb, adapt: Boolean = true, demo: Boolean = false) =
+        snapshot(
+            catalog = listOf(deMusic, deFigure1, deFigure2),
+            profiles = listOf(profile("a", "Blue", files, free = free).let { it.copy(identity = it.identity.copy(language = penLanguage)) }),
+            connected = connected,
+        ).copy(
+            entryLanguages = mapOf(deMusic to CatalogLanguage.DE, deFigure1 to CatalogLanguage.DE, deFigure2 to CatalogLanguage.DE),
+            cachedCatalog = allLanguages.keys.toList(), cachedEntryLanguages = allLanguages,
+            cachedCatalogsByLanguage = allLanguages.entries.groupBy({ it.value }, { it.key }),
+            adaptForeignLanguageAudio = adapt, demoMode = demo,
+        )
+
+    private fun route(entry: CatalogEntry) = AppRoute.TitleDetail(entry.filename, entry.id)
+
+    @Test fun titleDetailsListsOneToOneLanguagesEvenFromInactiveCatalogs() {
+        val germanOnPen = file(deMusic.filename, 274)
+        val model = detail(route(frMusic), variantSnapshot(listOf(germanOnPen)))
+
+        // The French entry resolves from the background cache although only German is browsed.
+        assertEquals(frMusic, model.entry)
+        assertEquals(listOf(CatalogLanguage.DE, CatalogLanguage.FR, CatalogLanguage.NL), model.languageVariants.map { it.language })
+        assertEquals(listOf(false, true, false), model.languageVariants.map { it.current })
+        assertEquals(listOf(true, false, false), model.languageVariants.map { it.onPen })
+        assertEquals(route(nlMusic), model.languageVariants.last().route)
+        assertEquals(TitleLanguageNote(CatalogLanguage.FR, "GERMAN", adapted = true), model.languageNote)
+
+        // Multi-file companion sets (ID 53) never get a language switcher.
+        assertTrue(detail(route(frFigure), variantSnapshot(emptyList())).languageVariants.isEmpty())
+        assertTrue(detail(route(deFigure1), variantSnapshot(emptyList())).languageVariants.isEmpty())
+        // Demo mode never discovers variants.
+        assertTrue(detail(route(frMusic), variantSnapshot(listOf(germanOnPen), demo = true)).languageVariants.isEmpty())
+    }
+
+    @Test fun anotherLanguageOnTheConnectedPenTurnsPutOnPenIntoASafeSwitch() {
+        val germanOnPen = file(deMusic.filename, 274, size = 30 * mb)
+        val model = detail(route(frMusic), variantSnapshot(listOf(germanOnPen)))
+        assertEquals(PrimaryTitleAction.INSTALL_NOW, model.primaryAction)
+        assertEquals(OtherLanguageOnPen(germanOnPen, CatalogLanguage.DE), model.otherLanguageOnPen)
+        assertEquals(LanguageSwitchOffer(OtherLanguageOnPen(germanOnPen, CatalogLanguage.DE), CatalogLanguage.FR, adapted = true, fits = true),
+            model.languageSwitch)
+
+        // Adaptation off, or a pen that already speaks the new language: no adaptation note.
+        assertEquals(false, detail(route(frMusic), variantSnapshot(listOf(germanOnPen), adapt = false)).languageSwitch?.adapted)
+        assertEquals(false, detail(route(frMusic), variantSnapshot(listOf(germanOnPen), penLanguage = "FRENCH")).languageSwitch?.adapted)
+        // Space counts the freed bytes of the old language (40 MB new, 30 MB freed, 1 MiB margin).
+        assertEquals(true, detail(route(frMusic), variantSnapshot(listOf(germanOnPen), free = 10 * mb + 1_048_576)).languageSwitch?.fits)
+        assertEquals(false, detail(route(frMusic), variantSnapshot(listOf(germanOnPen), free = 10 * mb + 1_048_575)).languageSwitch?.fits)
+        assertNull(detail(route(frMusic), variantSnapshot(listOf(germanOnPen), free = null)).languageSwitch?.fits)
+
+        // Unplugged: the other language is known from the saved inventory but no switch is offered.
+        val unplugged = detail(route(frMusic), variantSnapshot(listOf(germanOnPen), connected = false))
+        assertEquals(OtherLanguageOnPen(germanOnPen, CatalogLanguage.DE), unplugged.otherLanguageOnPen)
+        assertNull(unplugged.languageSwitch)
+        assertNull(detail(route(frMusic), variantSnapshot(listOf(germanOnPen), demo = true)).languageSwitch)
+
+        // The installed language itself, or nothing of this book on the pen: plain actions.
+        val installed = detail(route(deMusic), variantSnapshot(listOf(germanOnPen)))
+        assertEquals(PrimaryTitleAction.INSTALLED, installed.primaryAction)
+        assertNull(installed.otherLanguageOnPen)
+        assertNull(installed.languageSwitch)
+        assertNull(detail(route(frMusic), variantSnapshot(emptyList())).languageSwitch)
+        // Two files with the audio ID (an unrelated companion) never offer a switch.
+        assertNull(detail(route(frMusic), variantSnapshot(listOf(germanOnPen, file("Extra.gme", 274)))).languageSwitch)
+    }
+
+    @Test fun aBackupOfThisLanguageCannotBeRestoredBesideAnotherLanguageOnThePen() {
+        val germanOnPen = file(deMusic.filename, 274, size = 30 * mb)
+        val frenchBackup = backup(frMusic.filename, 274, size = frMusic.size)
+        val model = detail(route(frMusic), variantSnapshot(listOf(germanOnPen)).copy(backups = listOf(frenchBackup)))
+
+        assertEquals(PrimaryTitleAction.RESTORE_OFFLINE, model.primaryAction)
+        assertEquals(frenchBackup, model.phoneCopies.backup)
+        assertNotNull(model.otherLanguageOnPen)
+        // Phone copies → Restore backup would put French beside German: only the switch writes.
+        assertFalse(model.phoneCopies.canRestore)
+        assertNotNull(model.languageSwitch)
+
+        // Without another language on the pen the backup restores as before.
+        assertTrue(detail(route(frMusic), variantSnapshot(emptyList()).copy(backups = listOf(frenchBackup))).phoneCopies.canRestore)
+    }
+
+    @Test fun anUnlistedFileWithTheSameAudioIdIsNeverOfferedAsALanguageSwitch() {
+        // The family's own `MyBook.gme` reuses ID 274 with a German header but is no catalog variant.
+        val custom = file("MyBook.gme", 274).copy(language = "GERMAN")
+        val model = detail(route(frMusic), variantSnapshot(listOf(custom)))
+        assertNull(model.otherLanguageOnPen)
+        assertNull(model.languageSwitch)
+        // The Library card keeps its usual quick action rather than treating it as a variant.
+        val snapshot = variantSnapshot(listOf(custom)).copy(
+            catalog = listOf(deMusic, frMusic),
+            entryLanguages = mapOf(deMusic to CatalogLanguage.DE, frMusic to CatalogLanguage.FR),
+            catalogLanguages = setOf(CatalogLanguage.DE, CatalogLanguage.FR),
+        )
+        assertNotNull(library(snapshot).items.single { it.filename == frMusic.filename }.quickAction)
+    }
+
+    @Test fun libraryCardsHideQuickInstallBesideAnotherLanguageAndShowLanguageTags() {
+        val snapshot = variantSnapshot(listOf(file(frMusic.filename, 274))).copy(
+            catalog = listOf(deMusic, frMusic, farm),
+            entryLanguages = mapOf(deMusic to CatalogLanguage.DE, frMusic to CatalogLanguage.FR, farm to CatalogLanguage.DE),
+            catalogLanguages = setOf(CatalogLanguage.DE, CatalogLanguage.FR),
+        )
+        val model = library(snapshot)
+        val german = model.items.single { it.filename == deMusic.filename }
+        assertNull("installing German beside French would share one audio ID", german.quickAction)
+        assertEquals(QuickAction.INSTALL, model.items.single { it.filename == farm.filename }.quickAction)
+        assertTrue(model.showLanguageTags)
+        assertEquals(CatalogLanguage.DE, german.language)
+        assertFalse(library(snapshot.copy(catalogLanguages = setOf(CatalogLanguage.DE))).showLanguageTags)
     }
 }

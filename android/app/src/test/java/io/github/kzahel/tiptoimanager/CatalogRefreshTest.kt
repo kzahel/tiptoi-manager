@@ -36,8 +36,10 @@ class CatalogRefreshTest {
         hosted: HostedCatalogFetcher = HostedCatalogFetcher { _, _, _ -> throw AssertionError("Unexpected hosted request") },
         csv: () -> ByteArray = { throw AssertionError("Unexpected CSV request") },
         direct: CatalogFetcher = CatalogFetcher { _, _ -> throw AssertionError("Unexpected direct metadata request") },
+        // Active-language request sequences are asserted exactly here; background caching has its own tests.
+        cacheInactive: Boolean = false,
     ) = LibraryStore(root, BookMetadataStore(File(root, "book-metadata"), fetcher = direct),
-        nowMs = { now }, hostedFetcher = hosted, csvFetcher = csv)
+        nowMs = { now }, hostedFetcher = hosted, csvFetcher = csv, cacheInactiveLanguages = cacheInactive)
 
     @Test fun diskLoadAndLanguageChangesAreOfflineAndTapRequestsNeverGuessAcrossLocales() {
         val root = temporary.newFolder()
@@ -206,5 +208,109 @@ class CatalogRefreshTest {
         assertEquals("Horse.gme", restarted.catalog.single().filename)
         assertEquals("Horse", restarted.book("Horse.gme", 53)?.title)
         assertTrue(restarted.refreshIfStale().unavailable.isEmpty())
+    }
+
+    @Test fun perFeedEntryListsKeepCompanionsThatCrossFeedDeduplicationHides() {
+        val root = temporary.newFolder()
+        fun file(name: String) = """{"audioId":274,"filename":"$name","version":"1","sizeBytes":64,
+            "url":"https://files.tiptoi.ravensburger.cloud/applications/$name"}"""
+        fun feed(language: CatalogLanguage, vararg names: String) =
+            """{"schemaVersion":1,"locale":"${language.code}","files":[${names.joinToString(",") { file(it) }}],"products":[]}"""
+        hostedFile(root, de).writeText(feed(de, "A.gme"))
+        hostedFile(root, fr).writeText(feed(fr, "A.gme", "B.gme"))
+        val library = store(root).apply { load(setOf(de)) }
+
+        // The shared file appears once in the deduplicated views but in both feeds' own lists.
+        assertEquals(listOf("A.gme", "B.gme"), library.cachedCatalog.map { it.filename })
+        assertEquals(listOf(de, fr), library.cachedEntryLanguages.values.toList())
+        assertEquals(listOf("A.gme"), library.cachedCatalogsByLanguage.getValue(de).map { it.filename })
+        assertEquals(listOf("A.gme", "B.gme"), library.cachedCatalogsByLanguage.getValue(fr).map { it.filename })
+        // So ID 274 is rejected as a multi-file set rather than offered as DE `A` / FR `B`.
+        assertEquals(emptyList<Any>(), CatalogLanguageVariants.forAudioId(274, library.cachedCatalogsByLanguage))
+    }
+
+    @Test fun anInactiveFeedCachedInTheBackgroundClearsItsStaleUnavailableBanner() {
+        val root = temporary.newFolder()
+        var frenchOnline = false
+        val library = store(root, HostedCatalogFetcher { url, _, _ ->
+            when (url) {
+                deUrl -> PublisherResponse(false, hosted(de, "Deutsch.gme"), null)
+                frUrl -> if (frenchOnline) PublisherResponse(false, hosted(fr, "Francais.gme"), null) else throw IOException("offline")
+                else -> throw IOException("inactive offline")
+            }
+        }, cacheInactive = true).apply { load(setOf(de, fr)) }
+
+        assertEquals(setOf(fr), library.refresh(force = true).unavailable)
+        assertEquals(setOf(fr), library.state.value.unavailableCatalogs)
+
+        // French is turned off, then its feed is cached by a background check of inactive feeds.
+        library.setActiveLanguages(setOf(de))
+        frenchOnline = true
+        now += LibraryStore.CATALOG_TTL_MS
+        assertEquals(CatalogRefresh(setOf(de), emptySet()), library.refreshIfStale())
+        assertTrue(fr in library.cachedCatalogsByLanguage)
+        assertTrue(library.state.value.unavailableCatalogs.isEmpty())
+
+        // Re-enabling it shows the fresh cache without a stale "unavailable" banner.
+        library.setActiveLanguages(setOf(de, fr))
+        assertTrue(library.state.value.unavailableCatalogs.isEmpty())
+        assertEquals(listOf("Deutsch.gme", "Francais.gme"), library.catalog.map { it.filename })
+    }
+
+    @Test fun refreshAlsoCachesStaleInactiveLiveCatalogsSilentlyWithoutChangingBrowseOrTaps() {
+        val root = temporary.newFolder()
+        val requests = mutableListOf<String>()
+        var failInactive = true
+        val payloads = mapOf(
+            deUrl to hosted(de, "Wir_entdecken.gme"),
+            frUrl to hosted(fr, "Decouvrons.gme"),
+            itUrl to hosted(it, "Scopriamo.gme"),
+            PublisherUrls.catalogIndexUrl(CatalogLanguage.NL) to hosted(CatalogLanguage.NL, "Ontdekken.gme"),
+            PublisherUrls.catalogIndexUrl(CatalogLanguage.RU) to hosted(CatalogLanguage.RU, "Otkryvaem.gme"),
+        )
+        val library = store(root, HostedCatalogFetcher { url, _, tag ->
+            requests += url
+            when {
+                tag != null -> PublisherResponse(true, byteArrayOf(), null, tag)
+                url != deUrl && failInactive -> throw IOException("inactive offline")
+                else -> PublisherResponse(false, payloads.getValue(url), null, etag)
+            }
+        }, cacheInactive = true).apply { load(setOf(de)) }
+
+        // Inactive failures never reach unavailableCatalogs, the result or the active refresh.
+        assertEquals(CatalogRefresh(setOf(de), emptySet()), library.refresh(force = true))
+        assertEquals(listOf(deUrl) + CatalogLanguage.entries.drop(1).map(PublisherUrls::catalogIndexUrl), requests)
+        assertTrue(library.state.value.unavailableCatalogs.isEmpty())
+        assertEquals(listOf("Wir_entdecken.gme"), library.catalog.map { it.filename })
+        assertTrue(library.cachedEntryLanguages.values.all { it == de })
+
+        failInactive = false
+        requests.clear()
+        now += LibraryStore.CATALOG_TTL_MS
+        assertEquals(CatalogRefresh(setOf(de), emptySet()), library.refreshIfStale())
+        assertEquals(CatalogLanguage.entries.map(PublisherUrls::catalogIndexUrl), requests)
+        // Browse, active languages and tap resolution stay German; every cached feed is known for variants.
+        assertEquals(setOf(de), library.activeLanguages)
+        assertEquals(listOf("Wir_entdecken.gme"), library.catalog.map { it.filename })
+        assertEquals(setOf(de), library.entryLanguages.values.toSet())
+        assertEquals(CatalogLanguage.entries.toSet(), library.cachedEntryLanguages.values.toSet())
+        assertEquals(5, library.cachedCatalog.size)
+        val german = library.catalog.single()
+        assertEquals(listOf(ResolvedTapRequest.Ready(274, german)),
+            resolveTapRequests(listOf(274), library.catalog, emptyList(), "FRENCH", library.entryLanguages))
+        assertEquals(5, CatalogLanguageVariants.forAudioId(274, library.cachedCatalogsByLanguage).size)
+
+        // Fresh inactive feeds are not requested again; a forced manual refresh checks only active ones.
+        requests.clear()
+        assertTrue(library.refresh(force = true).unavailable.isEmpty())
+        assertEquals(listOf(deUrl), requests)
+
+        // Inactive caches survive a restart and stay out of Browse; demo mode makes no request.
+        val restarted = store(root, cacheInactive = true).apply { load(setOf(de)) }
+        assertEquals(listOf("Wir_entdecken.gme"), restarted.catalog.map { it.filename })
+        assertEquals(5, restarted.cachedEntryLanguages.size)
+        restarted.setDemo(true)
+        now += LibraryStore.CATALOG_TTL_MS
+        assertEquals(CatalogRefresh(emptySet(), emptySet()), restarted.refreshIfStale())
     }
 }
