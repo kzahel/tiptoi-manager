@@ -91,6 +91,8 @@ public struct LibraryRowItem: Identifiable, Hashable, Sendable {
     public var installedLanguage: CatalogLanguage? = nil
     /// Language whose title, cover, kind and size this row shows, when it is a 1-to-1 book.
     public var displayLanguage: CatalogLanguage? = nil
+    /// A language other than the shown one is queued, so the language must be picked in Book details.
+    public var needsLanguageChoice: Bool = false
     var variantRoute: TitleRoute? = nil
 
     public enum ID: Hashable, Sendable {
@@ -1781,6 +1783,14 @@ public final class AppModel {
         return item.audioId == audioId
     }
 
+    /// The Library card's `+`/queue quick action opens Book details instead of acting, because
+    /// another language is on the pen or queued and the user must pick the language explicitly.
+    func libraryQuickActionNeedsReview(_ item: LibraryRowItem) -> Bool {
+        if item.needsLanguageChoice { return true }
+        guard let entry = item.catalogEntry else { return false }
+        return needsLanguageSwitchReview(for: entry)
+    }
+
     func needsLanguageSwitchReview(for entry: CatalogEntry) -> Bool {
         let state = sessionState
         guard !state.demoMode else { return false }
@@ -1884,7 +1894,15 @@ public final class AppModel {
 
         var items: [LibraryRowItem] = []
         var coveredKeys = Set<String>()
-        let variantIndex = languageVariantIndex()
+        var variantIndex = languageVariantIndex()
+        // Several languages of one book side by side on the pen (copied by hand): keep every
+        // installed file visible as its own row instead of hiding all but one.
+        for (audioId, variants) in variantIndex {
+            let installed = Set(penFiles.compactMap {
+                CatalogLanguageVariants.matching(variants, name: $0.name, audioId: $0.id)?.language
+            })
+            if installed.count > 1 { variantIndex[audioId] = nil }
+        }
         var emittedVariantIds = Set<Int>()
 
         func makeKey(_ filename: String, _ id: Int?) -> String {
@@ -2092,10 +2110,8 @@ public final class AppModel {
         let onPen = penFiles.compactMap { file in
             CatalogLanguageVariants.matching(variants, name: file.name, audioId: file.id).map { (variant: $0, file: file) }
         }
-        // Two languages side by side should never happen; if they do, prefer one the pen will play.
-        let installed = onPen.first {
-            GmeLanguage.isCompatible(gmeLanguage: $0.file.language, penLanguage: penLanguage)
-        } ?? onPen.first
+        // `buildLibraryRows` never unifies a book with more than one language on the pen.
+        let installed = onPen.first
         let backups: [(language: CatalogLanguage, backup: RemovalBackup)] = variants.compactMap { variant in
             phone.backup(
                 filename: variant.entry.filename, audioId: audioId, entry: variant.entry, profile: profile, demoMode: demo
@@ -2114,6 +2130,9 @@ public final class AppModel {
             ?? backups.first?.backup
         let queued = variants.filter { variant in targets.contains { sameSelection($0, variant.entry) } }
         let routeVariant = installed?.variant ?? (queued.count == 1 ? queued[0] : display)
+        // The card shows `display`; a quick action on it must never queue or install another
+        // language silently, so a queued language other than the shown one needs Book details.
+        let queuedOtherLanguage = installed == nil && queued.contains { $0.language != display.language }
         let entry = display.entry
         let book = displayBook(filename: entry.filename, audioId: audioId)
         let cover = displayCoverBook(filename: entry.filename, audioId: audioId)
@@ -2124,7 +2143,7 @@ public final class AppModel {
             series: book?.series,
             size: entry.size,
             productKind: classifyProductKind(book: book ?? cover, filename: entry.filename, audioId: audioId, inCatalog: true),
-            catalogEntry: routeVariant.entry,
+            catalogEntry: entry,
             penFile: installed?.file,
             backup: backup,
             coverBook: cover,
@@ -2135,6 +2154,7 @@ public final class AppModel {
             languageVariants: variants.map(\.entry),
             installedLanguage: installed?.variant.language,
             displayLanguage: display.language,
+            needsLanguageChoice: queuedOtherLanguage,
             variantRoute: TitleRoute(filename: routeVariant.entry.filename, audioId: audioId, catalogEntry: routeVariant.entry)
         )
     }

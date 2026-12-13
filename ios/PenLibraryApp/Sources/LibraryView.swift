@@ -344,7 +344,7 @@ public struct LibraryView: View {
 
     private func quickActionButton(entry: CatalogEntry, item: LibraryRowItem, palette: PenPalette, compact: Bool = false) -> some View {
         let connected = model.sessionState.viewedPen != nil
-        let needsReview = model.needsLanguageSwitchReview(for: entry)
+        let needsReview = model.libraryQuickActionNeedsReview(item)
         let actionLabel: String
         let a11yLabel: String
         if needsReview {

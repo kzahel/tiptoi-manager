@@ -348,10 +348,18 @@ public struct TitleDetailView: View {
             // A new route always lands on its own language; never carry a previewed variant over.
             selectedVariant = nil
             selectedEdition = nil
+            clearPendingConfirmations()
         }
+        .onChange(of: selectedVariant) { _, _ in clearPendingConfirmations() }
         .onChange(of: model.sessionState.connectionEpoch) { _, _ in invalidatePenConfirmations() }
         .onChange(of: model.sessionState.selectedProfileId) { _, _ in invalidatePenConfirmations() }
         .onChange(of: model.sessionState.demoMode) { _, _ in invalidatePenConfirmations() }
+    }
+
+    /// A confirmation belongs to the language variant it was opened for.
+    private func clearPendingConfirmations() {
+        pendingSwitch = nil
+        pendingRemoval = nil
     }
 
     private func invalidatePenConfirmations() {

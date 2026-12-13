@@ -734,7 +734,7 @@ final class PenLibraryAppTests: XCTestCase {
         // Replug: the read-only download.log still asks for 274.
         let before = try XCTUnwrap(model.capturePenTarget())
         model.handlePickedPenFolder(pen)
-        try await waitUntil { !model.isScanningPen && model.capturePenTarget()?.connectionEpoch != before.connectionEpoch }
+        try await waitForReplug(model, after: before)
         XCTAssertEqual(model.sessionState.pendingTapAudioIds, [274])
         XCTAssertEqual(model.resolvedTapRequests(), [], "Adapted French settles the stale German tap")
         XCTAssertEqual(try Data(contentsOf: system.appendingPathComponent("download.log")), tapLog)
@@ -803,10 +803,78 @@ final class PenLibraryAppTests: XCTestCase {
         try InMemoryPenVolume.gme(productId: 274, size: 128, payload: 9).write(to: pen.appendingPathComponent("MyBook.gme"))
         let beforeCustom = try XCTUnwrap(model.capturePenTarget())
         model.handlePickedPenFolder(pen)
-        try await waitUntil { !model.isScanningPen && model.capturePenTarget()?.connectionEpoch != beforeCustom.connectionEpoch }
+        try await waitForReplug(model, after: beforeCustom)
         XCTAssertEqual(Set(rows274().map(\.filename)), [germanName, "MyBook.gme"])
         XCTAssertEqual(rows274().first { $0.filename == "MyBook.gme" }?.languageVariants, [])
         XCTAssertEqual(model.resolvedTapRequests(), [])
+    }
+
+    /// Two languages of one book copied onto the pen by hand stay visible as two rows.
+    func testHandCopiedLanguageVariantsOnPenStaySeparateRows() async throws {
+        let german = "Wir_entdecken_die_Musik.gme"
+        let french = "A_la_decouverte_de_la_musique.gme"
+        let (model, _) = try await makeVariantPenModel(serial: "VARIANT-PEN-2", files: [(german, 274), (french, 274)])
+        func rows274() -> [LibraryRowItem] { model.buildLibraryRows().rows.filter { $0.audioId == 274 } }
+
+        XCTAssertEqual(Set(rows274().map(\.filename)), [german, french])
+        XCTAssertTrue(rows274().allSatisfy { $0.isOnPen && $0.languageVariants.isEmpty })
+        XCTAssertEqual(Set(rows274().compactMap(\.penFile?.name)), [german, french])
+        XCTAssertEqual(Set(rows274().map(\.route.filename)), [german, french])
+        model.libraryFilter = .onPen
+        XCTAssertEqual(Set(rows274().map(\.filename)), [german, french])
+        model.libraryFilter = .all
+        model.libraryQuery = "decouverte"
+        XCTAssertEqual(rows274().map(\.filename), [french])
+    }
+
+    /// The Library quick action never installs or queues a language other than the queued one.
+    func testQueuedOtherLanguageQuickActionOpensBookDetails() async throws {
+        let (model, _) = try await makeVariantPenModel(serial: "VARIANT-PEN-3", files: [])
+        let cached = model.libraryState.cachedCatalog
+        let german = try XCTUnwrap(cached.first { $0.filename == "Wir_entdecken_die_Musik.gme" })
+        let french = try XCTUnwrap(cached.first { $0.filename == "A_la_decouverte_de_la_musique.gme" })
+        let dutch = try XCTUnwrap(cached.first { $0.filename == "Wij_ontdekken_de_muziek.gme" })
+        func row() throws -> LibraryRowItem {
+            let rows = model.buildLibraryRows().rows.filter { $0.audioId == 274 }
+            XCTAssertEqual(rows.count, 1)
+            return try XCTUnwrap(rows.first)
+        }
+
+        // Nothing queued: the shown German title is the one the quick action installs.
+        var item = try row()
+        XCTAssertEqual(item.displayLanguage, .de)
+        XCTAssertEqual(item.catalogEntry, german)
+        XCTAssertFalse(item.isQueued)
+        XCTAssertFalse(model.libraryQuickActionNeedsReview(item))
+
+        // French queued while German is shown: open Book details on French, never act on either.
+        model.toggleQueueForViewedPen(entry: french, forceSelect: true)
+        item = try row()
+        XCTAssertTrue(item.isQueued)
+        XCTAssertTrue(item.needsLanguageChoice)
+        XCTAssertTrue(model.libraryQuickActionNeedsReview(item))
+        XCTAssertEqual(item.catalogEntry, german)
+        XCTAssertEqual(item.route.filename, french.filename)
+
+        // French and Dutch queued: still a choice, opened on the shown language.
+        model.toggleQueueForViewedPen(entry: dutch, forceSelect: true)
+        item = try row()
+        XCTAssertTrue(item.isQueued)
+        XCTAssertTrue(model.libraryQuickActionNeedsReview(item))
+        XCTAssertEqual(item.route.filename, german.filename)
+        let profile = try XCTUnwrap(model.sessionState.viewedProfile)
+        XCTAssertEqual(Set(model.session.targets(for: profile).map(\.filename)), [french.filename, dutch.filename])
+
+        // Only the shown language queued: the quick action toggles that same language.
+        model.toggleQueueForViewedPen(entry: french, forceSelect: false)
+        model.toggleQueueForViewedPen(entry: dutch, forceSelect: false)
+        model.toggleQueueForViewedPen(entry: german, forceSelect: true)
+        item = try row()
+        XCTAssertTrue(item.isQueued)
+        XCTAssertFalse(item.needsLanguageChoice)
+        XCTAssertFalse(model.libraryQuickActionNeedsReview(item))
+        XCTAssertEqual(item.catalogEntry, german)
+        XCTAssertEqual(item.route.filename, german.filename)
     }
 
     func testLanguageSwitchInterruptionShowsBackupLocationInEveryLocale() {
@@ -1382,6 +1450,41 @@ final class PenLibraryAppTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// Waits for a finished rescan with a live, writable target on a strictly newer connection epoch.
+    private func waitForReplug(_ model: AppModel, after previous: PenConfirmationTarget) async throws {
+        try await waitUntil {
+            guard !model.isScanningPen, let target = model.capturePenTarget() else { return false }
+            return target.connectionEpoch > previous.connectionEpoch
+        }
+        let target = try XCTUnwrap(model.capturePenTarget())
+        XCTAssertGreaterThan(target.connectionEpoch, previous.connectionEpoch)
+    }
+
+    /// German-only active catalog with French and Dutch cached for book 274, and a German pen
+    /// holding `files` (name -> audio ID), scanned through the real picker path.
+    private func makeVariantPenModel(
+        serial: String, files: [(String, Int)]
+    ) async throws -> (model: AppModel, pen: URL) {
+        try writeFreshHostedCatalog(.de, files: [(274, "Wir_entdecken_die_Musik.gme")])
+        try writeFreshHostedCatalog(.fr, files: [(274, "A_la_decouverte_de_la_musique.gme")])
+        try writeFreshHostedCatalog(.nl, files: [(274, "Wij_ontdekken_de_muziek.gme")])
+        let model = makeModel(
+            args: ["--language", "en"],
+            preferences: InMemoryPreferences([PenSessionStore.catalogLanguagesKey: "de_DE"]),
+            bookmarkBridge: PathBookmarkBridge(),
+            transport: CatalogFixtureTransport(payloads: [:])
+        )
+        let pen = tempDir.appendingPathComponent("pen-\(serial)", isDirectory: true)
+        try FileManager.default.createDirectory(at: pen, withIntermediateDirectories: true)
+        try Self.makeTestTiptoiLog(serial: serial).write(to: pen.appendingPathComponent(".tiptoi.log"))
+        for (name, id) in files {
+            try InMemoryPenVolume.gme(productId: id, size: 128).write(to: pen.appendingPathComponent(name))
+        }
+        model.handlePickedPenFolder(pen)
+        try await waitUntil { model.capturePenTarget() != nil && !model.isScanningPen }
+        return (model, pen)
+    }
 
     private func waitUntil(timeout: TimeInterval = 5.0, condition: @escaping @MainActor () -> Bool) async throws {
         let deadline = Date().addingTimeInterval(timeout)
