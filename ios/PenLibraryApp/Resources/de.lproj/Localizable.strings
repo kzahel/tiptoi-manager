@@ -78,6 +78,11 @@
 "error_gme_file_is_incomplete" = "Die GME-Datei ist unvollständig.";
 "error_gme_header_is_incomplete" = "Der GME-Dateikopf ist unvollständig.";
 "error_gme_language_adaptation_failed" = "Dieses Buch konnte nicht an die Stiftsprache angepasst werden. Auf den Stift wurde nichts geschrieben.";
+"error_language_switch_backup_kept_1_s" = "%1$@ Die bisherige Sprache konnte nicht automatisch wieder auf den Stift übertragen werden. Ihre geprüfte Sicherung bleibt sicher auf diesem Smartphone; du kannst sie unter „Smartphone-Kopien“ wiederherstellen.";
+"error_language_switch_canceled_backup_kept" = "Abgebrochen, nachdem die bisherige Sprache vom Stift entfernt wurde. Ihre geprüfte Sicherung bleibt sicher auf diesem Smartphone; du kannst sie unter „Smartphone-Kopien“ wiederherstellen.";
+"error_language_switch_new_file_present_1_s_2_s" = "%1$@ %2$@ ist bereits auf dem Stift, deshalb wurde die bisherige Sprache nicht zurückübertragen (sonst wären beide auf dem Stift). Lies den Stift erneut ein, um ihn zu prüfen. Eine geprüfte Sicherung der bisherigen Sprache bleibt sicher auf diesem Smartphone unter „Smartphone-Kopien“.";
+"error_language_switch_restored_1_s" = "%1$@ Die bisherige Sprache wurde aus ihrer geprüften Smartphone-Sicherung wieder auf den Stift übertragen.";
+"error_language_switch_unavailable" = "Dieser Sprachwechsel ist nicht mehr möglich. Es wurde nichts geändert. Lies den Stift erneut ein und versuche es noch einmal.";
 "error_load_pen_profiles_successfully_before_changing_them" = "Lade die Stiftprofile vollständig, bevor du sie änderst.";
 "error_local_gme_too_large" = "Diese .gme-Datei überschreitet das Limit von 2 GB.";
 "error_missing_redirect_address" = "Die Weiterleitungsadresse fehlt.";
@@ -262,6 +267,8 @@
 "lib_add_local_photo" = "Lokales Foto als Cover hinzufügen";
 "lib_all_pens" = "Alle Stifte";
 "lib_audio_id" = "Audio-ID";
+"lib_audio_language" = "Audiosprache";
+"lib_audio_language_body" = "Dieses Buch gibt es in mehreren Sprachen. Wähle eine aus, um sie anzusehen.";
 "lib_backup_copy" = "Geprüfte Stiftsicherung";
 "lib_backup_saved" = "Sicherung auf dem Smartphone gespeichert";
 "lib_backup_saved_1_s_2_s" = "Gespeichert am %1$@ · %2$@";
@@ -306,6 +313,7 @@
 "lib_label_count_1_s_2_d" = "%1$@ (%2$ld)";
 "lib_language_adapted_1_s_2_s" = "Audio: %1$@ · Wird bei der Installation bei Bedarf angepasst, damit dein Stift (%2$@) es abspielen kann.";
 "lib_language_row_1_s_2_s" = "%1$@ (%2$@)";
+"lib_language_variant_on_pen_1_s" = "%1$@ · auf dem Stift";
 "lib_language_warning_1_s_2_s" = "Audio: %1$@ · Dein Stift (%2$@) ignoriert diese Datei möglicherweise. Schalte unter „Mehr“ die Option „Bücher in jeder Sprache abspielen“ ein, um sie bei der Installation anzupassen.";
 "lib_last_language" = "Lass mindestens eine Katalogsprache ausgewählt.";
 "lib_list_view" = "Listenansicht";
@@ -345,6 +353,12 @@
 "lib_saved_size_1_s" = "%1$@ auf diesem Smartphone";
 "lib_selected" = "Ausgewählt";
 "lib_shared_support" = "Gemeinsame Systemdatei – vor dem Entfernen geschützt";
+"lib_switch_adapted" = "Die neue Sprache wird bei der Installation angepasst, damit der Stift sie abspielen kann.";
+"lib_switch_confirm" = "Sprache wechseln";
+"lib_switch_confirm_body_1_s_2_s_3_s_4_s_5_s" = "1. %2$@ (%1$@) wird auf diesem Smartphone gesichert und geprüft.\n2. Die Datei wird von %3$@ entfernt.\n3. Die Fassung „%4$@“ (%5$@) wird installiert und durch Zurücklesen geprüft.\nDie Sicherung bleibt unter „Smartphone-Kopien“ auf diesem Smartphone. Schlägt die Installation fehl, versucht die App, sie wieder auf den Stift zu übertragen, wenn das sicher ist und genug Platz frei ist. Andernfalls – oder wenn du abbrichst – stellst du sie unter „Smartphone-Kopien“ wieder her.";
+"lib_switch_confirm_title_1_s" = "Auf %1$@ umstellen?";
+"lib_switch_notice_1_s_2_s_3_s" = "Die Sprachfassung „%1$@“ ist auf %2$@. Beim Wechseln wird davon eine geprüfte Sicherung auf diesem Smartphone gespeichert, die Datei vom Stift entfernt und die Fassung „%3$@“ installiert – so sind nie beide Sprachen gleichzeitig auf dem Stift.";
+"lib_switch_to_1_s" = "Auf %1$@ umstellen";
 "lib_transfer_only_note" = "Nur übertragen ist aktiv, daher werden neue Downloads nicht behalten. Ändere das unter Mehr.";
 "lib_unplugged_body" = "Merke ihn jetzt vor und installiere ihn mit einem Tippen, sobald du verbindest.";
 "lib_unplugged_body_1_s" = "Merke ihn jetzt vor und installiere ihn mit einem Tippen, sobald du %1$@ verbindest.";
@@ -411,6 +425,7 @@
 "msg_installed_and_verified_1_s_temporary_phone_copy_deleted" = "Installiert und geprüft: %1$@. Temporäre Smartphone-Kopie gelöscht.";
 "msg_installed_and_verified_phone_cleanup_failed_use_phone_storage" = "Installiert und geprüft · Bereinigung fehlgeschlagen; öffne Smartphone-Speicher";
 "msg_installed_and_verified_phone_download_deleted" = "Installiert und geprüft · Smartphone-Download gelöscht";
+"msg_language_switched_1_s" = "Sprache gewechselt: %1$@ wurde installiert und durch Zurücklesen geprüft. Eine geprüfte Sicherung der bisherigen Sprache liegt auf diesem Smartphone.";
 "msg_operation_failed_reconnect_and_try_again" = "Vorgang fehlgeschlagen. Verbinde den Stift erneut und versuche es noch einmal.";
 "msg_other_inventory_changes_were_observed_the_phone_backup_is_safe_scan" = "Weitere Inventaränderungen wurden erkannt. Die Smartphone-Sicherung ist erhalten. Lies den Stift erneut ein.";
 "msg_phone_backups_deleted" = "Smartphone-Sicherungen gelöscht.";
@@ -517,6 +532,7 @@
 "task_restore" = "Wiederherstellen";
 "task_saving_book_selection" = "Buchauswahl wird gespeichert";
 "task_saving_pen_selection" = "Stiftauswahl wird gespeichert";
+"task_switch_language" = "Sprache wechseln";
 "task_sync" = "Synchronisieren";
 "ui_1_connect_your_pen" = "1. Stift verbinden";
 "ui_1_d_files_2_s_3_d_downloads_needed_existing_pen_files_stay_in_place" = "Dateien: %1$ld · %2$@\nBenötigte Downloads: %3$ld. Vorhandene Stiftdateien bleiben erhalten.\n";

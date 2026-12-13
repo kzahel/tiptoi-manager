@@ -212,6 +212,13 @@ ignored by the German pen, and on-device D22 language-header adaptation allowed
 the German pen to play the French book cleanly.
 [Tap detection](../../gaps/missing-book-tap-detection-unproven.md) · [Pen storage & D22](pen-storage.md)
 
+On-device catalog defaults, silent background caching of inactive feeds,
+in-place per-book audio language switching on Title Details, and core-enforced
+two-language collision guards (backup-before-replace switch, Phone Storage
+restore, queued/auto-install, sync planning, and pre-rename staging) follow the
+shared contract in [Pen storage](pen-storage.md#per-book-language-switch-android-and-ios)
+and [Book metadata](book-metadata.md).
+
 ## Hardware invariants carried from Android
 
 Every iOS implementation must preserve the hard invariants in

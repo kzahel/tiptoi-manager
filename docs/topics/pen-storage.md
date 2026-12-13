@@ -99,12 +99,11 @@ title is still offered or auto-loaded. A narrowed entry whose own filename is
 already on the pen is never offered, because installing it would collide.
 With an unknown pen language, any file with the ID settles the request.
 
-## Per-book language switch (Android)
+## Per-book language switch (Android and iOS)
 
 Some books are published as one file per language under one audio ID (for
 example ID `274`: `Wir_entdecken_die_Musik.gme`, `A_la_decouverte_de_la_musique.gme`,
-`Wij_ontdekken_de_muziek.gme`). `CatalogLanguageVariants.forAudioId`
-(`UiDecisions.kt`) treats an audio ID as a **1-to-1 book** only when it appears in
+`Wij_ontdekken_de_muziek.gme`). `CatalogLanguageVariants.forAudioId` (`UiDecisions.kt`) and `CatalogLanguageVariants.variants` (`UiDecisions.swift`) treat an audio ID as a **1-to-1 book** only when it appears in
 two or more cached catalog languages, with exactly one entry per language and
 distinct filenames. Multi-file companion sets (figures, Wissen & Quizzen,
 Spielwelt bases) therefore never qualify, without hardcoded IDs. The shared
@@ -173,16 +172,27 @@ transfer (`BookTransfers.switchBookLanguage` → `PenStorageCore.switchLanguage`
    The pen is rescanned afterwards, a temporary download is deleted, and
    Transfer only also drops a cached copy it used.
 
-JVM evidence: `LanguageSwitchTest` (virtual USB: adapted install and backup
-bytes, step order, download/verification failure and collision rejection with
-an untouched pen, freed-space accounting, guarded rollback after a failed
-read-back, no rollback when the renamed new file already committed, through a
-stale connection guard or onto another mounted pen, a tight-pen rollback that
-doesn't fit, cancellation keeping the backup with an explaining message),
-`CatalogLanguageDefaultsTest` (per-feed companion counting, positive variant
-match only), `CatalogRefreshTest`, `TransferQueueTest` and
-`LibraryScreenModelTest` (no Restore backup beside another language, no switch
-for an unlisted same-ID file). No physical-pen run of the switch is recorded yet.
+JVM and iOS simulator/virtual-pen evidence:
+- Android JVM: `LanguageSwitchTest` (virtual USB: adapted install and backup
+  bytes, step order, download/verification failure and collision rejection with
+  an untouched pen, freed-space accounting, guarded rollback after a failed
+  read-back, no rollback when the renamed new file already committed, through a
+  stale connection guard or onto another mounted pen, a tight-pen rollback that
+  doesn't fit, cancellation keeping the backup with an explaining message),
+  `CatalogLanguageDefaultsTest` (per-feed companion counting, positive variant
+  match only), `CatalogRefreshTest`, `TransferQueueTest` and
+  `LibraryScreenModelTest` (no Restore backup beside another language, no switch
+  for an unlisted same-ID file).
+- iOS SwiftPM / simulator: `PenLibraryCoreUnitTests` (`CatalogLanguageVariants`
+  raw per-feed counting before merging, `defaultForLocale`, `adoptPenLanguageIfDefault`,
+  inactive background caching), `TransferQueueTests` (verified download/adapt
+  before delete, two `F_NOCACHE` reads, backup-before-delete, restore and
+  queued/sync/pre-rename collision refusal, post-delete backup message), and
+  `PenLibraryAppTests` (in-place variant switch, stale confirmation dismissal,
+  Phone Storage restore guard). On iOS, failed post-delete installs leave the
+  verified backup in Phone storage with a clear recovery message rather than
+  attempting automatic rollback.
+- No physical-pen run of the combined switch flow is recorded yet on either platform.
 
 ## Evidence
 

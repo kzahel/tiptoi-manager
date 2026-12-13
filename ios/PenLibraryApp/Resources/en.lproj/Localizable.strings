@@ -78,6 +78,11 @@
 "error_gme_file_is_incomplete" = "GME file is incomplete.";
 "error_gme_header_is_incomplete" = "GME header is incomplete.";
 "error_gme_language_adaptation_failed" = "This book could not be adapted for the pen’s language. Nothing was written to the pen.";
+"error_language_switch_backup_kept_1_s" = "%1$@ The previous language could not be put back on the pen automatically. Its verified backup stays safely on this phone; restore it from Phone copies.";
+"error_language_switch_canceled_backup_kept" = "Canceled after the previous language was removed from the pen. Its verified backup stays safely on this phone; restore it from Phone copies.";
+"error_language_switch_new_file_present_1_s_2_s" = "%1$@ %2$@ is already on the pen, so the previous language was not put back (the pen would hold both). Scan the pen to check it. A verified backup of the previous language stays safely on this phone in Phone copies.";
+"error_language_switch_restored_1_s" = "%1$@ The previous language was put back on the pen from its verified phone backup.";
+"error_language_switch_unavailable" = "This language switch is no longer possible. Nothing was changed. Scan the pen and try again.";
 "error_load_pen_profiles_successfully_before_changing_them" = "Load pen profiles successfully before changing them.";
 "error_local_gme_too_large" = "This .gme file exceeds the 2 GB limit.";
 "error_missing_redirect_address" = "Missing redirect address.";
@@ -262,6 +267,8 @@
 "lib_add_local_photo" = "Add local photo cover";
 "lib_all_pens" = "All pens";
 "lib_audio_id" = "Audio ID";
+"lib_audio_language" = "Audio language";
+"lib_audio_language_body" = "This book is published in several languages. Choose one to see it.";
 "lib_backup_copy" = "Verified pen backup";
 "lib_backup_saved" = "Phone backup saved";
 "lib_backup_saved_1_s_2_s" = "Saved %1$@ · %2$@";
@@ -306,6 +313,7 @@
 "lib_label_count_1_s_2_d" = "%1$@ (%2$ld)";
 "lib_language_adapted_1_s_2_s" = "%1$@ audio · Adapted on install if needed so your %2$@ pen can play it.";
 "lib_language_row_1_s_2_s" = "%1$@ (%2$@)";
+"lib_language_variant_on_pen_1_s" = "%1$@ · on the pen";
 "lib_language_warning_1_s_2_s" = "%1$@ audio may be ignored by your %2$@ pen. Turn on “Play books in any language” in More to adapt it on install.";
 "lib_last_language" = "Keep at least one catalog language selected.";
 "lib_list_view" = "List view";
@@ -345,6 +353,12 @@
 "lib_saved_size_1_s" = "%1$@ on this phone";
 "lib_selected" = "Selected";
 "lib_shared_support" = "Shared support file — protected from removal";
+"lib_switch_adapted" = "The new language is adapted during install so the pen can play it.";
+"lib_switch_confirm" = "Switch language";
+"lib_switch_confirm_body_1_s_2_s_3_s_4_s_5_s" = "1. %2$@ (%1$@) is backed up to this phone and verified.\n2. It is removed from %3$@.\n3. The %4$@ version (%5$@) is installed and read back.\nThe backup stays in Phone copies on this phone. If installing fails, the app tries to put it back on the pen when that is safe and there is enough space; otherwise, or if you cancel, restore it from Phone copies.";
+"lib_switch_confirm_title_1_s" = "Switch to %1$@?";
+"lib_switch_notice_1_s_2_s_3_s" = "The %1$@ version is on %2$@. Switching saves a verified backup of it on this phone, removes it from the pen and installs the %3$@ version, so the pen never holds both languages.";
+"lib_switch_to_1_s" = "Switch to %1$@";
 "lib_transfer_only_note" = "Transfer only is on, so new downloads aren’t kept. Change it in More.";
 "lib_unplugged_body" = "Queue it now and install it with one tap when you connect.";
 "lib_unplugged_body_1_s" = "Queue it now and install it with one tap when you connect %1$@.";
@@ -411,6 +425,7 @@
 "msg_installed_and_verified_1_s_temporary_phone_copy_deleted" = "Installed and verified: %1$@. Temporary phone copy deleted.";
 "msg_installed_and_verified_phone_cleanup_failed_use_phone_storage" = "Installed and verified · phone cleanup failed; use Phone storage";
 "msg_installed_and_verified_phone_download_deleted" = "Installed and verified · phone download deleted";
+"msg_language_switched_1_s" = "Language switched: %1$@ was installed and read back. A verified backup of the previous language is on this phone.";
 "msg_operation_failed_reconnect_and_try_again" = "Operation failed. Reconnect and try again.";
 "msg_other_inventory_changes_were_observed_the_phone_backup_is_safe_scan" = "Other inventory changes were observed. The phone backup is safe; scan again.";
 "msg_phone_backups_deleted" = "Phone backups deleted.";
@@ -517,6 +532,7 @@
 "task_restore" = "Restore";
 "task_saving_book_selection" = "Saving book selection";
 "task_saving_pen_selection" = "Saving pen selection";
+"task_switch_language" = "Switch language";
 "task_sync" = "Sync";
 "ui_1_connect_your_pen" = "1. Connect your pen";
 "ui_1_d_files_2_s_3_d_downloads_needed_existing_pen_files_stay_in_place" = "Files: %1$ld · %2$@\nDownloads needed: %3$ld. Existing pen files stay in place.\n";
