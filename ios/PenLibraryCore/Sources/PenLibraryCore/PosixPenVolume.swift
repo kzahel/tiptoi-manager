@@ -147,19 +147,64 @@ public final class PosixLocalStorageOps: LocalStorageOps, @unchecked Sendable {
 public final class PosixPenVolume: PenVolume, @unchecked Sendable {
     private final class PinnedDirectory: @unchecked Sendable {
         let fd: Int32
+        let revoked = LockedBox(false)
+        let closed = DispatchGroup()
+        #if canImport(Darwin)
+        // Mount and unmount wait for registration and close, including from foreground callers.
+        private static let watchQueue = DispatchQueue(
+            label: "PenLibraryCore.mount-watch",
+            qos: .userInteractive,
+            attributes: .concurrent
+        )
+        private var watcher: (any DispatchSourceFileSystemObject)?
+
+        func watchForRevocation(notify: @escaping @Sendable () -> Void) {
+            let source = DispatchSource.makeFileSystemObjectSource(
+                fileDescriptor: fd,
+                eventMask: [.revoke, .delete],
+                queue: Self.watchQueue
+            )
+            let fd = self.fd
+            let registered = DispatchSemaphore(value: 0)
+            let closed = self.closed
+            let revoked = self.revoked
+            source.setEventHandler {
+                let firstEvent = revoked.withLock { value in
+                    guard !value else { return false }
+                    value = true
+                    return true
+                }
+                // Run notifications off the watch queue so unmount can wait for the cancel handler.
+                if firstEvent { DispatchQueue.global().async(execute: notify) }
+            }
+            source.setRegistrationHandler { registered.signal() }
+            source.setCancelHandler {
+                _ = Darwin.close(fd)
+                closed.leave()
+            }
+            watcher = source
+            source.activate()
+            registered.wait()
+        }
+        #endif
 
         init(fd: Int32) {
             self.fd = fd
+            closed.enter()
         }
 
         deinit {
-            if fd >= 0 {
-                #if canImport(Darwin)
-                _ = Darwin.close(fd)
-                #elseif canImport(Glibc)
-                _ = Glibc.close(fd)
-                #endif
+            #if canImport(Darwin)
+            if let watcher {
+                // The cancel handler closes the descriptor after libdispatch stops watching it.
+                watcher.cancel()
+                return
             }
+            _ = Darwin.close(fd)
+            #elseif canImport(Glibc)
+            _ = Glibc.close(fd)
+            #endif
+            closed.leave()
         }
     }
 
@@ -192,6 +237,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
     }
 
     private struct State {
+        var onMountRevoked: (@Sendable (String) -> Void)?
         var mounts: [String: MountRecord] = [:]
         var docs: [String: DocRecord] = [:]
         var noCacheAttempts: Int = 0
@@ -299,6 +345,16 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         return "\(info.typeName) (flags=0x\(flagsHex), local=\(isLocal), removable=\(isRemovable))"
     }
 
+    /// Notifies the caller on a background queue when a pinned mount receives a vnode revoke or delete.
+    public var onMountRevoked: (@Sendable (String) -> Void)? {
+        get { state.withLock { $0.onMountRevoked } }
+        set { state.withLock { $0.onMountRevoked = newValue } }
+    }
+
+    public func isMountRevoked(treeId: String) -> Bool {
+        state.withLock { $0.mounts[treeId]?.dir?.revoked.withLock { $0 } ?? false }
+    }
+
     /// Registers and pins a mounted pen root directory under `treeId`. Re-mounting under the same `treeId`
     /// rotates the mount token and re-pins the directory descriptor so stale document IDs cannot match.
     public func mount(treeId: String, at rootURL: URL) {
@@ -308,6 +364,14 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         if let openErr { posixFailure("open(root)", code: openErr) }
         state.withLock { s in
             s.mounts[treeId] = MountRecord(token: token, rootURL: normalized, dir: dir, openErrno: openErr)
+            #if canImport(Darwin)
+            dir?.watchForRevocation { [weak self] in
+                let notify = self?.state.withLock { s in
+                    s.mounts[treeId]?.token == token ? s.onMountRevoked : nil
+                }
+                notify?(treeId)
+            }
+            #endif
         }
     }
 
@@ -317,7 +381,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
     public func isMountHealthy(treeId: String, expectedURL: URL? = nil) -> Bool {
         guard let mount = state.withLock({ $0.mounts[treeId] }),
               let dir = mount.dir,
-              dir.fd >= 0
+              !dir.revoked.withLock({ $0 })
         else {
             return false
         }
@@ -335,8 +399,11 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         else {
             return false
         }
-        // Confirm the pinned directory is still traversable (catches unmounted/stale USB volumes).
-        return (try? readDirectoryNames(dirfd: dir.fd, recordDiagnostic: false)) != nil
+        // Probe the same relative open used by inventory, without enumerating the directory.
+        let probe = openAtRetryingEINTR(dir.fd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard probe >= 0 else { return false }
+        _ = close(probe)
+        return !dir.revoked.withLock { $0 }
     }
 
     /// Returns the currently mounted token for `treeId`, if mounted.
@@ -357,14 +424,18 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
     /// (or unconditionally when `expectedToken == nil`), preventing a retired lease from
     /// unmounting a newer mount registered under the same `treeId`.
     public func unmount(treeId: String, ifTokenMatches expectedToken: String?) {
-        state.withLock { s in
+        let closed: DispatchGroup? = state.withLock { s in
             if let expectedToken, let current = s.mounts[treeId], current.token != expectedToken {
                 s.lastError = "unmount(identityMismatch)"
-                return
+                return nil
             }
-            s.mounts.removeValue(forKey: treeId)
+            let closed = s.mounts.removeValue(forKey: treeId)?.dir?.closed
             s.docs = s.docs.filter { $0.value.treeId != treeId }
+            return closed
         }
+        // Existing filesystem operations may still hold the directory. Wait outside the volume
+        // lock for the last reference and the source's cancel handler before ending its scope.
+        closed?.wait()
     }
 
     /// Queries volume total and available capacity using `URLResourceValues`
@@ -379,7 +450,9 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         dirfd: Int32?,
         onStatfsFailure: (Int32) -> Void = { _ in }
     ) -> VolumeCapacityReport {
-        let resourceValues = try? url.resourceValues(forKeys: [
+        var freshURL = url
+        freshURL.removeAllCachedResourceValues()
+        let resourceValues = try? freshURL.resourceValues(forKeys: [
             .volumeTotalCapacityKey,
             .volumeAvailableCapacityKey,
         ])
@@ -1297,24 +1370,17 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         }
     }
 
-    private func readDirectoryNames(dirfd: Int32, recordDiagnostic: Bool = true) throws -> [String] {
+    private func readDirectoryNames(dirfd: Int32) throws -> [String] {
         // Open an independent open file description for "." on the pinned dirfd so concurrent
         // directory scans never share a seek cursor or traverse paths from `/`.
         let scanFd = openAtRetryingEINTR(dirfd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard scanFd >= 0 else {
-            let err = errno
-            if recordDiagnostic {
-                throw posixFailure("openat(.)", code: err)
-            }
-            throw PosixVolumeError.posixFailure(operation: "openat(.)", code: err)
+            throw posixFailure("openat(.)", code: errno)
         }
         guard let dir = fdopendir(scanFd) else {
             let err = errno
             _ = close(scanFd)
-            if recordDiagnostic {
-                throw posixFailure("fdopendir", code: err)
-            }
-            throw PosixVolumeError.posixFailure(operation: "fdopendir", code: err)
+            throw posixFailure("fdopendir", code: err)
         }
         defer { _ = closedir(dir) }
 
@@ -1323,7 +1389,7 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
             errno = 0
             guard let direntPtr = readdir(dir) else {
                 let err = errno
-                if err != 0 && recordDiagnostic { posixFailure("readdir", code: err) }
+                if err != 0 { posixFailure("readdir", code: err) }
                 break
             }
             let name = withUnsafePointer(to: &direntPtr.pointee.d_name) { namePtr in

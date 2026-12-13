@@ -225,6 +225,53 @@ struct PosixPenVolumeTests {
         #expect(volume.readBackDiagnostics.lastError == expected)
     }
 
+    #if canImport(Darwin)
+    @Test func deletingMountedDirectoryNotifiesRevocation() throws {
+        let dir = try makeTempDir("posix-revoke")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let volume = PosixPenVolume()
+        let callback = DispatchSemaphore(value: 0)
+        let notifiedTree = LockedBox<String?>(nil)
+        volume.onMountRevoked = { treeId in
+            notifiedTree.withLock { $0 = treeId }
+            callback.signal()
+        }
+        volume.mount(treeId: "pen", at: dir)
+        #expect(volume.isMountHealthy(treeId: "pen"))
+
+        try FileManager.default.removeItem(at: dir)
+
+        #expect(callback.wait(timeout: .now() + 5) == .success)
+        #expect(notifiedTree.withLock { $0 } == "pen")
+        #expect(volume.isMountRevoked(treeId: "pen"))
+        #expect(!volume.isMountHealthy(treeId: "pen"))
+        volume.unmount(treeId: "pen")
+        #expect(volume.mountToken(for: "pen") == nil)
+    }
+
+    @Test func capacityDiscardsCachedSpaceAfterDeletingAFile() throws {
+        let dir = try makeTempDir("posix-cap-refresh")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let fixture = dir.appendingPathComponent("book.gme")
+        try Data(repeating: 7, count: 64 * 1024 * 1024).write(to: fixture)
+        do {
+            let file = try FileHandle(forWritingTo: fixture)
+            defer { try? file.close() }
+            try file.synchronize()
+        }
+
+        let keys: Set<URLResourceKey> = [.volumeTotalCapacityKey, .volumeAvailableCapacityKey]
+        let cached = try #require(try dir.resourceValues(forKeys: keys).volumeAvailableCapacity)
+        try FileManager.default.removeItem(at: fixture)
+
+        let report = PosixPenVolume.queryCapacity(at: dir)
+        let urlAvailable = try #require(report.urlAvailableBytes)
+        let statfsAvailable = try #require(report.statfsAvailableBytes)
+        #expect(urlAvailable > Int64(cached))
+        #expect(report.availableBytes == min(urlAvailable, statfsAvailable))
+    }
+    #endif
+
     @Test func capacityCrossChecksVolumeAvailableCapacityKeyAndStatfs() throws {
         let dir = try makeTempDir("posix-cap")
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -964,6 +1011,67 @@ struct PosixPenVolumeTests {
         #expect(bridge.activeCount(for: penBDir) == 0)
     }
 
+    @Test func reconnectEndsOldScopeBeforeResolvingAndMountingReplacement() throws {
+        let root = try makeTempDir("mount-registry-scope-order")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let penDir = root.appendingPathComponent("pen", isDirectory: true)
+        try FileManager.default.createDirectory(at: penDir, withIntermediateDirectories: false)
+
+        struct RecordingBridge: BookmarkPlatformBridge {
+            let volume: PosixPenVolume
+            let events = LockedBox<[String]>([])
+
+            func createBookmarkData(for url: URL) throws -> Data { Data(url.path.utf8) }
+
+            func resolveBookmarkData(_ data: Data) throws -> (url: URL, isStale: Bool) {
+                record("resolve")
+                return (URL(fileURLWithPath: String(decoding: data, as: UTF8.self)), false)
+            }
+
+            func startAccessing(_ url: URL) -> Bool {
+                record("start")
+                return true
+            }
+
+            func stopAccessing(_ url: URL) {
+                record("stop")
+            }
+
+            private func record(_ event: String) {
+                let mount = volume.mountToken(for: "pen") == nil ? "unmounted" : "mounted"
+                events.withLock { $0.append("\(event):\(mount)") }
+            }
+        }
+
+        let volume = PosixPenVolume()
+        let bridge = RecordingBridge(volume: volume)
+        let store = BookmarkStore(fileURL: root.appendingPathComponent("bookmarks.json"), bridge: bridge)
+        let registry = ActivePenMountRegistry(volume: volume)
+        defer { registry.retire() }
+        _ = try store.saveBookmark(for: penDir, id: "pen")
+        let first = try registry.prepareReconnectMount(treeId: "pen") { try store.resolve(id: "pen") }
+        let oldToken = try #require(volume.mountToken(for: "pen"))
+        #expect(first == .mountedFresh(mountToken: oldToken))
+        registry.promoteCurrent(treeId: "pen")
+
+        let healthy = try registry.prepareReconnectMount(treeId: "pen") { try store.resolve(id: "pen") }
+        #expect(healthy == .reusedHealthy)
+        #expect(bridge.events.withLock { $0 } == ["resolve:unmounted", "start:unmounted"])
+
+        let oldDir = root.appendingPathComponent("old-pen", isDirectory: true)
+        try FileManager.default.moveItem(at: penDir, to: oldDir)
+        try FileManager.default.createDirectory(at: penDir, withIntermediateDirectories: false)
+        let reconnect = try registry.prepareReconnectMount(treeId: "pen") { try store.resolve(id: "pen") }
+        let replacementToken = try #require(volume.mountToken(for: "pen"))
+        #expect(reconnect == .mountedFresh(mountToken: replacementToken))
+        #expect(oldToken != replacementToken)
+        #expect(volume.isMountHealthy(treeId: "pen"))
+        #expect(bridge.events.withLock { $0 } == [
+            "resolve:unmounted", "start:unmounted",
+            "stop:unmounted", "resolve:unmounted", "start:unmounted",
+        ])
+    }
+
     @Test func adoptMountedPreservesActiveLeasesAndPrepareReconnectAtomicallyDefersBusyUnhealthyMount() throws {
         let root = try makeTempDir("mount-registry-adopt-leases")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -1021,9 +1129,11 @@ struct PosixPenVolumeTests {
         try FileManager.default.createDirectory(at: penADir, withIntermediateDirectories: true)
         #expect(!volume.isMountHealthy(treeId: "pen-a", expectedURL: penADir))
 
-        // 3. prepareReconnectMount MUST atomically defer under lock while lease1 is active (ending the unused token).
-        let resolvedProbe = try bookmarks.resolve(id: "pen-a", requireSecurityScopedAccess: true)
-        #expect(registry.prepareReconnectMount(treeId: "pen-a", url: resolvedProbe.url, access: resolvedProbe.access) == .deferredBusy)
+        let busyOutcome = try registry.prepareReconnectMount(treeId: "pen-a") {
+            Issue.record("A leased stale mount must defer bookmark resolution")
+            return try bookmarks.resolve(id: "pen-a", requireSecurityScopedAccess: true)
+        }
+        #expect(busyOutcome == .deferredBusy)
         #expect(volume.mountToken(for: "pen-a") == token1)
         #expect(bridge.activeCount(for: penADir) == 1)
 

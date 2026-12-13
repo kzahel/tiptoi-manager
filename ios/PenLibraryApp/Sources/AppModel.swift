@@ -442,6 +442,14 @@ public final class AppModel {
         self.appliedCoverOverridesRevision = initialOverrides.revision
 
         bindObservers()
+        volume.onMountRevoked = { [weak self, weak registry] treeId in
+            guard registry?.currentTreeId == treeId else { return }
+            Task { @MainActor [weak self] in
+                guard let self, self.posixVolume.isMountRevoked(treeId: treeId) else { return }
+                self.deferredReconnectPending = true
+                self.retryDeferredReconnectIfReady()
+            }
+        }
         registry.setOnAllLeasesDrained { [weak self] in
             Task { @MainActor [weak self] in
                 self?.retryDeferredReconnectIfReady()
@@ -554,7 +562,7 @@ public final class AppModel {
                         self.connectErrorMessage = nil
                         self.penPath.removeAll { if case .connectWizard = $0 { return true }; return false }
                         self.showBanner(self.l10n.plural("msg_1_s_scanned_2_d_files", self.displayName(for: self.sessionState.viewedProfile), snapshot.files.count))
-                        self.enqueueAutoInstalls(autoPicks)
+                        self.handleScannedMount(treeId: snapshot.treeId, autoPicks: autoPicks)
                     }
                 } catch {
                     volumeRef.unmount(treeId: treeId)
@@ -568,6 +576,7 @@ public final class AppModel {
                         self.isScanningPen = false
                         self.connectNeedsRetry = true
                         self.connectErrorMessage = isMissingLog ? self.l10n.s("pen_not_a_pen") : msg
+                        self.retryDeferredReconnectIfReady()
                     }
                 }
             } catch {
@@ -581,6 +590,7 @@ public final class AppModel {
                     self.isScanningPen = false
                     self.connectNeedsRetry = true
                     self.connectErrorMessage = msg
+                    self.retryDeferredReconnectIfReady()
                 }
             }
         }
@@ -599,17 +609,12 @@ public final class AppModel {
             return
         }
 
-        // Serialize bookmark reconnect with active transfers: if a transfer is in flight for the
-        // currently connected pen, verify the existing mount is healthy and reuse it without
-        // rotating document IDs or dropping its security scope (or defer reconnect until drain).
-        if let activeTree = mountRegistry.currentTreeId,
-           (mountRegistry.hasActiveTransfers(for: activeTree) || transferQueue.state.value.isBusy) {
-            if posixVolume.isMountHealthy(treeId: activeTree) {
-                return
-            }
+        // Wait for admitted operations to finish before probing or replacing mounts.
+        guard !mountRegistry.hasActiveTransfers(), !transferQueue.state.value.isBusy else {
             deferredReconnectPending = true
             return
         }
+        deferredReconnectPending = false
 
         let bookmarksRef = bookmarks
         let volumeRef = posixVolume
@@ -624,66 +629,66 @@ public final class AppModel {
 
         isScanningPen = true
         bgQueue.async { [weak self] in
-            // Re-check transfer activity on background queue before touching mounts.
-            if let activeTree = registryRef.currentTreeId,
-               (registryRef.hasActiveTransfers(for: activeTree) || queueRef.state.value.isBusy) {
-                let healthy = volumeRef.isMountHealthy(treeId: activeTree)
+            guard !registryRef.hasActiveTransfers(), !queueRef.state.value.isBusy else {
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     self.isScanningPen = false
-                    if !healthy {
-                        self.deferredReconnectPending = true
-                        self.retryDeferredReconnectIfReady()
-                    }
+                    self.deferredReconnectPending = true
+                    self.retryDeferredReconnectIfReady()
                 }
                 return
             }
 
-            let available = bookmarksRef.resolveAvailableForReconnect(requireSecurityScopedAccess: false)
-            var matched: (resolved: ResolvedBookmark, snapshot: PenVolumeSnapshot, reusedExisting: Bool, mountToken: String?)?
+            var candidates = bookmarksRef.all.map(\.id)
+            if let activeTree = registryRef.currentTreeId,
+               let index = candidates.firstIndex(of: activeTree) {
+                candidates.remove(at: index)
+                candidates.insert(activeTree, at: 0)
+            }
+            var matched: (treeId: String, snapshot: PenVolumeSnapshot, reusedExisting: Bool, mountToken: String?)?
             var deferredDueToBusy = false
 
-            for (index, item) in available.enumerated() {
-                // Atomically check active leases & mount/reuse under ActivePenMountRegistry's lock
-                // so a transfer cannot acquire a lease between checking hasActiveTransfers and mounting.
-                let outcome = registryRef.prepareReconnectMount(treeId: item.id, url: item.url, access: item.access)
+            for treeId in candidates {
+                guard let outcome = try? registryRef.prepareReconnectMount(treeId: treeId, resolve: {
+                    try bookmarksRef.resolve(id: treeId)
+                }) else { continue }
+
+                let reusedExisting: Bool
+                let token: String?
                 switch outcome {
                 case .deferredBusy:
                     deferredDueToBusy = true
+                    continue
                 case .reusedHealthy:
-                    if let snapshot = try? storageRef.scanPen(treeId: item.id, details: true) {
-                        matched = (item, snapshot, true, volumeRef.mountToken(for: item.id))
-                        for remaining in available[(index + 1)...] {
-                            remaining.access.end()
-                        }
-                    }
-                case .mountedFresh(let token):
-                    if let snapshot = try? storageRef.scanPen(treeId: item.id, details: true) {
-                        matched = (item, snapshot, false, token ?? UUID().uuidString.lowercased())
-                        for remaining in available[(index + 1)...] {
-                            remaining.access.end()
-                        }
-                    } else {
-                        registryRef.retire(treeId: item.id)
-                    }
+                    reusedExisting = true
+                    token = volumeRef.mountToken(for: treeId)
+                case .mountedFresh(let mountToken):
+                    reusedExisting = false
+                    token = mountToken
                 }
-                if matched != nil {
-                    break
+
+                guard let snapshot = try? storageRef.scanPen(treeId: treeId, details: true) else {
+                    if !reusedExisting || !volumeRef.isMountHealthy(treeId: treeId) {
+                        registryRef.retire(treeId: treeId)
+                    }
+                    continue
                 }
+                matched = (treeId, snapshot, reusedExisting, token)
+                break
             }
 
             if let match = matched {
                 do {
                     guard !sessionRef.state.value.demoMode else {
                         if !match.reusedExisting {
-                            registryRef.retire(treeId: match.resolved.id)
+                            registryRef.retire(treeId: match.treeId)
                         }
                         Task { @MainActor [weak self] in
                             self?.isScanningPen = false
                         }
                         return
                     }
-                    registryRef.promoteCurrent(treeId: match.resolved.id)
+                    registryRef.promoteCurrent(treeId: match.treeId)
                     _ = try sessionRef.record(snapshot: match.snapshot, select: nil, mountToken: match.mountToken)
                     if !hadConnection {
                         statsRef.recordPenConnected(knownPenCount: sessionRef.knownProfiles.count)
@@ -694,14 +699,15 @@ public final class AppModel {
                         self.isScanningPen = false
                         self.connectNeedsRetry = false
                         self.connectErrorMessage = nil
-                        self.enqueueAutoInstalls(autoPicks)
+                        self.handleScannedMount(treeId: match.treeId, autoPicks: autoPicks)
                     }
                 } catch {
                     if !match.reusedExisting {
-                        registryRef.retire(treeId: match.resolved.id)
+                        registryRef.retire(treeId: match.treeId)
                     }
                     Task { @MainActor [weak self] in
                         self?.isScanningPen = false
+                        self?.retryDeferredReconnectIfReady()
                     }
                 }
             } else {
@@ -722,6 +728,7 @@ public final class AppModel {
                         self.mountRegistry.retire()
                         self.session.clearConnection(expectedConnectionId: existingConnId)
                     }
+                    self.deferredReconnectPending = false
                 }
             }
         }
@@ -735,6 +742,15 @@ public final class AppModel {
         guard !mountRegistry.hasActiveTransfers() else { return }
         deferredReconnectPending = false
         reconnectSavedBookmarks()
+    }
+
+    private func handleScannedMount(treeId: String, autoPicks: [AutoInstallPick]) {
+        if posixVolume.isMountRevoked(treeId: treeId) {
+            deferredReconnectPending = true
+        } else {
+            enqueueAutoInstalls(autoPicks)
+        }
+        retryDeferredReconnectIfReady()
     }
 
     private func enqueueAutoInstalls(_ picks: [AutoInstallPick]) {
@@ -1016,11 +1032,23 @@ public final class AppModel {
         return true
     }
 
+    private func canStartPenTransfer() -> Bool {
+        guard let treeId = sessionState.writablePen?.treeId else { return true }
+        guard posixVolume.isMountHealthy(treeId: treeId) else {
+            deferredReconnectPending = true
+            retryDeferredReconnectIfReady()
+            showBanner(l10n.s("error_the_pen_disconnected"), isError: true)
+            return false
+        }
+        return true
+    }
+
     public func putOnPen(entry: CatalogEntry, target: PenConfirmationTarget? = nil) {
         if sessionState.demoMode {
             showDemoReadOnlyNotice()
             return
         }
+        guard canStartPenTransfer() else { return }
         let resolvedTarget: PenConfirmationTarget
         if let target {
             guard isConfirmationTargetValid(target) else {
@@ -1104,6 +1132,7 @@ public final class AppModel {
             showDemoReadOnlyNotice()
             return false
         }
+        guard canStartPenTransfer() else { return false }
         let resolvedTarget: PenConfirmationTarget
         if let target {
             guard isConfirmationTargetValid(target), target.profileId == plan.profileId else {
@@ -1136,6 +1165,7 @@ public final class AppModel {
             showDemoReadOnlyNotice()
             return false
         }
+        guard canStartPenTransfer() else { return false }
         guard BookActions.removable(filename: file.name, id: file.id) else {
             showBanner(l10n.s("error_shared_support_files_cannot_be_removed_here"), isError: true)
             return false
@@ -1173,6 +1203,7 @@ public final class AppModel {
             showDemoReadOnlyNotice()
             return false
         }
+        guard canStartPenTransfer() else { return false }
         let resolvedTarget: PenConfirmationTarget
         if let target {
             guard isConfirmationTargetValid(target) else {
@@ -1472,6 +1503,7 @@ public final class AppModel {
             showDemoReadOnlyNotice()
             return false
         }
+        guard canStartPenTransfer() else { return false }
         guard let gme = inspected.gme else { return false }
         guard let target = inspected.confirmationTarget, isConfirmationTargetValid(target) else {
             showBanner(l10n.s("error_the_selected_pen_changed_review_the_destination_again"), isError: true)

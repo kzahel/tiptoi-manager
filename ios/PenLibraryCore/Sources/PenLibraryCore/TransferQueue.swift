@@ -1083,9 +1083,7 @@ public final class BookTransferCoordinator: @unchecked Sendable {
                         expectedConnectionEpoch: expectedConnectionEpoch
                     )
                 }
-                defer { self.rescanAfterWrite(selected: selected) }
-
-                let fresh = try self.storage.scanPen(treeId: selected.treeId)
+                let fresh = try self.storage.scanPen(treeId: selected.treeId, cancel: task.cancellation)
                 guard let activeProfileId = self.session.state.value.selectedProfileId else {
                     throw PenSessionError.destinationChanged
                 }
@@ -1113,6 +1111,7 @@ public final class BookTransferCoordinator: @unchecked Sendable {
                     throw BookTransferError.insufficientPenSpace
                 }
 
+                defer { self.rescanAfterWrite(selected: selected) }
                 var cleanupWarning = false
                 let retention = self.phone.state.value.audioRetention
                 let additions = current.additions
@@ -1563,7 +1562,7 @@ public final class BookTransferCoordinator: @unchecked Sendable {
         cancel: any CancellationCheck
     ) throws {
         try cancel.checkCancelled()
-        let fresh = try storage.scanPen(treeId: selected.treeId, details: false)
+        let fresh = try storage.scanPen(treeId: selected.treeId, details: false, cancel: cancel)
         guard fresh.identity.key == selected.identity.key,
               fresh.fingerprint == selected.fingerprint
         else {

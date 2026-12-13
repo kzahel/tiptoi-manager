@@ -2,6 +2,15 @@ import PenLibraryCore
 import PhotosUI
 import SwiftUI
 
+func titleDetailTransferHeading(action: TransferActionKind?, penName: String, l10n: L10n) -> String {
+    switch action {
+    case .remove: return l10n.f("ios_lib_removing_from_1_s", penName)
+    case .restore: return l10n.f("ios_lib_restoring_to_1_s", penName)
+    case .download: return l10n.s("ios_lib_downloading")
+    case .install, .installLocal, .sync, nil: return l10n.f("lib_installing_on_1_s", penName)
+    }
+}
+
 public struct TitleDetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.l10n) private var l10n
@@ -300,7 +309,7 @@ public struct TitleDetailView: View {
                     let item = activeTransfer.item
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(l10n.f("lib_installing_on_1_s", penName))
+                            Text(titleDetailTransferHeading(action: item.actionKind, penName: penName, l10n: l10n))
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(palette.onPrimaryContainer)
                             if let pos = activeTransfer.queuePosition {

@@ -251,45 +251,49 @@ public final class PenStorageCore: @unchecked Sendable {
     /// Scans the pen volume strictly read-only.
     /// When `details` is `true`, also queries `totalBytes` and `system/download.log` best-effort.
     /// Safety rescans inside transfers pass `details: false` to compare identity and inventory only.
-    public func scanPen(treeId: String, details: Bool = true) throws -> PenVolumeSnapshot {
+    public func scanPen(
+        treeId: String,
+        details: Bool = true,
+        cancel: any CancellationCheck = NoopCancellationCheck.none
+    ) throws -> PenVolumeSnapshot {
+        try cancel.checkCancelled()
         let entries = try volume.list(treeId: treeId)
+        try cancel.checkCancelled()
         let raw = try readMetadata(entries: entries)
         let identity = try PenIdentity.parse(raw)
         let fingerprint = PenIdentity.sessionFingerprint(raw)
 
-        let files: [PenVolumeFile] = entries
+        let files: [PenVolumeFile] = try entries
             .filter { $0.name.hasAsciiCaseInsensitiveSuffix(".gme") }
             .map { entry in
-                var id: Int? = nil
-                var problem: String? = nil
-                do {
-                    guard let reader = try volume.openRead(docId: entry.id, bypassCache: false) else {
-                        throw PenStorageError.readBackUnavailable
-                    }
+                try cancel.checkCancelled()
+                var id: Int?
+                if let reader = try? volume.openRead(docId: entry.id, bypassCache: false) {
                     defer { reader.close() }
                     var header = Data()
                     while header.count < GmeFormat.headerByteCount {
-                        guard let chunk = try reader.read(maxBytes: GmeFormat.headerByteCount - header.count),
+                        try cancel.checkCancelled()
+                        guard let chunk = try? reader.read(maxBytes: GmeFormat.headerByteCount - header.count),
                               !chunk.isEmpty
                         else { break }
                         header.append(chunk)
                     }
-                    id = try GmeFormat.productId(header: header)
-                } catch {
-                    problem = "unreadable_header"
+                    id = try? GmeFormat.productId(header: header)
                 }
                 return PenVolumeFile(
                     docId: entry.id,
                     name: entry.name,
                     size: entry.size,
                     id: id,
-                    problem: problem,
+                    problem: id == nil ? "unreadable_header" : nil,
                     modifiedAt: entry.modifiedAt
                 )
             }
             .sorted { $0.name.rootLowercased().utf16LessThan($1.name.rootLowercased()) }
 
+        try cancel.checkCancelled()
         let free = try volume.freeBytes(treeId: treeId, entries: entries)
+        try cancel.checkCancelled()
         if !details {
             return PenVolumeSnapshot(
                 treeId: treeId,
@@ -302,6 +306,7 @@ public final class PenStorageCore: @unchecked Sendable {
 
         let total = (try? volume.totalBytes(treeId: treeId, entries: entries)).flatMap { $0 > 0 ? $0 : nil }
         let tapData = try? volume.readSystemFile(treeId: treeId, relativePath: PendingTapRequests.downloadLogPath)
+        try cancel.checkCancelled()
         let taps = PendingTapRequests.parseDownloadLog(tapData)
 
         return PenVolumeSnapshot(
@@ -500,7 +505,7 @@ public final class PenStorageCore: @unchecked Sendable {
             throw PenStorageError.fileNotInScannedPen
         }
 
-        let fresh = try scanPen(treeId: snapshot.treeId, details: false)
+        let fresh = try scanPen(treeId: snapshot.treeId, details: false, cancel: cancel)
         guard fresh.identity.key == snapshot.identity.key,
               fresh.fingerprint == snapshot.fingerprint
         else {
@@ -627,7 +632,7 @@ public final class PenStorageCore: @unchecked Sendable {
 
         progress(PenStorageStage.recheckingPenFile, 0)
         try cancel.checkCancelled()
-        let current = try scanPen(treeId: snapshot.treeId, details: false)
+        let current = try scanPen(treeId: snapshot.treeId, details: false, cancel: cancel)
         guard current.fingerprint == snapshot.fingerprint,
               current.files.contains(where: { sameFile($0, target) })
         else {
@@ -717,7 +722,7 @@ public final class PenStorageCore: @unchecked Sendable {
             throw PenStorageError.unsafeFilename(filename)
         }
 
-        let fresh = try scanPen(treeId: snapshot.treeId, details: false)
+        let fresh = try scanPen(treeId: snapshot.treeId, details: false, cancel: cancel)
         guard fresh.identity.key == snapshot.identity.key,
               fresh.fingerprint == snapshot.fingerprint
         else {
@@ -800,7 +805,7 @@ public final class PenStorageCore: @unchecked Sendable {
         }
 
         if let uniqueProductId {
-            try checkUnusedProduct(in: try scanPen(treeId: snapshot.treeId, details: false), id: uniqueProductId)
+            try checkUnusedProduct(in: try scanPen(treeId: snapshot.treeId, details: false, cancel: cancel), id: uniqueProductId)
         }
 
         let currentDocs = try volume.list(treeId: snapshot.treeId)
@@ -819,7 +824,7 @@ public final class PenStorageCore: @unchecked Sendable {
             if requiredReserve != nil {
                 alternateExists = true
             } else {
-                let recheck = try scanPen(treeId: snapshot.treeId, details: false)
+                let recheck = try scanPen(treeId: snapshot.treeId, details: false, cancel: cancel)
                 guard recheck.fingerprint == snapshot.fingerprint else {
                     throw PenStorageError.penChangedDuringTransfer
                 }

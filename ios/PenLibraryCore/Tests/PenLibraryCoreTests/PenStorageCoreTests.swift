@@ -164,6 +164,73 @@ struct PenStorageCoreTests {
         #expect(scanned.files.last?.problem == "unreadable_header")
     }
 
+    @Test func scanCancelsMidHeaderAndClosesReader() throws {
+        final class CancellingReader: PenVolumeReader {
+            let base: any PenVolumeReader
+            let cancel: TransferCancelToken
+            let readCount: LockedBox<Int>
+            let wasClosed: LockedBox<Bool>
+            var usedNoCache: Bool { base.usedNoCache }
+
+            init(base: any PenVolumeReader, volume: ScanVolume) {
+                self.base = base
+                cancel = volume.cancel
+                readCount = volume.readCount
+                wasClosed = volume.wasClosed
+            }
+
+            func read(maxBytes: Int) throws -> Data? {
+                readCount.withLock { $0 += 1 }
+                let chunk = try base.read(maxBytes: min(maxBytes, 4))
+                cancel.cancel()
+                return chunk
+            }
+
+            func close() {
+                base.close()
+                wasClosed.withLock { $0 = true }
+            }
+        }
+
+        struct ScanVolume: PenVolume {
+            let base: InMemoryPenVolume
+            let bookId: String
+            let cancel = TransferCancelToken()
+            let readCount = LockedBox(0)
+            let wasClosed = LockedBox(false)
+
+            func list(treeId: String) throws -> [VolumeEntry] { try base.list(treeId: treeId) }
+
+            func openRead(docId: String, bypassCache: Bool) throws -> (any PenVolumeReader)? {
+                guard let reader = try base.openRead(docId: docId, bypassCache: bypassCache) else { return nil }
+                return docId == bookId ? CancellingReader(base: reader, volume: self) : reader
+            }
+
+            func freeBytes(treeId: String, entries: [VolumeEntry]) throws -> Int64? {
+                Issue.record("Cancellation should stop the scan before querying capacity")
+                return nil
+            }
+
+            func createTemp(treeId: String, name: String) throws -> VolumeEntry { fatalError("Read-only scan") }
+            func writeSynced(docId: String, writer: ((Data) throws -> Void) throws -> Void) throws {
+                fatalError("Read-only scan")
+            }
+            func rename(docId: String, newName: String) throws -> VolumeEntry? { fatalError("Read-only scan") }
+            func delete(docId: String) throws -> Bool { fatalError("Read-only scan") }
+        }
+
+        let h = try Harness()
+        defer { h.cleanup() }
+        let book = h.pen.put(name: Self.name, bytes: h.content)
+        let volume = ScanVolume(base: h.volume, bookId: book.id)
+        let core = PenStorageCore(volume: volume)
+        #expect(throws: TransferCancelledError.self) {
+            try core.scanPen(treeId: Self.tree, details: false, cancel: volume.cancel)
+        }
+        #expect(volume.readCount.withLock { $0 } == 1)
+        #expect(volume.wasClosed.withLock { $0 })
+    }
+
     @Test func scanReadsDownloadLogAndCapacityStrictlyReadOnly() throws {
         let h = try Harness()
         defer { h.cleanup() }

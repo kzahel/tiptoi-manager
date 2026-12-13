@@ -31,13 +31,25 @@ final class PenLibraryAppTests: XCTestCase {
             .write(to: tempDir.appendingPathComponent("catalog-v1-meta-de_DE.json"))
     }
 
-    private func makeModel(args: [String] = []) -> AppModel {
+    struct PathBookmarkBridge: BookmarkPlatformBridge, Sendable {
+        func createBookmarkData(for url: URL) throws -> Data { Data(url.path.utf8) }
+        func resolveBookmarkData(_ data: Data) throws -> (url: URL, isStale: Bool) {
+            (URL(fileURLWithPath: String(decoding: data, as: UTF8.self)), false)
+        }
+        func startAccessing(_: URL) -> Bool { true }
+        func stopAccessing(_: URL) {}
+    }
+
+    private func makeModel(
+        args: [String] = [],
+        bookmarkBridge: any BookmarkPlatformBridge = FoundationBookmarkBridge()
+    ) -> AppModel {
         let model = AppModel(
             storageRoot: tempDir,
             preferences: InMemoryPreferences(),
             transport: SecureHttpTransport(),
             executionHooks: NoopTransferExecutionHooks(),
-            bookmarkBridge: FoundationBookmarkBridge(),
+            bookmarkBridge: bookmarkBridge,
             processArguments: args
         )
         model.start()
@@ -70,6 +82,25 @@ final class PenLibraryAppTests: XCTestCase {
         XCTAssertEqual(en.plural("pen_tap_ambiguous", 42, 3), "The pen asked for audio ID 42, which matches 3 files. Pick the right one in the Library — it is never installed automatically.")
         XCTAssertEqual(en.plural("catalog_feeds_unavailable_1_s_2_d", "French", 1), "Couldn’t refresh the publisher catalog: French.")
         XCTAssertEqual(en.plural("catalog_feeds_unavailable_1_s_2_d", "French, Italian", 2), "Couldn’t refresh 2 publisher catalogs: French, Italian.")
+    }
+
+    func testTitleDetailTransferHeadingMatchesActionInEveryLocale() {
+        let expected: [(AppLanguage, [String])] = [
+            (.en, ["Removing from Pen 1...", "Restoring to Pen 1...", "Downloading...", "Installing on Pen 1…"]),
+            (.de, ["Wird von Pen 1 entfernt...", "Wird auf Pen 1 wiederhergestellt...", "Wird heruntergeladen...", "Wird auf Pen 1 installiert…"]),
+            (.fr, ["Suppression sur Pen 1...", "Restauration sur Pen 1...", "Téléchargement...", "Installation sur Pen 1…"]),
+            (.it, ["Rimozione da Pen 1...", "Ripristino su Pen 1...", "Download in corso...", "Installazione su Pen 1…"]),
+        ]
+        let actions: [TransferActionKind] = [.remove, .restore, .download, .install]
+        for (language, headings) in expected {
+            let l10n = L10n(language: language, mainBundle: Bundle(for: AppModel.self))
+            for (action, heading) in zip(actions, headings) {
+                XCTAssertEqual(titleDetailTransferHeading(action: action, penName: "Pen 1", l10n: l10n), heading)
+            }
+            for action: TransferActionKind? in [.installLocal, .sync, nil] {
+                XCTAssertEqual(titleDetailTransferHeading(action: action, penName: "Pen 1", l10n: l10n), headings[3])
+            }
+        }
     }
 
     func testFreshInstallDefaults() {
@@ -593,25 +624,60 @@ final class PenLibraryAppTests: XCTestCase {
 
     // MARK: - M4 Slice 3.3 Follow-Up Review Regression Tests
 
-    func testDeferredReconnectRetriesWhenPhoneOnlyTransferQueueDrains() async throws {
-        struct PathBookmarkBridge: BookmarkPlatformBridge, Sendable {
-            func createBookmarkData(for url: URL) throws -> Data { Data(url.path.utf8) }
-            func resolveBookmarkData(_ data: Data) throws -> (url: URL, isStale: Bool) {
-                (URL(fileURLWithPath: String(decoding: data, as: UTF8.self)), false)
-            }
-            func startAccessing(_: URL) -> Bool { true }
-            func stopAccessing(_: URL) {}
-        }
+    func testForegroundRevocationClearsConnectionAndAllowsBookmarkReconnect() async throws {
+        let model = makeModel(args: ["--language", "en"], bookmarkBridge: PathBookmarkBridge())
+        let penDir = tempDir.appendingPathComponent("usb-pen", isDirectory: true)
+        let log = Self.makeTestTiptoiLog(serial: "REVOKED-PEN-1")
+        try FileManager.default.createDirectory(at: penDir, withIntermediateDirectories: true)
+        try log.write(to: penDir.appendingPathComponent(".tiptoi.log"))
+        let saved = try model.bookmarks.saveBookmark(for: penDir)
+        model.reconnectSavedBookmarks()
+        try await waitUntil { model.sessionState.writablePen != nil && !model.isScanningPen }
+        let originalToken = try XCTUnwrap(model.posixVolume.mountToken(for: saved.id))
 
-        let model = AppModel(
-            storageRoot: tempDir,
-            preferences: InMemoryPreferences(),
-            transport: SecureHttpTransport(),
-            executionHooks: NoopTransferExecutionHooks(),
-            bookmarkBridge: PathBookmarkBridge(),
-            processArguments: ["--language", "en"]
-        )
-        model.start()
+        try FileManager.default.removeItem(at: penDir)
+        try await waitUntil {
+            model.sessionState.pen == nil && model.mountRegistry.currentTreeId == nil && !model.isScanningPen
+        }
+        XCTAssertNil(model.posixVolume.mountToken(for: saved.id))
+
+        try FileManager.default.createDirectory(at: penDir, withIntermediateDirectories: true)
+        try log.write(to: penDir.appendingPathComponent(".tiptoi.log"))
+        model.reconnectSavedBookmarks()
+        try await waitUntil { model.sessionState.writablePen != nil && !model.isScanningPen }
+        XCTAssertNotEqual(model.posixVolume.mountToken(for: saved.id), originalToken)
+        model.mountRegistry.retire()
+    }
+
+    func testTransferPreflightRecoversStaleMountBeforeEnqueuingRemoval() async throws {
+        let model = makeModel(args: ["--language", "en"], bookmarkBridge: PathBookmarkBridge())
+        let penDir = tempDir.appendingPathComponent("usb-pen", isDirectory: true)
+        let oldDir = tempDir.appendingPathComponent("usb-pen-old", isDirectory: true)
+        try FileManager.default.createDirectory(at: penDir, withIntermediateDirectories: true)
+        try Self.makeTestTiptoiLog(serial: "PREFLIGHT-PEN-1").write(to: penDir.appendingPathComponent(".tiptoi.log"))
+        try Self.makeTestGme(productId: 123).write(to: penDir.appendingPathComponent("Book.gme"))
+        _ = try model.bookmarks.saveBookmark(for: penDir)
+        model.reconnectSavedBookmarks()
+        try await waitUntil { model.sessionState.writablePen != nil && !model.isScanningPen }
+        let target = try XCTUnwrap(model.capturePenTarget())
+        let file = try XCTUnwrap(target.approvedSnapshot.files.first)
+
+        // A moved root gets no delete/revoke event. Transfer preflight must still catch it.
+        try FileManager.default.moveItem(at: penDir, to: oldDir)
+        try FileManager.default.copyItem(at: oldDir, to: penDir)
+        XCTAssertFalse(model.removeFromPen(file: file, target: target))
+        try await waitUntil {
+            model.sessionState.connectionEpoch != target.connectionEpoch && !model.isScanningPen
+        }
+        XCTAssertTrue(model.transferQueue.state.value.recent.isEmpty)
+        XCTAssertFalse(model.transferQueue.state.value.isBusy)
+        XCTAssertFalse(model.isConfirmationTargetValid(target))
+        XCTAssertEqual(model.sessionState.writablePen?.files.first?.name, file.name)
+        model.mountRegistry.retire()
+    }
+
+    func testDeferredReconnectRetriesWhenPhoneOnlyTransferQueueDrains() async throws {
+        let model = makeModel(args: ["--language", "en"], bookmarkBridge: PathBookmarkBridge())
 
         let penDir = tempDir.appendingPathComponent("usb-pen-reconnect", isDirectory: true)
         let movedOldDir = tempDir.appendingPathComponent("usb-pen-old", isDirectory: true)

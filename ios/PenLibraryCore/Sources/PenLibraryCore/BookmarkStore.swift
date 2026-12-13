@@ -236,7 +236,8 @@ public final class BookmarkStore: @unchecked Sendable {
 
     /// Attempts to resolve saved bookmarks in most-recent-first order for zero-tap auto-reconnect.
     /// Unmounted or temporarily unavailable bookmarks are skipped cleanly without deleting them,
-    /// so replugging a pen later can still reconnect without re-prompting.
+    /// so replugging a pen later can still reconnect without re-prompting. A registered mount
+    /// must use `ActivePenMountRegistry.prepareReconnectMount` to serialize scope replacement.
     public func resolveAvailableForReconnect(requireSecurityScopedAccess: Bool = false) -> [ResolvedBookmark] {
         ioLock.lock()
         defer { ioLock.unlock() }
@@ -392,103 +393,55 @@ public final class ActivePenMountRegistry: @unchecked Sendable {
         return volume.isMountHealthy(treeId: treeId, expectedURL: expectedURL)
     }
 
-    /// Atomically checks lease activity and prepares `treeId` for bookmark reconnect under the
-    /// registry lock so a transfer cannot acquire a lease on an unhealthy mount between checking
-    /// `hasActiveTransfers` and mounting a replacement.
-    /// Ownership of `access` is transferred to the registry (ended immediately on reuse or defer).
+    /// Reuses a healthy mount or tears down an idle stale mount before resolving its bookmark.
+    /// Keep the lease check, scope teardown, and replacement mount serialized so a retiring scope
+    /// cannot revoke a fresh userfsd mount at the same path.
     public func prepareReconnectMount(
         treeId: String,
-        url: URL,
-        access: SecurityScopedAccess?
-    ) -> ReconnectMountOutcome {
-        let normalized = url.standardizedFileURL
-        let (outcome, tokensToEnd): (ReconnectMountOutcome, [SecurityScopedAccess]) = state.withLock { s in
-            var tokens: [SecurityScopedAccess] = []
-            if var existing = s.entries[treeId],
-               volume.isMountHealthy(treeId: treeId, expectedURL: normalized) {
-                if existing.access == nil, let access {
-                    existing.access = access
-                } else if let access {
-                    tokens.append(access)
-                }
-                existing.retired = false
-                s.entries[treeId] = existing
-                return (.reusedHealthy, tokens)
+        resolve: () throws -> ResolvedBookmark
+    ) rethrows -> ReconnectMountOutcome {
+        try state.withLock { s in
+            if let existing = s.entries[treeId], !existing.retired,
+               volume.isMountHealthy(treeId: treeId, expectedURL: existing.url) {
+                return .reusedHealthy
             }
+            guard !hasActiveTransfersLocked(for: treeId, state: s) else { return .deferredBusy }
 
-            if hasActiveTransfersLocked(for: treeId, state: s) {
-                if let access {
-                    tokens.append(access)
-                }
-                return (.deferredBusy, tokens)
+            if s.currentTreeId == treeId { s.currentTreeId = nil }
+            if let stale = s.entries.removeValue(forKey: treeId) {
+                tearDown(stale)
             }
-
-            if let staleSame = s.entries.removeValue(forKey: treeId),
-               let oldAccess = staleSame.access {
-                tokens.append(oldAccess)
-            }
-            volume.mount(treeId: treeId, at: normalized)
-            let token = volume.mountToken(for: treeId)
-            s.entries[treeId] = MountEntry(
-                id: UUID(),
-                treeId: treeId,
-                mountToken: token,
-                url: normalized,
-                access: access,
-                inFlightCount: 0,
-                retired: false
-            )
-            return (.mountedFresh(mountToken: token), tokens)
+            let resolved = try resolve()
+            let entry = mount(treeId: treeId, url: resolved.url, access: resolved.access)
+            s.entries[treeId] = entry
+            return .mountedFresh(mountToken: entry.mountToken)
         }
-        for tok in tokensToEnd { tok.end() }
-        return outcome
     }
 
-    /// Promotes an already-prepared `treeId` to `currentTreeId`, retiring any previous active mount
-    /// (preserving active leases on the previous mount until they drain).
+    /// Promotes an already-prepared `treeId` to current, preserving leases on the previous mount.
     public func promoteCurrent(treeId: String) {
-        let (tokensToEnd, treesToUnmount): ([SecurityScopedAccess], [(treeId: String, token: String?)]) = state.withLock { s in
-            guard s.entries[treeId] != nil else { return ([], []) }
-            var tokens: [SecurityScopedAccess] = []
-            var trees: [(String, String?)] = []
-            if let prev = s.currentTreeId, prev != treeId {
-                let (t, u) = retireLocked(treeId: prev, state: &s)
-                tokens.append(contentsOf: t)
-                trees.append(contentsOf: u)
+        state.withLock { s in
+            guard s.entries[treeId] != nil else { return }
+            if let previous = s.currentTreeId, previous != treeId {
+                retireLocked(treeId: previous, state: &s)
             }
             s.currentTreeId = treeId
-            return (tokens, trees)
         }
-        for item in treesToUnmount {
-            volume.unmount(treeId: item.treeId, ifTokenMatches: item.token)
-        }
-        for tok in tokensToEnd { tok.end() }
     }
 
     /// Registers a `treeId` that the caller has already mounted on `volume` (e.g. immediately after
     /// probing a fresh bookmark) without rotating its `mountToken`, retiring any previous `currentTreeId`.
     /// If an existing entry for `treeId` still holds active leases, it is moved into pending-release
     /// retired storage so its lease count and security scope remain intact until its last lease releases.
-    public func adoptMounted(
-        treeId: String,
-        url: URL,
-        access: SecurityScopedAccess?
-    ) {
-        let normalized = url.standardizedFileURL
+    public func adoptMounted(treeId: String, url: URL, access: SecurityScopedAccess?) {
         let newToken = volume.mountToken(for: treeId)
-        let (tokensToEnd, treesToUnmount): ([SecurityScopedAccess], [(treeId: String, token: String?)]) = state.withLock { s in
-            var tokens: [SecurityScopedAccess] = []
-            var trees: [(String, String?)] = []
-            if let prev = s.currentTreeId, prev != treeId {
-                let (t, u) = retireLocked(treeId: prev, state: &s)
-                tokens.append(contentsOf: t)
-                trees.append(contentsOf: u)
+        state.withLock { s in
+            if let previous = s.currentTreeId, previous != treeId {
+                retireLocked(treeId: previous, state: &s)
             }
             if var staleSame = s.entries.removeValue(forKey: treeId) {
                 if staleSame.inFlightCount == 0 {
-                    if let oldAccess = staleSame.access {
-                        tokens.append(oldAccess)
-                    }
+                    staleSame.access?.end()
                 } else {
                     staleSame.retired = true
                     s.retiredEntries[staleSame.id] = staleSame
@@ -498,18 +451,13 @@ public final class ActivePenMountRegistry: @unchecked Sendable {
                 id: UUID(),
                 treeId: treeId,
                 mountToken: newToken,
-                url: normalized,
+                url: url.standardizedFileURL,
                 access: access,
                 inFlightCount: 0,
                 retired: false
             )
             s.currentTreeId = treeId
-            return (tokens, trees)
         }
-        for item in treesToUnmount {
-            volume.unmount(treeId: item.treeId, ifTokenMatches: item.token)
-        }
-        for tok in tokensToEnd { tok.end() }
     }
 
     /// Result of activating a pen folder mount.
@@ -534,80 +482,36 @@ public final class ActivePenMountRegistry: @unchecked Sendable {
     ) -> ActivationOutcome {
         let normalized = url.standardizedFileURL
 
-        enum Action {
-            case reused(endTokens: [SecurityScopedAccess], unmountTargets: [(treeId: String, token: String?)])
-            case deferred(endToken: SecurityScopedAccess?)
-            case mountFresh(endTokens: [SecurityScopedAccess], unmountTargets: [(treeId: String, token: String?)])
-        }
-
-        let action: Action = state.withLock { s in
-            // 1. Check if `treeId` is already mounted and healthy at `normalized`.
+        return state.withLock { s in
             if var existing = s.entries[treeId],
                volume.isMountHealthy(treeId: treeId, expectedURL: normalized) {
-                var tokensToEnd: [SecurityScopedAccess] = []
-                var treesToUnmount: [(String, String?)] = []
-                if existing.access == nil, let access {
+                if existing.access == nil {
                     existing.access = access
-                } else if let access {
-                    // Duplicate security scope for the already-active healthy mount; release immediately.
-                    tokensToEnd.append(access)
+                } else {
+                    access?.end()
                 }
                 existing.retired = false
                 s.entries[treeId] = existing
-
-                if let prev = s.currentTreeId, prev != treeId {
-                    let (t, u) = retireLocked(treeId: prev, state: &s)
-                    tokensToEnd.append(contentsOf: t)
-                    treesToUnmount.append(contentsOf: u)
+                if let previous = s.currentTreeId, previous != treeId {
+                    retireLocked(treeId: previous, state: &s)
                 }
                 s.currentTreeId = treeId
-                return .reused(endTokens: tokensToEnd, unmountTargets: treesToUnmount)
+                return .reusedHealthyMount
             }
 
-            // 2. Same treeId is unhealthy, but still has active transfers -> defer remount!
-            if hasActiveTransfersLocked(for: treeId, state: s) {
-                return .deferred(endToken: access)
+            guard !hasActiveTransfersLocked(for: treeId, state: s) else {
+                access?.end()
+                return .deferredBusySameTree
             }
 
-            // 3. Fresh mount: retire previous active tree (and any stale idle entry for treeId).
-            var tokensToEnd: [SecurityScopedAccess] = []
-            var treesToUnmount: [(String, String?)] = []
-            if let prev = s.currentTreeId, prev != treeId {
-                let (t, u) = retireLocked(treeId: prev, state: &s)
-                tokensToEnd.append(contentsOf: t)
-                treesToUnmount.append(contentsOf: u)
+            if let previous = s.currentTreeId, previous != treeId {
+                retireLocked(treeId: previous, state: &s)
             }
-            if let staleSame = s.entries.removeValue(forKey: treeId) {
-                if let oldAccess = staleSame.access {
-                    tokensToEnd.append(oldAccess)
-                }
+            if let stale = s.entries.removeValue(forKey: treeId) {
+                tearDown(stale)
             }
-            volume.mount(treeId: treeId, at: normalized)
-            let token = volume.mountToken(for: treeId)
-            s.entries[treeId] = MountEntry(
-                id: UUID(),
-                treeId: treeId,
-                mountToken: token,
-                url: normalized,
-                access: access,
-                inFlightCount: 0,
-                retired: false
-            )
+            s.entries[treeId] = mount(treeId: treeId, url: normalized, access: access)
             s.currentTreeId = treeId
-            return .mountFresh(endTokens: tokensToEnd, unmountTargets: treesToUnmount)
-        }
-
-        switch action {
-        case let .reused(endTokens, unmountTargets):
-            for item in unmountTargets { volume.unmount(treeId: item.treeId, ifTokenMatches: item.token) }
-            for tok in endTokens { tok.end() }
-            return .reusedHealthyMount
-        case let .deferred(endToken):
-            endToken?.end()
-            return .deferredBusySameTree
-        case let .mountFresh(endTokens, unmountTargets):
-            for item in unmountTargets { volume.unmount(treeId: item.treeId, ifTokenMatches: item.token) }
-            for tok in endTokens { tok.end() }
             return .mountedFresh
         }
     }
@@ -616,30 +520,17 @@ public final class ActivePenMountRegistry: @unchecked Sendable {
     /// Idle mounts are unmounted and their `SecurityScopedAccess` ended immediately;
     /// mounts with active transfer leases remain alive until those leases release.
     public func retire(treeId: String? = nil) {
-        let (tokensToEnd, treesToUnmount): ([SecurityScopedAccess], [(treeId: String, token: String?)]) = state.withLock { s in
-            var tokens: [SecurityScopedAccess] = []
-            var trees: [(String, String?)] = []
-            let targets: [String]
+        state.withLock { s in
             if let treeId {
-                targets = [treeId]
-                if s.currentTreeId == treeId {
-                    s.currentTreeId = nil
-                }
+                if s.currentTreeId == treeId { s.currentTreeId = nil }
+                retireLocked(treeId: treeId, state: &s)
             } else {
-                targets = Array(s.entries.keys)
                 s.currentTreeId = nil
+                for target in Array(s.entries.keys) {
+                    retireLocked(treeId: target, state: &s)
+                }
             }
-            for target in targets {
-                let (t, u) = retireLocked(treeId: target, state: &s)
-                tokens.append(contentsOf: t)
-                trees.append(contentsOf: u)
-            }
-            return (tokens, trees)
         }
-        for item in treesToUnmount {
-            volume.unmount(treeId: item.treeId, ifTokenMatches: item.token)
-        }
-        for tok in tokensToEnd { tok.end() }
     }
 
     /// Acquires a reference-counted transfer lease for `treeId`, keeping its pinned `dirfd` and
@@ -660,41 +551,29 @@ public final class ActivePenMountRegistry: @unchecked Sendable {
     }
 
     private func releaseLease(entryId: UUID, treeId: String) {
-        let (tokenToEnd, unmountTarget, allDrained): (SecurityScopedAccess?, (treeId: String, token: String?)?, Bool) = state.withLock { s in
-            var tok: SecurityScopedAccess? = nil
-            var unmount: (String, String?)? = nil
-
+        let allDrained = state.withLock { s in
             if var entry = s.entries[treeId], entry.id == entryId {
-                entry.inFlightCount = max(0, entry.inFlightCount - 1)
+                entry.inFlightCount -= 1
                 if entry.inFlightCount == 0 && entry.retired {
                     s.entries.removeValue(forKey: treeId)
-                    tok = entry.access
-                    unmount = (treeId, entry.mountToken)
+                    tearDown(entry)
                 } else {
                     s.entries[treeId] = entry
                 }
             } else if var retired = s.retiredEntries[entryId] {
-                retired.inFlightCount = max(0, retired.inFlightCount - 1)
+                retired.inFlightCount -= 1
                 if retired.inFlightCount == 0 {
                     s.retiredEntries.removeValue(forKey: entryId)
-                    tok = retired.access
-                    if s.entries[retired.treeId] == nil {
-                        unmount = (retired.treeId, retired.mountToken)
-                    }
+                    retired.access?.end()
                 } else {
                     s.retiredEntries[entryId] = retired
                 }
             } else {
-                return (nil, nil, false)
+                return false
             }
 
-            let drained = !hasActiveTransfersLocked(for: nil, state: s)
-            return (tok, unmount, drained)
+            return !hasActiveTransfersLocked(for: nil, state: s)
         }
-        if let target = unmountTarget {
-            volume.unmount(treeId: target.treeId, ifTokenMatches: target.token)
-        }
-        tokenToEnd?.end()
         if allDrained {
             onAllLeasesDrained.withLock { $0 }?()
         }
@@ -713,15 +592,32 @@ public final class ActivePenMountRegistry: @unchecked Sendable {
         return s.retiredEntries.values.contains(where: { $0.inFlightCount > 0 })
     }
 
-    private func retireLocked(treeId: String, state s: inout State) -> ([SecurityScopedAccess], [(treeId: String, token: String?)]) {
-        guard var entry = s.entries[treeId] else { return ([], []) }
-        entry.retired = true
+    private func retireLocked(treeId: String, state s: inout State) {
+        guard var entry = s.entries[treeId] else { return }
         if entry.inFlightCount == 0 {
             s.entries.removeValue(forKey: treeId)
-            return (entry.access.map { [$0] } ?? [], [(treeId, entry.mountToken)])
+            tearDown(entry)
         } else {
+            entry.retired = true
             s.entries[treeId] = entry
-            return ([], [])
         }
+    }
+
+    private func tearDown(_ entry: MountEntry) {
+        volume.unmount(treeId: entry.treeId, ifTokenMatches: entry.mountToken)
+        entry.access?.end()
+    }
+
+    private func mount(treeId: String, url: URL, access: SecurityScopedAccess?) -> MountEntry {
+        volume.mount(treeId: treeId, at: url)
+        return MountEntry(
+            id: UUID(),
+            treeId: treeId,
+            mountToken: volume.mountToken(for: treeId),
+            url: url.standardizedFileURL,
+            access: access,
+            inFlightCount: 0,
+            retired: false
+        )
     }
 }

@@ -181,6 +181,9 @@
 "ios_help_setup_3" = "Browse the Library and tap Put on pen. Every file is written to a temporary name, read back from USB with SHA-256 verification, and never overwrites existing files.";
 "ios_help_version_1_s" = "Version %1$@";
 "ios_language_system" = "System language";
+"ios_lib_downloading" = "Downloading...";
+"ios_lib_removing_from_1_s" = "Removing from %1$@...";
+"ios_lib_restoring_to_1_s" = "Restoring to %1$@...";
 "ios_library_search_placeholder" = "Search titles, series, or audio ID";
 "ios_load_catalog" = "Load catalog";
 "ios_local_gme_choose" = "Choose .gme file";

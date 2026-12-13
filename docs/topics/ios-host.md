@@ -178,6 +178,28 @@ device:
   physical audio playback on the pen, optional USB-C iPhone/iPad confirmation,
   second-pen multi-pen flows, and TestFlight / App Store release provenance.
 
+## Foreground USB recovery (2026-12-13)
+
+A fourth-generation pen unplugged while Pen Library stayed foregrounded could
+leave a stale `lifs` mount that failed with `openat(.): errno 20`. Reopening
+the same bookmark before ending the old security scope could also leave the
+next transfer stuck at Preparing. The app watches the pinned directory for
+Darwin vnode revoke and delete events and checks mount health before admitting
+pen transfers. When no transfer lease is active, reconnect closes the stale
+directory descriptor and ends its scope before resolving the bookmark and
+opening a replacement. A healthy mount keeps its existing scope and token.
+The transfer's inventory scan checks cancellation between GME header reads.
+
+Capacity queries clear the URL's cached resource values before reading total
+and available bytes and cross-check the result with `statfs`. In the physical
+run, the cached available value stayed at 992.9 MB after removal of a 58.8 MB
+book until a cold relaunch showed 1.05 GB free.
+
+The same run confirmed a fourth-generation pen recorded a tapped missing book
+in `system/download.log` and iOS read the ID live over `lifs`. It also found
+that a German-configured pen silently ignored a French-tagged GME.
+[Tap detection](../../gaps/missing-book-tap-detection-unproven.md) · [GME language mismatch](../../gaps/pen-language-mismatch-and-gme-adaptation.md)
+
 ## Hardware invariants carried from Android
 
 Every iOS implementation must preserve the hard invariants in

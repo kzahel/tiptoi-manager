@@ -181,6 +181,9 @@
 "ios_help_setup_3" = "Durchstöbere die Bibliothek und tippe auf „Auf den Stift“. Jede Datei wird zuerst temporär geschrieben, per SHA-256 direkt vom Stift zurückgelesen und überschreibt niemals vorhandene Dateien.";
 "ios_help_version_1_s" = "Version %1$@";
 "ios_language_system" = "Systemsprache";
+"ios_lib_downloading" = "Wird heruntergeladen...";
+"ios_lib_removing_from_1_s" = "Wird von %1$@ entfernt...";
+"ios_lib_restoring_to_1_s" = "Wird auf %1$@ wiederhergestellt...";
 "ios_library_search_placeholder" = "Titel, Reihe oder Audio-ID suchen";
 "ios_load_catalog" = "Katalog laden";
 "ios_local_gme_choose" = ".gme-Datei wählen";
