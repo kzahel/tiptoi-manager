@@ -22,6 +22,15 @@
         "many",
         "other"
       ]
+    },
+    "ru": {
+      "catalog": "android/app/src/main/res/values-ru/strings.xml",
+      "quantities": [
+        "one",
+        "few",
+        "many",
+        "other"
+      ]
     }
   },
   "schemaVersion": 1
