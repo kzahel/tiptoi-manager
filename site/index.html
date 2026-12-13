@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Load tiptoi book audio onto your pen over USB, directly from an Android phone.">
-  <title>Pen Library for tiptoi | Install books from Android</title>
+  <meta name="description" content="Load tiptoi book audio onto your pen over USB, directly from an Android phone, iPhone or iPad. Books in German, French, Dutch, Italian and Russian.">
+  <title>Pen Library for tiptoi | Install books from your phone</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="alternate" hreflang="de" href="https://kzahel.github.io/tiptoi-manager/de/">
   <link rel="alternate" hreflang="en" href="https://kzahel.github.io/tiptoi-manager/">
@@ -17,21 +17,25 @@
   <main>
     <section class="hero">
       <h1>New tiptoi book?<br>Load it from your phone.</h1>
-      <p>Find the audio and send it to your tiptoi pen over USB. Use your Android phone, a USB data cable and an adapter if needed.</p>
+      <p>Find the audio and send it to your tiptoi pen over USB. Use your Android phone, a USB data cable and an adapter if needed. Browse books in German, French, Dutch, Italian and Russian.</p>
       <a class="button" href="https://play.google.com/store/apps/details?id=io.github.kzahel.tiptoimanager">Get it on Google Play</a>
+      <p>An iPhone and iPad version is being prepared for the App Store.</p>
     </section>
     <section aria-labelledby="steps">
       <h2 id="steps">From phone to pen in three steps</h2>
       <ol>
-        <li><strong>Connect the pen.</strong> Plug the pen directly into your phone. Open Pen Library, tap <em>Connect a pen</em>, and grant Android access to the pen’s top-level folder.</li>
-        <li><strong>Find your book.</strong> Open <em>Browse books</em> and search the German catalog for the title. Pick the edition that matches your book and download its audio.</li>
+        <li><strong>Connect the pen.</strong> Plug the pen directly into your phone with a USB data cable. Open Pen Library, tap <em>Connect your pen</em>, and grant access to the pen’s top-level folder.</li>
+        <li><strong>Find your book.</strong> Open the <em>Library</em> and search the German, French, Dutch, Italian or Russian catalog for the title. Pick the edition that matches your book and download its audio.</li>
         <li><strong>Install and try the book.</strong> Open the downloaded book and tap <em>Install on pen</em>. Keep the app open and the pen connected until the transfer is verified. Unplug it and tap your book with the pen.</li>
       </ol>
     </section>
     <section aria-labelledby="compatibility">
       <h2 id="compatibility">Will my pen work?</h2>
-      <p>You need Android 8 or later, USB storage support (OTG) and a pen that shows up as a USB drive. Pen Library has been tested with a fourth-generation pen. Use the pen’s USB data cable with a suitable adapter if needed.</p>
-      <details><summary>Android can’t see the pen</summary><p>Check that the cable supports data. Connect the pen directly to the phone, without the charging dock. Try another data cable or adapter. When Android asks for access, select the pen drive’s top-level folder.</p></details>
+      <p>On Android you need Android 8 or later, USB storage support (OTG) and a pen that shows up as a USB drive. Pen Library has been tested with a fourth-generation pen. Use a direct USB data cable or a simple single-port adapter. Avoid unpowered multi-port USB hubs: they often can’t supply enough power for the pen.</p>
+      <p>On iPhone and iPad (iOS 17 or later), use a direct USB-C data cable or a single-port USB-C to USB-A adapter. With a Lightning iPhone or iPad, use Apple’s Lightning to USB 3 Camera Adapter with a charger connected to it; without that power, iOS reports that the pen needs too much power.</p>
+      <details><summary>My phone can’t see the pen</summary><p>Check that the cable supports data. Connect the pen directly to the phone, without the charging dock or a multi-port hub. Try another data cable or adapter. When asked for access, select the pen drive’s top-level folder.</p></details>
+      <details><summary>Which languages are supported?</summary><p>The app speaks English, German, French, Italian, Dutch and Russian. Book catalogs are available in German, French, Dutch, Italian and Russian; choose which ones to browse in the Library. The app language and the book audio language are separate.</p></details>
+      <details><summary>Can I switch a book’s language or play books from other languages?</summary><p>Yes. When a book is published in several languages, pick another <em>Audio language</em> in its details and switch. Pen Library first saves a verified backup of the old version on your phone, so the pen never holds both. Some pens ignore audio made for another language. With <em>Play books in any language</em> (on by default, in <em>More</em>), the app adapts the file on your phone while installing it, so your pen can play it. Your downloaded copy and the pen’s firmware are not changed.</p></details>
       <details><summary>Can I use it offline?</summary><p>Use an internet connection to download audio. Keep the download on the phone to install it later offline. Choose <em>Transfer only</em> in <em>Phone storage</em> to download and install in one step with a temporary copy.</p></details>
       <details><summary>Can I manage more than one pen?</summary><p>Connect each pen and give it a name. Pen Library stores its last-seen inventory on the phone. You can save a selection of books for your family and review which titles to add to each connected pen.</p></details>
       <details><summary>Can I free up space on the pen?</summary><p>Remove a book from its detail screen. Pen Library verifies a backup on your phone first. Use Downloads to restore that copy offline. Uninstalling the app or clearing its data erases local downloads and backups.</p></details>

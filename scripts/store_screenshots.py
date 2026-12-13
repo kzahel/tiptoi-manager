@@ -42,7 +42,7 @@ LOCALES = {
         'resources': 'values',
         'captions': (
             ('Connect your pen by USB', 'The guide shows the one button to tap'),
-            ('Find the right book', 'Browse covers or search the German catalog'),
+            ('Find the right book', 'Browse covers or search across 5 catalogs'),
             ('Put a book on the pen', 'One tap downloads, verifies and installs it'),
             ('See what is on your pen', 'Free space and installed titles at a glance'),
             ('Light or dark', 'Follows your phone or your own choice'),
@@ -62,7 +62,7 @@ LOCALES = {
         'resources': 'values-fr',
         'captions': (
             ('Branchez le stylet en USB', 'Le guide montre le bouton à toucher'),
-            ('Trouvez le bon livre', 'Couvertures et catalogue allemand'),
+            ('Trouvez le bon livre', 'Couvertures et 5 catalogues de livres'),
             ('Un livre sur le stylet', 'Téléchargé, vérifié et installé en un geste'),
             ('Votre stylet d’un coup d’œil', 'Espace libre et titres installés'),
             ('Clair ou sombre', 'Comme le téléphone ou selon votre choix'),
@@ -72,10 +72,30 @@ LOCALES = {
         'resources': 'values-it',
         'captions': (
             ('Collega la penna via USB', 'La guida indica il pulsante da toccare'),
-            ('Trova il libro giusto', 'Copertine e catalogo tedesco'),
+            ('Trova il libro giusto', 'Copertine e 5 cataloghi di libri'),
             ('Un libro sulla penna', 'Scaricato, verificato e installato con un tocco'),
             ('La penna a colpo d’occhio', 'Spazio libero e titoli installati'),
             ('Chiaro o scuro', 'Come il telefono o a tua scelta'),
+        ),
+    },
+    'nl-NL': {
+        'resources': 'values-nl',
+        'captions': (
+            ('Verbind je pen via USB', 'De gids toont op welke knop je tikt'),
+            ('Vind het juiste boek', 'Covers bekijken of zoeken in 5 catalogi'),
+            ('Een boek op de pen zetten', 'Eén tik downloadt, controleert en installeert'),
+            ('Zie wat er op je pen staat', 'Vrije ruimte en geïnstalleerde titels'),
+            ('Licht of donker', 'Zoals je telefoon of naar eigen keuze'),
+        ),
+    },
+    'ru-RU': {
+        'resources': 'values-ru',
+        'captions': (
+            ('Подключите ручку по USB', 'Подсказка покажет, какую кнопку нажать'),
+            ('Найдите нужную книгу', 'Обложки и поиск по 5 каталогам книг'),
+            ('Книга на ручке', 'Одно касание: загрузка, проверка, установка'),
+            ('Всё о ручке с первого взгляда', 'Свободное место и установленные книги'),
+            ('Светлая или тёмная', 'Как на телефоне или на ваш выбор'),
         ),
     },
 }

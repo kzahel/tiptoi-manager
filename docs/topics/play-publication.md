@@ -158,16 +158,32 @@ Keep recovery material and account identifiers in private publisher inventory.
 - The app has no login. Open **More → Demo mode** for the public read-only
   sample library.
 - Real transfers need compatible USB mass-storage hardware and a data cable.
-- The publisher catalog and its audio are German. The UI supports English,
-  German, French and Italian.
+  The app recommends a direct data cable or a simple single-port adapter and
+  warns against unpowered multi-port hubs.
+- From 0.5.0 the UI supports English, German, French, Italian, Dutch and
+  Russian. Book catalogs cover German, French, Dutch, Italian and Russian.
+  Read-only public catalog metadata comes from the
+  [D21](../decisions.md) index at `tiptoi.graehlarts.com` (no user or pen
+  identifiers, accounts or analytics). If the hosted German catalog fails,
+  the app falls back to the anonymous Ravensburger German catalog. Audio,
+  covers and product details always come directly from Ravensburger.
+- Title Details can switch a book's audio language: the app saves a verified
+  phone backup of the installed edition, removes it, then installs the other
+  edition, so the pen never holds both. With **Play books in any language**
+  (default on), [D22](../decisions.md) adapts the `.gme` header language
+  locally on the phone during install when the pen's language differs. Phone
+  downloads, backups, `.tiptoi.log` and pen firmware are never modified.
 - The Compose build was exercised end-to-end on a physical Pixel 9 (Android 17)
   with a fourth-generation pen (auto-reconnect, verified-backup removal,
-  `system/download.log` 1-tap and hands-free auto-load, and playback). Additional
-  pen generations and a second pen remain open. [Acceptance ledger](../acceptance.md)
+  `system/download.log` 1-tap and hands-free auto-load, and playback). On a
+  physical Pixel 7a with a German fourth-generation pen, a D22-adapted Dutch
+  book installed with read-back verification and its Dutch audio played on the
+  pen. Additional pen generations and a second pen remain open.
+  [Acceptance ledger](../acceptance.md)
 - Removing a book creates a verified phone backup; uninstall/clear app storage
   erases local copies/backups. Sync only adds; it never evicts extra pen files.
 - File modification dates are not last-played dates.
-- The manifest declares `INTERNET` for direct publisher requests and
+- The manifest declares `INTERNET` for catalog and direct publisher requests and
   `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_DATA_SYNC` for active transfers.
   `WAKE_LOCK` keeps the CPU awake during foreground-service transfers.
   On Android 13+, the app asks once per session when a user starts a transfer
@@ -183,8 +199,9 @@ Keep recovery material and account identifiers in private publisher inventory.
   launches, active days, connection and transfer outcomes) in app-private
   storage for future in-app prompt timing. They hold no serials, filenames or
   titles and are never uploaded, so they are not Data safety "collection".
-- No telemetry SDK or first-party collection. Direct publisher requests expose
-  ordinary network/request information; privacy policy explains that. Do not
+- No telemetry SDK or first-party collection. Catalog index and direct
+  publisher requests expose ordinary network/request information; privacy
+  policy explains that. Do not
   claim that the app never contacts external servers or assume publisher logs
   are ephemeral without evidence. Data safety responses must match actual
   network behavior and Google's current definitions.

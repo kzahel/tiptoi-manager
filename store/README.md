@@ -2,7 +2,10 @@
 
 **Pen Library for tiptoi** is a free, independent Android utility for adults
 managing family reading pens. The listing is available in English, German and
-French. Catalog and book audio are in German.
+French. The app interface speaks English, German, French, Italian, Dutch and
+Russian. Book catalogs and audio are available in German, French, Dutch,
+Italian and Russian; a book's audio language can be switched per title, and
+cross-language files are adapted on the phone during install ([D22](../docs/decisions.md)).
 
 Each locale contains its Play text, a 1024 × 500 feature graphic, and five
 1080 × 1920 phone images of the Jetpack Compose app in display order:
@@ -44,9 +47,10 @@ captions shrink to fit 1000 px. Use `--output` to inspect new exports outside
 the tracked listing, and `--package io.github.kzahel.tiptoimanager.debug` for a
 debug build. `--tour .local/m3-tour` keeps every raw screen (Connect Allow
 step, Pen Home, Library grid and list, Title Details, More) in Light and Dark,
-and `--font-scale 1.5` adds a large-font walk. `it-IT` captions exist for
-visual review; there is no Italian Play listing yet, so pass `--output` (an
-untracked folder) or `--skip-store` for it. CI attaches the
+and `--font-scale 1.5` adds a large-font walk. `it-IT`, `nl-NL` and `ru-RU`
+captions exist for visual review; there are no Italian, Dutch or Russian Play
+listings yet, so pass `--output` (an untracked folder) or `--skip-store` for
+them. CI attaches the
 checked-in listing and fresh German QA screenshots to the candidate.
 
 After reviewing and committing an update, push the tags documented in the

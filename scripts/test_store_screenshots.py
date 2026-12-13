@@ -13,9 +13,13 @@ import store_screenshots as shots  # noqa: E402
 
 
 class StoreScreenshotTests(unittest.TestCase):
-    def test_every_play_locale_and_italian_have_captions_for_each_scene(self):
+    def test_every_play_locale_and_review_locales_have_captions_for_each_scene(self):
         self.assertTrue(set(check_store.LOCALES) <= set(shots.LOCALES))
-        self.assertIn('it-IT', shots.LOCALES)
+        for locale, folder in (('it-IT', 'values-it'), ('nl-NL', 'values-nl'), ('ru-RU', 'values-ru')):
+            self.assertEqual(folder, shots.LOCALES[locale]['resources'], locale)
+        for locale, config in shots.LOCALES.items():
+            # Captions name the catalogs the app actually offers, not only the German one.
+            self.assertNotRegex(config['captions'][1][1].lower(), r'german|allemand|tedesco', locale)
         for locale, config in shots.LOCALES.items():
             self.assertEqual(len(config['captions']), len(shots.SCENES), locale)
             for heading, supporting in config['captions']:
