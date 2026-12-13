@@ -1,6 +1,66 @@
 {
   "schemaVersion": 1,
   "strings": {
+    "ios_audio_language": {
+      "en": "Audio language",
+      "de": "Audiosprache",
+      "fr": "Langue audio",
+      "it": "Lingua dell’audio"
+    },
+    "ios_audio_language_on_pen": {
+      "en": "On pen",
+      "de": "Auf dem Stift",
+      "fr": "Sur le stylet",
+      "it": "Sulla penna"
+    },
+    "ios_switch_audio_language": {
+      "en": "Switch audio language",
+      "de": "Audiosprache wechseln",
+      "fr": "Changer la langue audio",
+      "it": "Cambia la lingua dell’audio"
+    },
+    "ios_switch_to_language_1_s": {
+      "en": "Switch to %1$s",
+      "de": "Zu %1$s wechseln",
+      "fr": "Passer à l’audio « %1$s »",
+      "it": "Passa a %1$s"
+    },
+    "ios_switch_language_body_1_s_2_s_3_s": {
+      "en": "%2$s currently has the %1$s audio. Switching saves a verified backup on this phone, removes that audio from the pen, then installs the %3$s audio.",
+      "de": "Auf %2$s ist derzeit die Audiosprache %1$s installiert. Beim Wechsel wird eine geprüfte Sicherung auf diesem Smartphone gespeichert, die alte Audiodatei vom Stift entfernt und die Audiosprache %3$s installiert.",
+      "fr": "La langue audio actuelle sur %2$s est %1$s. Le changement enregistre une sauvegarde vérifiée sur ce téléphone, retire l’ancien fichier du stylet, puis installe l’audio « %3$s ».",
+      "it": "La lingua dell’audio su %2$s è %1$s. Il cambio salva una copia di sicurezza verificata su questo telefono, rimuove il file audio dalla penna e installa l’audio nella lingua %3$s."
+    },
+    "ios_audio_language_collision": {
+      "en": "A file with this audio ID is already on this pen. Review the files on the pen before installing this language.",
+      "de": "Auf diesem Stift gibt es bereits eine Datei mit dieser Audio-ID. Prüfe die Dateien auf dem Stift, bevor du diese Sprache installierst.",
+      "fr": "Ce stylet contient déjà un fichier portant cet identifiant audio. Vérifiez les fichiers du stylet avant d’installer cette langue.",
+      "it": "Sulla penna c’è già un file con questo ID audio. Controlla i file sulla penna prima di installare questa lingua."
+    },
+    "ios_audio_language_switched": {
+      "en": "Audio language switched and verified. A backup is saved on this phone.",
+      "de": "Die Audiosprache wurde gewechselt und geprüft. Auf diesem Smartphone ist eine Sicherung gespeichert.",
+      "fr": "La nouvelle langue audio a été installée et vérifiée. Une sauvegarde est enregistrée sur ce téléphone.",
+      "it": "La nuova lingua dell’audio è stata installata e verificata. Una copia di sicurezza è salvata su questo telefono."
+    },
+    "ios_audio_language_switch_interrupted_after_removal": {
+      "en": "The language switch stopped. The previous audio was removed from the pen. Its verified backup is in Phone storage on this phone.",
+      "de": "Der Sprachwechsel wurde unterbrochen. Die bisherige Audiodatei wurde vom Stift entfernt. Die geprüfte Sicherung findest du auf diesem Smartphone unter Smartphone-Speicher.",
+      "fr": "Le changement de langue a été interrompu. L’ancien fichier audio a été retiré du stylet. Sa sauvegarde vérifiée se trouve dans Stockage du téléphone.",
+      "it": "Il cambio di lingua si è interrotto. Il file audio precedente è stato rimosso dalla penna. La copia di sicurezza verificata è nella sezione Spazio sul telefono."
+    },
+    "ios_other_audio_language_on_pen": {
+      "en": "Another audio language for this title is already on the pen. Use Switch audio language in the title details.",
+      "de": "Für diesen Titel ist bereits eine andere Audiosprache auf dem Stift. Wähle in den Titeldetails „Audiosprache wechseln“.",
+      "fr": "Ce titre est déjà sur le stylet dans une autre langue. Utilisez « Changer la langue audio » dans la fiche du titre.",
+      "it": "Sulla penna c’è già un’altra lingua dell’audio per questo titolo. Usa «Cambia la lingua dell’audio» nei dettagli del titolo."
+    },
+    "ios_sync_audio_language_conflict": {
+      "en": "Another audio language for this title is selected or already on the pen. Review your selection and the audio on the pen.",
+      "de": "Für diesen Titel ist eine andere Audiosprache ausgewählt oder bereits auf dem Stift. Prüfe deine Auswahl und die Audiodateien auf dem Stift.",
+      "fr": "Une autre langue audio est sélectionnée pour ce titre ou se trouve déjà sur le stylet. Vérifiez votre sélection et l’audio sur le stylet.",
+      "it": "Per questo titolo è selezionata un’altra lingua dell’audio o è già presente sulla penna. Controlla la selezione e l’audio sulla penna."
+    },
     "ios_more_adapt_language": {
       "en": "Play books in any language",
       "de": "Bücher in jeder Sprache abspielen",

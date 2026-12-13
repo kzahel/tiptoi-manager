@@ -119,6 +119,7 @@ public enum PenStorageError: Error, Equatable, Sendable, LocalizedError {
     case penChangedDuringTransfer
     case serialUnavailable
     case filenameAlreadyExists(String)
+    case audioLanguageCollision
     case destinationAppearedDuringTransfer(String)
     case insufficientPenSpace
     case insufficientPhoneBackupSpace
@@ -164,6 +165,8 @@ public enum PenStorageError: Error, Equatable, Sendable, LocalizedError {
             return "Serial unavailable; pen identity is unverified."
         case .filenameAlreadyExists:
             return "This filename is already on the pen; existing files are preserved."
+        case .audioLanguageCollision:
+            return "Another audio language for this title is already on the pen."
         case .destinationAppearedDuringTransfer:
             return "The destination appeared during transfer; preserving it."
         case .insufficientPenSpace:
@@ -337,11 +340,74 @@ public final class PenStorageCore: @unchecked Sendable {
         snapshot: PenVolumeSnapshot,
         entry: CatalogEntry,
         cachedFile: URL,
+        cachedEntriesByLanguage: [CatalogLanguage: [CatalogEntry]] = [:],
         cancel: any CancellationCheck = NoopCancellationCheck.none,
         requiredReserve: Int64? = nil,
         adaptLanguageIn: URL? = nil,
         commitGate: any PenCommitGate = NoopPenCommitGate(),
         progress: (String, Int64) -> Void = { _, _ in }
+    ) throws -> PenInstallDiagnostics {
+        try installFile(
+            snapshot: snapshot, entry: entry, cachedFile: cachedFile, cancel: cancel,
+            requiredReserve: requiredReserve, adaptLanguageIn: adaptLanguageIn,
+            commitGate: commitGate, replacement: nil,
+            otherLanguages: CatalogLanguageVariants.otherVariants(
+                filename: entry.filename, audioId: entry.id, cachedEntriesByLanguage: cachedEntriesByLanguage
+            ).map(\.entry),
+            progress: progress
+        )
+    }
+
+    struct LanguageReplacement {
+        let file: PenVolumeFile
+        let entry: CatalogEntry
+        let backupRoot: URL
+        let onRemoved: () -> Void
+    }
+
+    func checkLanguageSwitch(
+        snapshot: PenVolumeSnapshot, oldFile: PenVolumeFile, entry: CatalogEntry, cancel: any CancellationCheck
+    ) throws {
+        let fresh = try scanPen(treeId: snapshot.treeId, details: false, cancel: cancel)
+        guard fresh.identity.key == snapshot.identity.key, fresh.fingerprint == snapshot.fingerprint else {
+            throw PenStorageError.penChangedSinceScan
+        }
+        guard fresh.identity.hasSerial else { throw PenStorageError.serialUnavailable }
+        try checkLanguageSwitch(on: fresh, oldFile: oldFile, entry: entry)
+    }
+
+    private func checkLanguageSwitch(on fresh: PenVolumeSnapshot, oldFile: PenVolumeFile, entry: CatalogEntry) throws {
+        guard BookActions.removable(filename: oldFile.name, id: oldFile.id) else {
+            throw PenStorageError.protectedSupportFile
+        }
+        let filesWithId = fresh.files.filter { $0.id == entry.id }
+        guard filesWithId.count == 1, let existing = filesWithId.first, sameFile(existing, oldFile) else {
+            throw PenStorageError.fileChangedSinceScan
+        }
+        guard try !volume.containsDestination(treeId: fresh.treeId, entry: entry) else {
+            throw PenStorageError.filenameAlreadyExists(entry.filename)
+        }
+        guard let free = fresh.free, free >= 0, existing.size >= 0 else {
+            throw PenStorageError.insufficientPenSpace
+        }
+        let (spaceAfterRemoval, overflow) = free.addingReportingOverflow(existing.size)
+        guard hasInstallSpace(free: overflow ? Int64.max : spaceAfterRemoval, size: entry.size) else {
+            throw PenStorageError.insufficientPenSpace
+        }
+    }
+
+    @discardableResult
+    func installFile(
+        snapshot: PenVolumeSnapshot,
+        entry: CatalogEntry,
+        cachedFile: URL,
+        cancel: any CancellationCheck,
+        requiredReserve: Int64? = nil,
+        adaptLanguageIn: URL?,
+        commitGate: any PenCommitGate,
+        replacement: LanguageReplacement?,
+        otherLanguages: [CatalogEntry] = [],
+        progress: (String, Int64) -> Void
     ) throws -> PenInstallDiagnostics {
         try operationGate.withGate {
             try cancel.checkCancelled()
@@ -360,10 +426,13 @@ public final class PenStorageCore: @unchecked Sendable {
                 size: source.size,
                 sha256: source.sha256,
                 cancel: cancel,
+                uniqueProductId: replacement.map { $0.entry.id },
+                otherLanguages: otherLanguages,
                 alternate: alternate,
                 requiredReserve: requiredReserve,
                 adaptLanguageIn: adaptLanguageIn,
                 commitGate: commitGate,
+                replacement: replacement,
                 progress: progress
             )
         }
@@ -405,6 +474,7 @@ public final class PenStorageCore: @unchecked Sendable {
         snapshot: PenVolumeSnapshot,
         backup: RemovalBackup,
         entry: CatalogEntry? = nil,
+        cachedEntriesByLanguage: [CatalogLanguage: [CatalogEntry]] = [:],
         cancel: any CancellationCheck = NoopCancellationCheck.none,
         adaptLanguageIn: URL? = nil,
         commitGate: any PenCommitGate = NoopPenCommitGate(),
@@ -473,6 +543,9 @@ public final class PenStorageCore: @unchecked Sendable {
                 size: backup.size,
                 sha256: backup.sha256,
                 cancel: cancel,
+                otherLanguages: CatalogLanguageVariants.otherVariants(
+                    filename: backup.filename, audioId: backup.audioId, cachedEntriesByLanguage: cachedEntriesByLanguage
+                ).map(\.entry),
                 alternate: alternate,
                 adaptLanguageIn: adaptLanguageIn,
                 commitGate: commitGate,
@@ -502,6 +575,8 @@ public final class PenStorageCore: @unchecked Sendable {
                 sourceKind: sourceKind,
                 cancel: cancel,
                 commitGate: commitGate,
+                beforeDelete: {},
+                onDeleted: {},
                 progress: progress
             )
         }
@@ -514,6 +589,8 @@ public final class PenStorageCore: @unchecked Sendable {
         sourceKind: BackupSourceKind?,
         cancel: any CancellationCheck,
         commitGate: any PenCommitGate,
+        beforeDelete: () throws -> Void,
+        onDeleted: () -> Void,
         progress: (String, Int64) -> Void
     ) throws -> RemovalBackup {
         try cancel.checkCancelled()
@@ -675,6 +752,7 @@ public final class PenStorageCore: @unchecked Sendable {
             throw PenStorageError.penFileChangedDuringBackup
         }
 
+        try beforeDelete()
         let liveEntries = try volume.list(treeId: snapshot.treeId)
         let liveFingerprint = try PenIdentity.sessionFingerprint(readMetadata(entries: liveEntries))
         guard liveFingerprint == snapshot.fingerprint,
@@ -698,6 +776,7 @@ public final class PenStorageCore: @unchecked Sendable {
         guard deleted else {
             throw PenStorageError.removalNotConfirmed
         }
+        onDeleted()
 
         let after = try scanPen(treeId: snapshot.treeId, details: false)
         guard after.fingerprint == snapshot.fingerprint,
@@ -731,10 +810,12 @@ public final class PenStorageCore: @unchecked Sendable {
         sha256: String,
         cancel: any CancellationCheck,
         uniqueProductId: Int? = nil,
+        otherLanguages: [CatalogEntry] = [],
         alternate: (String, Int)? = nil,
         requiredReserve: Int64? = nil,
         adaptLanguageIn: URL?,
         commitGate: any PenCommitGate = NoopPenCommitGate(),
+        replacement: LanguageReplacement? = nil,
         progress: (String, Int64) -> Void
     ) throws -> PenInstallDiagnostics {
         try cancel.checkCancelled()
@@ -758,16 +839,25 @@ public final class PenStorageCore: @unchecked Sendable {
                 (requiredReserve != nil || file.id == nil || file.id == alternate.1)
         }
 
-        guard !fresh.files.contains(where: { $0.name.caseInsensitiveEqual(filename) || matchesAlternate($0) }) else {
-            throw PenStorageError.filenameAlreadyExists(filename)
+        func checkProductConflicts(in snapshot: PenVolumeSnapshot) throws {
+            if let uniqueProductId { try checkUnusedProduct(in: snapshot, id: uniqueProductId) }
+            if otherLanguages.contains(where: { variant in
+                snapshot.files.contains { variant.matchesTitleFile(name: $0.name, audioId: $0.id) }
+            }) {
+                throw PenStorageError.audioLanguageCollision
+            }
         }
 
-        if let uniqueProductId {
-            try checkUnusedProduct(in: fresh, id: uniqueProductId)
-        }
-
-        guard hasInstallSpace(free: fresh.free, size: size, requiredReserve: requiredReserve) else {
-            throw PenStorageError.insufficientPenSpace
+        if let replacement {
+            try checkLanguageSwitch(on: fresh, oldFile: replacement.file, entry: replacement.entry)
+        } else {
+            guard !fresh.files.contains(where: { $0.name.caseInsensitiveEqual(filename) || matchesAlternate($0) }) else {
+                throw PenStorageError.filenameAlreadyExists(filename)
+            }
+            try checkProductConflicts(in: fresh)
+            guard hasInstallSpace(free: fresh.free, size: size, requiredReserve: requiredReserve) else {
+                throw PenStorageError.insufficientPenSpace
+            }
         }
 
         var adaptedFile: URL?
@@ -806,6 +896,29 @@ public final class PenStorageCore: @unchecked Sendable {
                     try cancel.checkCancelled()
                     throw TransferCancelledError()
                 }
+            }
+        }
+
+        if let replacement {
+            // The phone source is verified and any D22 copy is ready before backup and removal.
+            _ = try operationGate.withRemovalGate {
+                try removeFileWithVerifiedBackupGated(
+                    snapshot: snapshot, selected: replacement.file, backupRoot: replacement.backupRoot,
+                    sourceKind: .penRemoval, cancel: cancel, commitGate: commitGate,
+                    beforeDelete: {
+                        try checkLanguageSwitch(
+                            snapshot: snapshot, oldFile: replacement.file, entry: replacement.entry, cancel: cancel
+                        )
+                    },
+                    onDeleted: replacement.onRemoved,
+                    progress: progress
+                )
+            }
+            let after = try scanPen(treeId: snapshot.treeId, details: false, cancel: cancel)
+            guard after.fingerprint == snapshot.fingerprint else { throw PenStorageError.penChangedDuringTransfer }
+            try checkUnusedProduct(in: after, id: replacement.entry.id)
+            guard hasInstallSpace(free: after.free, size: size, requiredReserve: requiredReserve) else {
+                throw PenStorageError.insufficientPenSpace
             }
         }
 
@@ -863,8 +976,8 @@ public final class PenStorageCore: @unchecked Sendable {
             throw PenStorageError.readBackHashMismatch
         }
 
-        if let uniqueProductId {
-            try checkUnusedProduct(in: try scanPen(treeId: snapshot.treeId, details: false, cancel: cancel), id: uniqueProductId)
+        if uniqueProductId != nil || !otherLanguages.isEmpty {
+            try checkProductConflicts(in: try scanPen(treeId: snapshot.treeId, details: false, cancel: cancel))
         }
 
         let currentDocs = try volume.list(treeId: snapshot.treeId)

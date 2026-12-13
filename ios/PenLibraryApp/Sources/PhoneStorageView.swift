@@ -115,7 +115,8 @@ public struct PhoneStorageView: View {
                         let alreadyOnPen = writablePen?.files.contains(where: {
                             entry?.occupiesDestination(name: $0.name) ?? ($0.name.lowercased() == backup.filename.lowercased())
                         }) ?? false
-                        let canRestore = writablePen != nil && !alreadyOnPen && !busy && !sessionState.demoMode
+                        let languageCollision = model.backupHasLanguageCollision(backup)
+                        let canRestore = writablePen != nil && !alreadyOnPen && !languageCollision && !busy && !sessionState.demoMode
 
                         VStack(alignment: .leading, spacing: 6) {
                             Text(title)
@@ -123,6 +124,11 @@ public struct PhoneStorageView: View {
                             Text(l10n.f("more_backup_line_1_s_2_s", l10n.formatBytes(backup.size), l10n.formatDate(backup.savedAt)))
                                 .font(.caption)
                                 .foregroundStyle(palette.onSurfaceVariant)
+                            if languageCollision {
+                                Text(l10n.s("ios_other_audio_language_on_pen"))
+                                    .font(.caption)
+                                    .foregroundStyle(palette.onSurfaceVariant)
+                            }
                             HStack(spacing: 10) {
                                 if canRestore {
                                     Button {

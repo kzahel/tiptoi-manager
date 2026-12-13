@@ -117,10 +117,12 @@ public enum PlanState: String, Equatable, Hashable, Codable, Sendable {
 public struct PlanItem: Equatable, Hashable, Sendable {
     public let entry: CatalogEntry
     public let state: PlanState
+    public let languageConflict: Bool
 
-    public init(entry: CatalogEntry, state: PlanState) {
+    public init(entry: CatalogEntry, state: PlanState, languageConflict: Bool = false) {
         self.entry = entry
         self.state = state
+        self.languageConflict = languageConflict
     }
 }
 
@@ -158,7 +160,9 @@ public struct PenPlan: Equatable, Hashable, Sendable {
         }
     }
 
-    public static func create(profile: PenProfile, targets: [CatalogEntry]) -> PenPlan {
+    public static func create(
+        profile: PenProfile, targets: [CatalogEntry], cachedEntriesByLanguage: [CatalogLanguage: [CatalogEntry]] = [:]
+    ) -> PenPlan {
         let items: [PlanItem] = targets.map { entry in
             let existing = profile.files.first(where: { $0.name.caseInsensitiveEqual(entry.filename) })
                 ?? profile.files.first(where: { entry.conflictsWithFile(name: $0.name, audioId: $0.id) })
@@ -176,7 +180,13 @@ public struct PenPlan: Equatable, Hashable, Sendable {
                     state = .conflict
                 }
             } else {
-                state = .add
+                let languageConflict = CatalogLanguageVariants.otherVariants(
+                    filename: entry.filename, audioId: entry.id, cachedEntriesByLanguage: cachedEntriesByLanguage
+                ).contains { variant in
+                    profile.files.contains { variant.entry.matchesTitleFile(name: $0.name, audioId: $0.id) } ||
+                        targets.contains { variant.entry.matchesTitleFile(name: $0.filename, audioId: $0.id) }
+                }
+                return PlanItem(entry: entry, state: languageConflict ? .conflict : .add, languageConflict: languageConflict)
             }
             return PlanItem(entry: entry, state: state)
         }

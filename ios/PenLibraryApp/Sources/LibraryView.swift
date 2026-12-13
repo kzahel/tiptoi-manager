@@ -330,13 +330,25 @@ public struct LibraryView: View {
 
     private func quickActionButton(entry: CatalogEntry, item: LibraryRowItem, palette: PenPalette, compact: Bool = false) -> some View {
         let connected = model.sessionState.viewedPen != nil
-        let a11yLabel = connected
-            ? l10n.f("lib_quick_install_1_s", item.title)
-            : l10n.f("lib_quick_queue_1_s", item.title)
+        let needsReview = model.needsLanguageSwitchReview(for: entry)
+        let actionLabel: String
+        let a11yLabel: String
+        if needsReview {
+            actionLabel = l10n.s("label_book_details")
+            a11yLabel = "\(actionLabel), \(item.title)"
+        } else if connected {
+            actionLabel = l10n.s("pen_put_on_pen")
+            a11yLabel = l10n.f("lib_quick_install_1_s", item.title)
+        } else {
+            actionLabel = l10n.s(item.isQueued ? "lib_badge_queued" : "lib_queue_for_next_connect")
+            a11yLabel = l10n.f("lib_quick_queue_1_s", item.title)
+        }
 
         return Button {
             if model.sessionState.demoMode {
                 model.showDemoReadOnlyNotice()
+            } else if needsReview {
+                model.libraryPath.append(.title(item.route))
             } else if connected {
                 model.putOnPen(entry: entry)
             } else {
@@ -344,13 +356,14 @@ public struct LibraryView: View {
             }
         } label: {
             if compact {
-                Image(systemName: item.isQueued ? "checkmark.circle.fill" : "plus.circle.fill")
+                Image(systemName: needsReview ? "arrow.left.arrow.right.circle.fill" :
+                    (item.isQueued ? "checkmark.circle.fill" : "plus.circle.fill"))
                     .font(.title3)
                     .foregroundStyle(palette.primary)
             } else {
                 HStack(spacing: 4) {
-                    Image(systemName: item.isQueued ? "checkmark" : "plus")
-                    Text(connected ? l10n.s("pen_put_on_pen") : (item.isQueued ? l10n.s("lib_badge_queued") : l10n.s("lib_queue_for_next_connect")))
+                    Image(systemName: needsReview ? "arrow.left.arrow.right" : (item.isQueued ? "checkmark" : "plus"))
+                    Text(actionLabel)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }

@@ -132,6 +132,7 @@ private final class DestinationCheckingCancellation: CancellationCheck, @uncheck
 public enum TransferActionKind: String, CaseIterable, Equatable, Hashable, Codable, Sendable {
     case download = "DOWNLOAD"
     case install = "INSTALL"
+    case switchLanguage = "SWITCH_LANGUAGE"
     case sync = "SYNC"
     case remove = "REMOVE"
     case restore = "RESTORE"
@@ -154,6 +155,8 @@ public enum TransferStageCode: String, CaseIterable, Equatable, Hashable, Codabl
     case recheckingPenFile
     case removingFromPen
     case savedOffline
+    case switchedLanguage
+    case languageSwitchInterruptedAfterRemoval
     case installedVerified
     case installedTemporaryDeleted
     case installedDownloadDeleted
@@ -238,6 +241,7 @@ public enum TransferErrorCode: Equatable, Hashable, Sendable {
     case insufficientPhoneAdaptationSpace
     case penDisconnected
     case filenameAlreadyOnPen
+    case audioLanguageCollision
     case destinationAppearedDuringTransfer
     case invalidLocalGmeFile
     case localGmeTooLarge
@@ -294,6 +298,7 @@ public enum TransferErrorCode: Equatable, Hashable, Sendable {
             case .penChangedSinceScan, .penChangedDuringTransfer: return .destinationChanged
             case .serialUnavailable: return .serialUnavailable
             case .filenameAlreadyExists: return .filenameAlreadyOnPen
+            case .audioLanguageCollision: return .audioLanguageCollision
             case .destinationAppearedDuringTransfer: return .destinationAppearedDuringTransfer
             case .insufficientPenSpace: return .insufficientPenSpace
             case .insufficientPhoneBackupSpace: return .insufficientPhoneBackupSpace
@@ -735,9 +740,10 @@ public final class TransferQueue: @unchecked Sendable {
                         percent: .some(nil)
                     )
                 case .canceled:
+                    let interruption = current.item.stageInfo?.code == .languageSwitchInterruptedAfterRemoval
                     finalized = current.item.updating(
                         state: .canceled,
-                        stageInfo: .some(TransferStageInfo(code: .canceled)),
+                        stageInfo: .some(interruption ? current.item.stageInfo : TransferStageInfo(code: .canceled)),
                         percent: .some(nil)
                     )
                 case .failed(let message, let code):
@@ -1046,6 +1052,126 @@ public final class BookTransferCoordinator: @unchecked Sendable {
         }
     }
 
+    /// Replaces a confirmed catalog variant on the same connection. A verified phone backup
+    /// remains available if the transfer stops after removing the old file.
+    @discardableResult
+    public func switchBookLanguage(
+        oldFile: PenVolumeFile,
+        newEntry: CatalogEntry,
+        expectedProfileId: String,
+        approved: PenVolumeSnapshot,
+        expectedConnectionEpoch: UInt64
+    ) throws -> Int64 {
+        _ = try session.requireWritableDestination(
+            expectedProfileId: expectedProfileId, approved: approved, expectedConnectionEpoch: expectedConnectionEpoch
+        )
+        try checkCatalogLanguageSwitch(oldFile: oldFile, newEntry: newEntry, approved: approved)
+        let lease = mountRegistry?.acquireLease(for: approved.treeId)
+        if mountRegistry != nil, lease == nil { throw BookTransferError.penDisconnected }
+        let targetName = session.knownProfiles.first(where: { $0.id == expectedProfileId })?.name
+        return queue.enqueue(
+            action: "Switch audio language",
+            actionKind: .switchLanguage,
+            filename: newEntry.filename,
+            title: library.title(for: newEntry),
+            stage: "Preparing",
+            stageInfo: TransferStageInfo(code: .preparing),
+            bookKey: newEntry.cacheKey,
+            target: targetName,
+            audioId: newEntry.id
+        ) { [self] rawTask in
+            defer { lease?.release() }
+            return try phone.operationGate.withGate {
+                let selected = try session.requireWritableDestination(
+                    expectedProfileId: expectedProfileId, approved: approved,
+                    expectedConnectionEpoch: expectedConnectionEpoch
+                )
+                defer {
+                    phone.backups.load()
+                    phone.updateUsage()
+                    rescanAfterWrite(selected: selected)
+                }
+                let task = rawTask.checkingDestination {
+                    _ = try self.session.requireWritableDestination(
+                        expectedProfileId: expectedProfileId, approved: approved,
+                        expectedConnectionEpoch: expectedConnectionEpoch
+                    )
+                }
+                if let mountRegistry, !mountRegistry.isTrackedAndHealthy(treeId: selected.treeId) {
+                    throw BookTransferError.penDisconnected
+                }
+                try checkCatalogLanguageSwitch(oldFile: oldFile, newEntry: newEntry, approved: approved)
+                try storage.checkLanguageSwitch(
+                    snapshot: selected, oldFile: oldFile, entry: newEntry, cancel: task.cancellation
+                )
+
+                let retention = phone.state.value.audioRetention
+                let cached = phone.isCached(newEntry, demoMode: false)
+                let temporary = !cached && retention == .transferOnly
+                let source = temporary
+                    ? phone.temporary.appendingPathComponent("switch-\(UUID().uuidString).part")
+                    : phone.cacheURL(for: newEntry)
+                defer {
+                    if temporary { try? FileManager.default.removeItem(at: source) }
+                }
+                if temporary {
+                    _ = try transport.downloadAndVerifyGme(
+                        entry: newEntry, destination: source, cancel: task.cancellation,
+                        downloadProgress: { task.progressBytes(stage: "Downloading temporary copy", bytes: $0, total: newEntry.size) },
+                        verifyProgress: { task.progressBytes(stage: "Checking download", bytes: $0, total: newEntry.size) }
+                    )
+                } else if !cached {
+                    try fetchToCache(entry: newEntry, task: task)
+                }
+
+                try checkCatalogLanguageSwitch(oldFile: oldFile, newEntry: newEntry, approved: approved)
+                var oldLanguageRemoved = false
+                let cleaned: Bool
+                do {
+                    cleaned = try AudioTransfers.install(source, retention: retention) { source in
+                        _ = try storage.installFile(
+                            snapshot: selected, entry: newEntry, cachedFile: source, cancel: task.cancellation,
+                            requiredReserve: BookActions.defaultSpaceMargin, adaptLanguageIn: languageAdaptationDirectory,
+                            commitGate: session, replacement: .init(
+                                file: oldFile, entry: newEntry, backupRoot: phone.backups.directory,
+                                onRemoved: { oldLanguageRemoved = true }
+                            )
+                        ) { stage, bytes in
+                            let total = Self.backupStages.contains(stage) ? oldFile.size : newEntry.size
+                            task.progressBytes(stage: stage, bytes: bytes, total: total)
+                        }
+                    }
+                } catch {
+                    if oldLanguageRemoved {
+                        task.recordCompletionStage(TransferStageInfo(code: .languageSwitchInterruptedAfterRemoval))
+                    }
+                    throw error
+                }
+                task.recordCompletionStage(TransferStageInfo(code: cleaned ? .switchedLanguage : .installedCleanupFailed))
+                return cleaned ? "Audio language switched and verified; phone backup saved."
+                    : "Installed and verified; phone cleanup failed."
+            }
+        }
+    }
+
+    private static let backupStages = [
+        PenStorageStage.savingPhoneBackup, PenStorageStage.checkingPhoneBackup,
+        PenStorageStage.recheckingPenFile, PenStorageStage.removingFromPen,
+    ]
+
+    private func checkCatalogLanguageSwitch(
+        oldFile: PenVolumeFile, newEntry: CatalogEntry, approved: PenVolumeSnapshot
+    ) throws {
+        let other = CatalogLanguageVariants.otherLanguageOnPen(
+            viewing: newEntry, cachedEntriesByLanguage: library.state.value.cachedEntriesByLanguage,
+            penFiles: approved.files.map { $0.toSavedPenFile() }
+        )
+        guard oldFile.id == newEntry.id,
+              BookActions.removable(filename: oldFile.name, id: oldFile.id),
+              approved.files.contains(oldFile), other?.file == oldFile.toSavedPenFile()
+        else { throw BookTransferError.planChangedReviewAgain }
+    }
+
     /// Additive selection sync: rechecks destination identity, plan consistency, conflict absence,
     /// and free space, then installs missing books one by one. Completed books remain installed
     /// and recorded in the saved inventory if a later item is canceled or fails.
@@ -1108,7 +1234,10 @@ public final class BookTransferCoordinator: @unchecked Sendable {
                 guard let profile = self.session.state.value.viewedProfile else {
                     throw PenSessionError.destinationChanged
                 }
-                let current = PenPlan.create(profile: profile, targets: self.session.targets(for: profile))
+                let current = PenPlan.create(
+                    profile: profile, targets: self.session.targets(for: profile),
+                    cachedEntriesByLanguage: self.library.state.value.cachedEntriesByLanguage
+                )
                 guard current.items == plan.items else {
                     throw BookTransferError.planChangedReviewAgain
                 }
@@ -1148,6 +1277,7 @@ public final class BookTransferCoordinator: @unchecked Sendable {
                                 snapshot: snapshot,
                                 entry: entry,
                                 cachedFile: source,
+                                cachedEntriesByLanguage: self.library.state.value.cachedEntriesByLanguage,
                                 cancel: task.cancellation,
                                 adaptLanguageIn: self.languageAdaptationDirectory,
                                 commitGate: self.session,
@@ -1305,11 +1435,12 @@ public final class BookTransferCoordinator: @unchecked Sendable {
                 }
                 defer { self.rescanAfterWrite(selected: selected) }
 
+                let catalogs = self.library.state.value
                 let resolvedEntry: CatalogEntry?
                 if backup.isCustomImport {
                     resolvedEntry = nil
                 } else {
-                    let matchingEntries = self.library.catalog.filter {
+                    let matchingEntries = catalogs.cachedCatalog.filter {
                         $0.legacyFilename != nil &&
                             $0.occupiesDestination(name: backup.filename) &&
                             (backup.audioId == nil || $0.id == backup.audioId)
@@ -1322,6 +1453,7 @@ public final class BookTransferCoordinator: @unchecked Sendable {
                     snapshot: selected,
                     backup: backup,
                     entry: resolvedEntry,
+                    cachedEntriesByLanguage: catalogs.cachedEntriesByLanguage,
                     cancel: task.cancellation,
                     adaptLanguageIn: self.languageAdaptationDirectory,
                     commitGate: self.session
@@ -1505,6 +1637,7 @@ public final class BookTransferCoordinator: @unchecked Sendable {
                     snapshot: selected,
                     entry: entry,
                     cachedFile: source,
+                    cachedEntriesByLanguage: library.state.value.cachedEntriesByLanguage,
                     cancel: task.cancellation,
                     requiredReserve: requiredReserve,
                     adaptLanguageIn: languageAdaptationDirectory,
@@ -1590,6 +1723,12 @@ public final class BookTransferCoordinator: @unchecked Sendable {
         guard !collides else {
             throw BookTransferError.filenameAlreadyOnPen
         }
+        if CatalogLanguageVariants.hasCollision(
+            filename: entry.filename, audioId: entry.id,
+            cachedEntriesByLanguage: library.state.value.cachedEntriesByLanguage, penFiles: fresh.files.map { $0.toSavedPenFile() }
+        ) {
+            throw PenStorageError.audioLanguageCollision
+        }
         guard hasInstallSpace(free: fresh.free, size: entry.size, requiredReserve: requiredReserve) else {
             throw BookTransferError.insufficientPenSpace
         }
@@ -1619,6 +1758,7 @@ public final class BookTransferCoordinator: @unchecked Sendable {
                 snapshot: snapshot,
                 entry: entry,
                 cachedFile: source,
+                cachedEntriesByLanguage: library.state.value.cachedEntriesByLanguage,
                 cancel: task.cancellation,
                 requiredReserve: requiredReserve,
                 adaptLanguageIn: languageAdaptationDirectory,

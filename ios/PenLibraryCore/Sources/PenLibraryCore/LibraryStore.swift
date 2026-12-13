@@ -18,7 +18,11 @@ public struct LibraryState: Equatable, Sendable {
     public internal(set) var demoMode: Bool
     public internal(set) var activeLanguages: Set<CatalogLanguage>
     public internal(set) var entryLanguages: [CatalogEntry: CatalogLanguage]
-    /// All known files, including inactive languages, for pen matching and ambiguous tap IDs.
+    /// Display language for cached entries, including inactive feeds.
+    public internal(set) var cachedEntryLanguages: [CatalogEntry: CatalogLanguage]
+    /// Cached feed entries before deduplication, including inactive feeds.
+    public internal(set) var cachedEntriesByLanguage: [CatalogLanguage: [CatalogEntry]]
+    /// All known files, including inactive languages, for pen matching and title details.
     public internal(set) var cachedCatalog: [CatalogEntry]
 
     public init(
@@ -28,7 +32,9 @@ public struct LibraryState: Equatable, Sendable {
         demoMode: Bool = false,
         activeLanguages: Set<CatalogLanguage> = CatalogLanguage.defaultSet,
         entryLanguages: [CatalogEntry: CatalogLanguage] = [:],
-        cachedCatalog: [CatalogEntry] = []
+        cachedCatalog: [CatalogEntry] = [],
+        cachedEntryLanguages: [CatalogEntry: CatalogLanguage] = [:],
+        cachedEntriesByLanguage: [CatalogLanguage: [CatalogEntry]] = [:]
     ) {
         self.catalog = catalog
         self.unavailableCatalogs = unavailableCatalogs
@@ -37,6 +43,8 @@ public struct LibraryState: Equatable, Sendable {
         self.activeLanguages = activeLanguages
         self.entryLanguages = entryLanguages
         self.cachedCatalog = cachedCatalog
+        self.cachedEntryLanguages = cachedEntryLanguages
+        self.cachedEntriesByLanguage = cachedEntriesByLanguage
     }
 }
 
@@ -118,7 +126,7 @@ public final class LibraryStore: @unchecked Sendable {
         for language in CatalogLanguage.allCases {
             guard let bytes = readCache(hostedFile(language), limit: BookMetadataStore.catalogLimit),
                   let payload = try? BookMetadataParser.parseCatalogV1(
-                    String(decoding: bytes, as: UTF8.self), expectedLocale: language.code
+                    String(decoding: bytes, as: UTF8.self), expectedLocale: language.code, deduplicate: false
                   )
             else { continue }
             let hash = GmeFormat.sha256Hex(bytes)
@@ -133,7 +141,7 @@ public final class LibraryStore: @unchecked Sendable {
             metadata.publish(language: language, parsed: books[language] ?? [])
         }
         if !hasHostedGerman, let bytes = readCache(catalogFile, limit: Self.csvLimit),
-           let entries = try? Catalog.parse(bytes), !entries.isEmpty {
+           let entries = try? Catalog.parse(bytes, deduplicate: false), !entries.isEmpty {
             let hash = GmeFormat.sha256Hex(bytes)
             let validator = readValidator(.de, url: Catalog.url, hash: hash)
             loaded[.de] = CachedCatalog(entries: entries, sha256: hash, checkedAtMs: validator?.checkedAtMs)
@@ -142,7 +150,7 @@ public final class LibraryStore: @unchecked Sendable {
             cachedByLanguage = loaded
             var current = state.value
             current.activeLanguages = CatalogLanguage.onlySelectable(languages)
-            current.cachedCatalog = allCachedEntries()
+            updateCachedProjection(&current)
             publishProjection(current)
         }
     }
@@ -178,7 +186,7 @@ public final class LibraryStore: @unchecked Sendable {
         return try refreshSelected(force: force, languages: selection, reportFailures: true, cancel: cancel)
     }
 
-    /// A silent check scopes the work to active languages without changing the selection.
+    /// Checks the requested active feeds and warms inactive feeds without changing the selection.
     @discardableResult
     public func refreshIfStale(
         languages: Set<CatalogLanguage>? = nil,
@@ -222,14 +230,31 @@ public final class LibraryStore: @unchecked Sendable {
             var latest = state.value
             let previous = latest.unavailableCatalogs
             latest.unavailableCatalogs.subtract(refreshed)
-            if reportFailures { latest.unavailableCatalogs.formUnion(failed) }
+            if reportFailures { latest.unavailableCatalogs.formUnion(failed.intersection(latest.activeLanguages)) }
             if latest.unavailableCatalogs != previous { state.publish(latest) }
+        }
+        for language in CatalogLanguage.allCases where language.liveSupported && !active.contains(language) {
+            try cancel.checkCancelled()
+            let current = state.value
+            if current.demoMode { break }
+            guard !current.activeLanguages.contains(language), !isFresh(language) else { continue }
+            do {
+                try refreshHosted(language, cancel: cancel)
+                covers.clearFailures()
+            } catch {
+                try cancel.checkCancelled()
+                // An unavailable inactive feed does not change the active refresh result.
+            }
         }
         return CatalogRefresh(refreshed: refreshed, unavailable: failed)
     }
 
     public func hasStaleCatalog(languages: Set<CatalogLanguage>? = nil) -> Bool {
-        (languages ?? state.value.activeLanguages).contains { !isFresh($0) }
+        let active = state.value.activeLanguages
+        let selected = languages?.intersection(active) ?? active
+        return CatalogLanguage.allCases.contains {
+            $0.liveSupported && (selected.contains($0) || !active.contains($0)) && !isFresh($0)
+        }
     }
 
     private func isFresh(_ language: CatalogLanguage) -> Bool {
@@ -275,7 +300,7 @@ public final class LibraryStore: @unchecked Sendable {
 
         guard response.body.count <= BookMetadataStore.catalogLimit else { throw BookMetadataError.responseTooLarge }
         let payload = try BookMetadataParser.parseCatalogV1(
-            String(decoding: response.body, as: UTF8.self), expectedLocale: language.code
+            String(decoding: response.body, as: UTF8.self), expectedLocale: language.code, deduplicate: false
         )
         try cancel.checkCancelled()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -299,7 +324,7 @@ public final class LibraryStore: @unchecked Sendable {
         )
         try cancel.checkCancelled()
         guard let bytes = readCache(partial, limit: Self.csvLimit) else { throw LibraryStoreError.emptyCatalog }
-        let entries = try Catalog.parse(bytes)
+        let entries = try Catalog.parse(bytes, deduplicate: false)
         guard !entries.isEmpty else { throw LibraryStoreError.emptyCatalog }
         let books = try metadata.refreshGerman(cancel: cancel)
 
@@ -325,7 +350,7 @@ public final class LibraryStore: @unchecked Sendable {
             metadata.publish(language: language, parsed: books)
             metadata.clearPageAttempts()
             var current = state.value
-            current.cachedCatalog = allCachedEntries()
+            updateCachedProjection(&current)
             publishProjection(current)
         }
     }
@@ -364,10 +389,17 @@ public final class LibraryStore: @unchecked Sendable {
         }
     }
 
-    private func allCachedEntries() -> [CatalogEntry] {
+    private func updateCachedProjection(_ state: inout LibraryState) {
         var seen = Set<CatalogFileKey>()
-        return CatalogLanguage.allCases.flatMap { cachedByLanguage[$0]?.entries ?? [] }
-            .filter { seen.insert($0.fileKey).inserted }
+        state.cachedCatalog = []
+        state.cachedEntryLanguages = [:]
+        state.cachedEntriesByLanguage = cachedByLanguage.mapValues(\.entries)
+        for language in CatalogLanguage.allCases {
+            for entry in cachedByLanguage[language]?.entries ?? [] {
+                if seen.insert(entry.fileKey).inserted { state.cachedCatalog.append(entry) }
+                if state.cachedEntryLanguages[entry] == nil { state.cachedEntryLanguages[entry] = language }
+            }
+        }
     }
 
     private func publishProjection(_ state: LibraryState) {
@@ -385,6 +417,7 @@ public final class LibraryStore: @unchecked Sendable {
         }
         next.catalog = next.demoMode ? DemoLibrary.entries : active
         next.entryLanguages = languages
+        next.unavailableCatalogs.formIntersection(next.activeLanguages)
         self.state.publish(next)
     }
 

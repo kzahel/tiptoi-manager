@@ -525,6 +525,84 @@ struct PenLibraryCoreUnitTests {
 
     // MARK: - UiDecisions, MultiPenDisclosure, AutoInstall Planner & DemoLibrary
 
+    @Test func catalogDefaultsUseLocalePrefixesAndPenLanguageNormalization() {
+        let locales: [(String?, CatalogLanguage)] = [
+            ("de-AT", .de), ("fr-CA", .fr), ("it_CH", .it), (" NL-nl ", .nl),
+            ("ru", .ru), ("en-US", .de), ("fra", .de), ("", .de), (nil, .de),
+        ]
+        for (tag, expected) in locales {
+            #expect(CatalogLanguage.defaultForLocale(tag) == [expected])
+        }
+        let penLanguages: [(String?, CatalogLanguage?)] = [
+            ("GERMAN", .de), (" french\0 ", .fr), ("ITALIA", .it), ("ITALIAN", .it),
+            ("DUTCH", .nl), ("RUSSIA", .ru), ("RUSSIAN", .ru), ("ENGLISH", nil), ("unknown", nil), (nil, nil),
+        ]
+        for (name, expected) in penLanguages {
+            #expect(CatalogLanguage.fromPenLanguage(name) == expected)
+        }
+    }
+
+    @Test func penLanguageAdoptionStaysAutomaticUntilTheUserSavesASelection() {
+        let p = InMemoryPreferences()
+        let profiles = PenProfilesStore(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let store = PenSessionStore(profiles: profiles, preferences: p, defaultLocaleIdentifier: { "it-CH" })
+        #expect(store.catalogLanguages.value == [.it])
+        #expect(!store.adoptPenLanguageIfDefault("ITALIA"))
+        #expect(!store.adoptPenLanguageIfDefault("ENGLISH"))
+        #expect(store.adoptPenLanguageIfDefault("FRENCH"))
+        #expect(store.catalogLanguages.value == [.fr])
+        #expect(store.adoptPenLanguageIfDefault("DUTCH"))
+        #expect(store.catalogLanguages.value == [.nl])
+        #expect(p.string(forKey: PenSessionStore.catalogLanguagesKey) == nil)
+
+        // Explicitly saving the same selection also turns off the automatic default.
+        store.setCatalogLanguages([.nl])
+        #expect(!store.adoptPenLanguageIfDefault("RUSSIA"))
+        #expect(p.string(forKey: PenSessionStore.catalogLanguagesKey) == "nl_NL")
+        let restarted = PenSessionStore(profiles: profiles, preferences: p, defaultLocaleIdentifier: { "it-CH" })
+        #expect(restarted.catalogLanguages.value == [.nl])
+        #expect(!restarted.adoptPenLanguageIfDefault("FRENCH"))
+    }
+
+    @Test func languageVariantsAreOrderedAndReplaceOnlyAnUnambiguousCatalogFile() {
+        func entry(_ name: String, id: Int = 53) -> CatalogEntry {
+            CatalogEntry(id: id, version: "1", url: "https://cdn.ravensburger.de/db/applications/\(name)", filename: name, size: 128)
+        }
+        func saved(_ name: String, id: Int? = 53) -> SavedPenFile {
+            SavedPenFile(name: name, size: 128, id: id, problem: nil, modifiedAt: nil)
+        }
+        let german = entry("Wald.gme")
+        let french = entry("Foret.gme")
+        let dutch = entry("Bos.gme")
+        let germanFile = saved("WALD.GME") // A universal/adapted header still resolves by filename and ID.
+        let catalogs: [CatalogLanguage: [CatalogEntry]] = [.nl: [dutch], .fr: [french, entry("Autre.gme", id: 52)], .de: [german]]
+        let variants = CatalogLanguageVariants.variants(audioId: 53, cachedEntriesByLanguage: catalogs)
+        #expect(variants.map(\.language) == [.de, .fr, .nl])
+        #expect(variants.map(\.entry) == [german, french, dutch])
+        #expect(CatalogLanguageVariants.variants(audioId: nil, cachedEntriesByLanguage: catalogs).isEmpty)
+        #expect(CatalogLanguageVariants.variants(audioId: 52, cachedEntriesByLanguage: catalogs).isEmpty)
+
+        func other(_ penFiles: [SavedPenFile], using map: [CatalogLanguage: [CatalogEntry]]? = nil)
+            -> (language: CatalogLanguage?, file: SavedPenFile)? {
+            CatalogLanguageVariants.otherLanguageOnPen(viewing: french, cachedEntriesByLanguage: map ?? catalogs, penFiles: penFiles)
+        }
+        #expect(other([germanFile])?.language == .de)
+        #expect(other([germanFile])?.file == germanFile)
+        #expect(other([germanFile, saved(french.filename)]) == nil)
+        #expect(other([saved(german.filename, id: 54)]) == nil)
+        #expect(other([saved(german.filename, id: nil)]) == nil)
+        #expect(other([saved("Custom.gme")]) == nil)
+        #expect(other([germanFile, saved("Custom.gme")]) == nil)
+
+        var withCompanion = catalogs
+        withCompanion[.de]?.append(entry("Wald-Figur.gme"))
+        #expect(CatalogLanguageVariants.variants(audioId: 53, cachedEntriesByLanguage: withCompanion).isEmpty)
+        #expect(other([germanFile], using: withCompanion) == nil)
+        var withSharedFilename = catalogs
+        withSharedFilename[.fr] = [entry("WALD.GME")]
+        #expect(CatalogLanguageVariants.variants(audioId: 53, cachedEntriesByLanguage: withSharedFilename).isEmpty)
+    }
+
     @Test func uiDecisionsPreferencesClassificationStorageMultiPenAndAutoInstall() {
         #expect(ThemePreference.parse(" dark ") == .dark)
         #expect(ThemePreference.parse("bogus") == .system)

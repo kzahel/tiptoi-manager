@@ -234,7 +234,7 @@ public enum Catalog {
         return result
     }
 
-    public static func parse(_ data: Data) throws -> [CatalogEntry] {
+    public static func parse(_ data: Data, deduplicate: Bool = true) throws -> [CatalogEntry] {
         // The public CSV currently uses Latin-1 filenames. Preserve valid UTF-8 if the feed switches.
         let text: String
         if let utf8 = String(data: data, encoding: .utf8) {
@@ -242,10 +242,10 @@ public enum Catalog {
         } else {
             text = String(data: data, encoding: .isoLatin1) ?? ""
         }
-        return try parse(text)
+        return try parse(text, deduplicate: deduplicate)
     }
 
-    public static func parse(_ text: String) throws -> [CatalogEntry] {
+    public static func parse(_ text: String, deduplicate: Bool = true) throws -> [CatalogEntry] {
         let parsedRows = try rows(text)
         var entries: [CatalogEntry] = []
         var seen = Set<CatalogFileKey>()
@@ -259,7 +259,7 @@ public enum Catalog {
             let filename = rawFilename.hasAsciiCaseInsensitiveSuffix(".gme") ? rawFilename : "\(rawFilename).gme"
             guard safeFilename(filename) else { continue }
             let entry = CatalogEntry(id: id, version: row[1], url: row[2], filename: filename, size: size)
-            if seen.insert(entry.fileKey).inserted {
+            if !deduplicate || seen.insert(entry.fileKey).inserted {
                 entries.append(entry)
             }
         }

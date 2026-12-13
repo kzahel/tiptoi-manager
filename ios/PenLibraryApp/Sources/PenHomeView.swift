@@ -406,11 +406,16 @@ public struct PenHomeView: View {
                 }
                 .tint(palette.primary)
 
+                let needsReview = model.needsLanguageSwitchReview(for: entry)
                 HStack(spacing: 10) {
                     Button {
-                        model.putOnPen(entry: entry)
+                        if needsReview {
+                            model.penPath.append(.title(TitleRoute(filename: entry.filename, audioId: audioId, catalogEntry: entry)))
+                        } else {
+                            model.putOnPen(entry: entry)
+                        }
                     } label: {
-                        Text(l10n.s("pen_put_on_pen"))
+                        Text(l10n.s(needsReview ? "label_book_details" : "pen_put_on_pen"))
                             .fontWeight(.semibold)
                             .foregroundStyle(palette.onPrimary)
                     }

@@ -136,6 +136,18 @@ public struct TitleDetailResolution: Sendable {
     public let isDownloaded: Bool
     public let isQueued: Bool
     public let removable: Bool
+    public let catalogLanguage: CatalogLanguage?
+    public let languageVariants: [CatalogLanguageVariants.Variant]
+    public let installedLanguages: Set<CatalogLanguage>
+    let languageSwitch: TitleLanguageSwitch?
+    let hasLanguageCollision: Bool
+}
+
+struct TitleLanguageSwitch: Sendable {
+    let oldLanguage: CatalogLanguage
+    let newLanguage: CatalogLanguage
+    let oldFile: PenVolumeFile
+    let newEntry: CatalogEntry
 }
 
 public struct InspectedLocalGme: Identifiable, Sendable {
@@ -760,10 +772,20 @@ public final class AppModel {
     private func handleScannedMount(treeId: String) {
         if posixVolume.isMountRevoked(treeId: treeId) {
             deferredReconnectPending = true
-        } else if session.state.value.writablePen?.treeId == treeId {
-            let current = library.state.value
-            let picks = session.claimAutoInstallsIfReady(catalog: current.catalog, entryLanguages: current.entryLanguages)
-            enqueueAutoInstalls(picks)
+        } else if let pen = session.state.value.pen, pen.treeId == treeId, !session.state.value.demoMode {
+            if session.adoptPenLanguageIfDefault(pen.identity.language) {
+                let selected = session.catalogLanguages.value
+                library.setActiveLanguages(selected)
+                scheduleCatalogCheck(languages: selected)
+            }
+            if session.state.value.writablePen?.treeId == treeId {
+                let current = library.state.value
+                let picks = session.claimAutoInstallsIfReady(
+                    catalog: current.catalog, entryLanguages: current.entryLanguages,
+                    cachedEntriesByLanguage: current.cachedEntriesByLanguage
+                )
+                enqueueAutoInstalls(picks)
+            }
         }
         retryDeferredReconnectIfReady()
     }
@@ -823,7 +845,6 @@ public final class AppModel {
     public func setCatalogLanguages(_ languages: Set<CatalogLanguage>) {
         let selected = CatalogLanguage.onlySelectable(languages)
         let previous = session.catalogLanguages.value
-        guard selected != previous else { return }
         session.setCatalogLanguages(selected)
         library.setActiveLanguages(selected)
         let added = selected.subtracting(previous)
@@ -912,7 +933,7 @@ public final class AppModel {
     // MARK: - Catalog & Metadata
 
     private func scheduleCatalogCheck(languages: Set<CatalogLanguage>? = nil) {
-        guard started, !sessionState.demoMode, library.hasCachedCatalog,
+        guard started, !sessionState.demoMode, languages != nil || library.hasCachedCatalog,
               library.hasStaleCatalog(languages: languages) else { return }
         if languages == nil {
             guard !foregroundCatalogCheckPending else { return }
@@ -1217,6 +1238,30 @@ public final class AppModel {
         }
     }
 
+    func switchBookLanguage(_ option: TitleLanguageSwitch, target: PenConfirmationTarget) {
+        guard isConfirmationTargetValid(target) else {
+            showBanner(l10n.s("error_the_selected_pen_changed_review_the_destination_again"), isError: true)
+            return
+        }
+        guard canStartPenTransfer() else { return }
+        do {
+            _ = try coordinator.switchBookLanguage(
+                oldFile: option.oldFile, newEntry: option.newEntry, expectedProfileId: target.profileId,
+                approved: target.approvedSnapshot, expectedConnectionEpoch: target.connectionEpoch
+            )
+        } catch {
+            showBanner(error.localizedDescription, isError: true)
+        }
+    }
+
+    func backupHasLanguageCollision(_ backup: RemovalBackup) -> Bool {
+        guard !backup.isCustomImport, let pen = sessionState.writablePen else { return false }
+        return CatalogLanguageVariants.hasCollision(
+            filename: backup.filename, audioId: backup.audioId,
+            cachedEntriesByLanguage: libraryState.cachedEntriesByLanguage, penFiles: pen.files.map { $0.toSavedPenFile() }
+        )
+    }
+
     @discardableResult
     public func restoreBackup(_ backup: RemovalBackup, target: PenConfirmationTarget? = nil) -> Bool {
         if sessionState.demoMode {
@@ -1235,6 +1280,10 @@ public final class AppModel {
             resolvedTarget = captured
         } else {
             showBanner(l10n.s("error_the_pen_disconnected"), isError: true)
+            return false
+        }
+        guard !backupHasLanguageCollision(backup) else {
+            showBanner(l10n.s("ios_other_audio_language_on_pen"), isError: true)
             return false
         }
         do {
@@ -1716,22 +1765,33 @@ public final class AppModel {
         return item.audioId == audioId
     }
 
+    func needsLanguageSwitchReview(for entry: CatalogEntry) -> Bool {
+        let state = sessionState
+        guard !state.demoMode else { return false }
+        let files = state.viewedPen?.files.map { $0.toSavedPenFile() } ?? state.viewedProfile?.files ?? []
+        let sameId = files.filter { $0.id == entry.id }
+        guard !sameId.isEmpty, !sameId.contains(where: { entry.matchesTitleFile(name: $0.name, audioId: $0.id) }) else {
+            return false
+        }
+        return CatalogLanguageVariants.variants(
+            audioId: entry.id, cachedEntriesByLanguage: libraryState.cachedEntriesByLanguage
+        ).contains { $0.entry.matchesTitleFile(name: entry.filename, audioId: entry.id) }
+    }
+
     /// Resolves catalog entry, installed pen file, live pen file, and verified phone backup for a
     /// `TitleRoute` strictly by filename + audio ID so conflicting audio IDs are never conflated.
     public func resolveTitleDetail(for route: TitleRoute) -> TitleDetailResolution {
         let state = sessionState
         let profile = state.viewedProfile
         let livePen = state.viewedPen
-        let entry: CatalogEntry?
-        if let requested = route.catalogEntry {
-            let current = library.state.value
-            entry = current.catalog.first { $0 == requested }
+        let current = libraryState
+        let exactEntry = route.catalogEntry.flatMap { requested in
+            current.catalog.first { $0 == requested }
                 ?? (current.demoMode ? nil : current.cachedCatalog.first { $0 == requested })
-        } else {
-            entry = route.audioId.flatMap { library.catalogEntry(filename: route.filename, id: $0) }
         }
+        let entry = exactEntry ?? library.catalogEntry(filename: route.filename, id: route.audioId)
         let canonicalFilename = entry?.filename ?? route.filename
-        let resolvedAudioId = route.audioId
+        let resolvedAudioId = entry?.id ?? route.audioId
 
         let penFiles = livePen?.files.map { $0.toSavedPenFile() } ?? profile?.files ?? []
         let matchedPenFile = penFiles.first { file in
@@ -1757,6 +1817,30 @@ public final class AppModel {
             return session.targets(for: profile).contains { sameSelection($0, entry) }
         }()
         let removable = BookActions.removable(filename: canonicalFilename, id: resolvedAudioId)
+        let cachedLanguages = state.demoMode ? [:] : current.cachedEntryLanguages
+        let cachedFeeds = state.demoMode ? [:] : current.cachedEntriesByLanguage
+        let catalogLanguage = entry.flatMap { cachedLanguages[$0] ?? current.entryLanguages[$0] }
+        let variants = CatalogLanguageVariants.variants(audioId: entry?.id, cachedEntriesByLanguage: cachedFeeds)
+        let installedLanguages = Set(variants.compactMap { variant in
+            penFiles.contains { variant.entry.matchesTitleFile(name: $0.name, audioId: $0.id) }
+                ? variant.language : nil
+        })
+        let hasLanguageCollision = !variants.isEmpty && matchedPenFile == nil &&
+            penFiles.contains { $0.id == resolvedAudioId }
+        let languageSwitch: TitleLanguageSwitch?
+        if let entry, let catalogLanguage, let writable = state.writablePen,
+           let other = CatalogLanguageVariants.otherLanguageOnPen(
+               viewing: entry, cachedEntriesByLanguage: cachedFeeds, penFiles: penFiles
+           ),
+           let oldLanguage = other.language, oldLanguage != catalogLanguage,
+           let oldFile = writable.files.first(where: { $0.toSavedPenFile() == other.file }),
+           BookActions.removable(filename: oldFile.name, id: oldFile.id) {
+            languageSwitch = TitleLanguageSwitch(
+                oldLanguage: oldLanguage, newLanguage: catalogLanguage, oldFile: oldFile, newEntry: entry
+            )
+        } else {
+            languageSwitch = nil
+        }
         return TitleDetailResolution(
             entry: entry,
             canonicalFilename: canonicalFilename,
@@ -1766,7 +1850,12 @@ public final class AppModel {
             backup: backup,
             isDownloaded: isDownloaded,
             isQueued: isQueued,
-            removable: removable
+            removable: removable,
+            catalogLanguage: catalogLanguage,
+            languageVariants: variants,
+            installedLanguages: installedLanguages,
+            languageSwitch: languageSwitch,
+            hasLanguageCollision: hasLanguageCollision
         )
     }
 
@@ -1907,7 +1996,10 @@ public final class AppModel {
     // MARK: - Plan & Tap Helpers
 
     public func currentPlan(for profile: PenProfile) -> PenPlan {
-        PenPlan.create(profile: profile, targets: session.targets(for: profile))
+        PenPlan.create(
+            profile: profile, targets: session.targets(for: profile),
+            cachedEntriesByLanguage: sessionState.demoMode ? [:] : libraryState.cachedEntriesByLanguage
+        )
     }
 
     public func resolvedTapRequests() -> [ResolvedTapRequest] {
@@ -1982,8 +2074,10 @@ public final class AppModel {
         // Recent history is newest-first. If several outcomes arrive together, show the newest
         // failure so it gets the full banner duration. The history retains the other outcomes.
         let finished = snapshot.recent.filter { notifiedFinishedTransferIDs.insert($0.id).inserted }
-        if let failed = finished.first(where: { $0.state == .failed }) {
-            showBanner(l10n.transferRecentSubtitle(failed), isError: true)
+        if let interrupted = finished.first(where: {
+            $0.state == .failed || ($0.state == .canceled && $0.stageInfo?.code == .languageSwitchInterruptedAfterRemoval)
+        }) {
+            showBanner(l10n.transferRecentSubtitle(interrupted), isError: true)
         } else if let completed = finished.first(where: { $0.state == .completed && !$0.automatic }) {
             showBanner(l10n.transferRecentSubtitle(completed))
         }

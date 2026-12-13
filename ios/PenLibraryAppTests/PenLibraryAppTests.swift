@@ -32,7 +32,7 @@ final class PenLibraryAppTests: XCTestCase {
             .write(to: tempDir.appendingPathComponent("catalog-v1-meta-de_DE.json"))
     }
 
-    private func writeFreshHostedCatalog(_ language: CatalogLanguage, files: [(Int, String)]) throws {
+    private func hostedCatalogData(_ language: CatalogLanguage, files: [(Int, String)]) throws -> Data {
         let catalog: [String: Any] = [
             "schemaVersion": 1,
             "locale": language.code,
@@ -44,7 +44,11 @@ final class PenLibraryAppTests: XCTestCase {
             },
             "products": [],
         ]
-        let bytes = try JSONSerialization.data(withJSONObject: catalog)
+        return try JSONSerialization.data(withJSONObject: catalog)
+    }
+
+    private func writeFreshHostedCatalog(_ language: CatalogLanguage, files: [(Int, String)]) throws {
+        let bytes = try hostedCatalogData(language, files: files)
         try bytes.write(to: tempDir.appendingPathComponent("catalog-v1-\(language.code).json"))
         let validator: [String: Any] = [
             "url": PublisherUrls.catalogIndexUrl(for: language),
@@ -73,12 +77,13 @@ final class PenLibraryAppTests: XCTestCase {
     private func makeModel(
         args: [String] = [],
         preferences: InMemoryPreferences = InMemoryPreferences(),
-        bookmarkBridge: any BookmarkPlatformBridge = FoundationBookmarkBridge()
+        bookmarkBridge: any BookmarkPlatformBridge = FoundationBookmarkBridge(),
+        transport: any HttpTransport = SecureHttpTransport()
     ) -> AppModel {
         let model = AppModel(
             storageRoot: tempDir,
             preferences: preferences,
-            transport: SecureHttpTransport(),
+            transport: transport,
             executionHooks: NoopTransferExecutionHooks(),
             bookmarkBridge: bookmarkBridge,
             processArguments: args
@@ -138,7 +143,7 @@ final class PenLibraryAppTests: XCTestCase {
         let model = makeModel()
         XCTAssertEqual(model.phoneState.audioRetention, .transferOnly)
         XCTAssertEqual(model.themePreference, .system)
-        XCTAssertEqual(model.catalogLanguages, [.de])
+        XCTAssertEqual(model.catalogLanguages, CatalogLanguage.defaultForLocale(Locale.preferredLanguages.first))
         XCTAssertTrue(model.libraryGridLayout)
         XCTAssertFalse(model.sessionState.demoMode)
         XCTAssertTrue(model.sessionState.knownProfiles.isEmpty)
@@ -516,6 +521,146 @@ final class PenLibraryAppTests: XCTestCase {
         XCTAssertFalse(model.transferSnapshot.isBusy)
 
         model.unmountSyntheticDebugPen()
+    }
+
+    private struct CatalogFixtureTransport: HttpTransport {
+        let payloads: [String: Data]
+
+        func conditionalGet(
+            url: String, maxBytes: Int, allowUrl: @escaping @Sendable (String) -> Bool,
+            ifModifiedSince: String?, authorization: String?, cancel: any CancellationCheck
+        ) throws -> PublisherResponse {
+            try cancel.checkCancelled()
+            guard allowUrl(url), let bytes = payloads[url], bytes.count <= maxBytes else {
+                throw HttpTransportError.unexpectedStatusCode(404)
+            }
+            return PublisherResponse(notModified: false, body: bytes, lastModified: nil)
+        }
+
+        func downloadToFile(
+            url: String, destination: URL, expectedSize: Int64?, maxBytes: Int64,
+            allowUrl: @escaping @Sendable (String) -> Bool, cancel: any CancellationCheck,
+            progress: @escaping @Sendable (Int64) -> Void
+        ) throws {
+            throw HttpTransportError.unexpectedStatusCode(404)
+        }
+    }
+
+    func testPenScanAdoptsLanguageAndLoadsItsCatalogWithNoExistingCache() async throws {
+        let initial = CatalogLanguage.defaultForLocale(Locale.preferredLanguages.first)
+        let penLanguage: CatalogLanguage = initial == [.fr] ? .it : .fr
+        let data = try hostedCatalogData(penLanguage, files: [(248, "Seasons.gme")])
+        let transport = CatalogFixtureTransport(payloads: [PublisherUrls.catalogIndexUrl(for: penLanguage): data])
+        let preferences = InMemoryPreferences()
+        let model = makeModel(preferences: preferences, bookmarkBridge: PathBookmarkBridge(), transport: transport)
+        XCTAssertEqual(model.catalogLanguages, initial)
+        XCTAssertTrue(model.libraryState.cachedCatalog.isEmpty)
+
+        let pen = tempDir.appendingPathComponent("locale-pen", isDirectory: true)
+        try FileManager.default.createDirectory(at: pen, withIntermediateDirectories: true)
+        let log = Self.makeTestTiptoiLog(serial: "LANG-DEFAULT", language: penLanguage == .fr ? "FRENCH" : "ITALIA")
+        try log.write(to: pen.appendingPathComponent(".tiptoi.log"))
+        model.handlePickedPenFolder(pen)
+        try await waitUntil { model.libraryState.catalog.first?.filename == "Seasons.gme" }
+        XCTAssertEqual(model.catalogLanguages, [penLanguage])
+        XCTAssertEqual(model.libraryState.activeLanguages, [penLanguage])
+        XCTAssertNil(preferences.string(forKey: PenSessionStore.catalogLanguagesKey))
+    }
+
+    func testTitleDetailResolvesInactiveVariantAndSwitchesAfterBoundConfirmation() async throws {
+        try writeFreshHostedCatalog(.de, files: [(274, "Musik.gme")])
+        try writeFreshHostedCatalog(.fr, files: [(274, "Musique.gme")])
+        let preferences = InMemoryPreferences([PenSessionStore.catalogLanguagesKey: "de_DE"])
+        let model = makeModel(
+            args: ["--language", "en"], preferences: preferences, bookmarkBridge: PathBookmarkBridge(),
+            transport: CatalogFixtureTransport(payloads: [:])
+        )
+        let pen = tempDir.appendingPathComponent("language-switch-pen", isDirectory: true)
+        try FileManager.default.createDirectory(at: pen, withIntermediateDirectories: true)
+        let metadata = Self.makeTestTiptoiLog(serial: "LANG-SWITCH-01")
+        let oldBytes = InMemoryPenVolume.gme(productId: 274, size: 128)
+        let oldURL = pen.appendingPathComponent("Musik.gme")
+        let newURL = pen.appendingPathComponent("Musique.gme")
+        try metadata.write(to: pen.appendingPathComponent(".tiptoi.log"))
+        try oldBytes.write(to: oldURL)
+        model.handlePickedPenFolder(pen)
+        try await waitUntil { model.capturePenTarget() != nil && !model.isScanningPen }
+
+        let germanRoute = TitleRoute(filename: "Musik.gme", audioId: 274)
+        model.libraryPath = [.title(germanRoute)]
+        let german = model.resolveTitleDetail(for: germanRoute)
+        XCTAssertEqual(german.languageVariants.map(\.language), [.de, .fr])
+        XCTAssertEqual(german.installedLanguages, [.de])
+        XCTAssertNotNil(german.matchedPenFile)
+        XCTAssertNil(german.languageSwitch)
+        let frenchEntry = try XCTUnwrap(german.languageVariants.first { $0.language == .fr }?.entry)
+        let frenchRoute = TitleRoute(filename: frenchEntry.filename, audioId: frenchEntry.id, catalogEntry: frenchEntry)
+        let french = model.resolveTitleDetail(for: frenchRoute)
+        XCTAssertEqual(french.catalogLanguage, .fr)
+        XCTAssertEqual(french.entry, frenchEntry)
+        XCTAssertNil(french.matchedPenFile)
+        XCTAssertTrue(french.hasLanguageCollision)
+        XCTAssertTrue(model.needsLanguageSwitchReview(for: frenchEntry))
+        XCTAssertEqual(french.installedLanguages, [.de])
+        XCTAssertEqual(model.libraryState.activeLanguages, [.de])
+        XCTAssertEqual(model.libraryState.catalog.map(\.filename), ["Musik.gme"])
+        XCTAssertEqual(model.libraryPath, [.title(germanRoute)])
+        let option = try XCTUnwrap(french.languageSwitch)
+        XCTAssertEqual(option.oldLanguage, .de)
+        XCTAssertEqual(option.newLanguage, .fr)
+        XCTAssertEqual(option.oldFile.name, "Musik.gme")
+
+        let foreignBytes = InMemoryPenVolume.gme(productId: 274, size: 128, payload: 7, language: "FRENCH")
+        try foreignBytes.write(to: model.phone.cacheURL(for: frenchEntry))
+        let staleTarget = try XCTUnwrap(model.capturePenTarget())
+        model.handlePickedPenFolder(pen)
+        try await waitUntil { !model.isScanningPen && model.capturePenTarget()?.connectionEpoch != staleTarget.connectionEpoch }
+        model.switchBookLanguage(option, target: staleTarget)
+        XCTAssertTrue(model.transferSnapshot.recent.isEmpty)
+        XCTAssertEqual(try Data(contentsOf: oldURL), oldBytes)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: newURL.path))
+
+        let currentOption = try XCTUnwrap(model.resolveTitleDetail(for: frenchRoute).languageSwitch)
+        model.switchBookLanguage(currentOption, target: try XCTUnwrap(model.capturePenTarget()))
+        try await waitUntil {
+            model.transferSnapshot.recent.contains { $0.actionKind == .switchLanguage } &&
+                model.sessionState.viewedPen?.files.contains { $0.name == frenchEntry.filename } == true
+        }
+        XCTAssertEqual(model.transferSnapshot.recent.first?.state, .completed)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: oldURL.path))
+        XCTAssertEqual(try Data(contentsOf: newURL), InMemoryPenVolume.gme(productId: 274, size: 128, payload: 7))
+        let backup = try XCTUnwrap(model.phoneState.backups.first)
+        XCTAssertEqual(try Data(contentsOf: backup.file), oldBytes)
+        XCTAssertTrue(model.backupHasLanguageCollision(backup))
+        XCTAssertFalse(model.restoreBackup(backup, target: try XCTUnwrap(model.capturePenTarget())))
+        XCTAssertEqual(model.transferSnapshot.recent.map(\.actionKind), [.switchLanguage])
+        XCTAssertEqual(try Data(contentsOf: pen.appendingPathComponent(".tiptoi.log")), metadata)
+        let installed = model.resolveTitleDetail(for: frenchRoute)
+        XCTAssertEqual(installed.installedLanguages, [.fr])
+        XCTAssertNotNil(installed.matchedPenFile)
+        XCTAssertNil(installed.languageSwitch)
+    }
+
+    func testLanguageSwitchInterruptionShowsBackupLocationInEveryLocale() {
+        let locales: [(AppLanguage, String)] = [
+            (.en, "Phone storage"), (.de, "Smartphone-Speicher"),
+            (.fr, "Stockage du téléphone"), (.it, "Spazio sul telefono"),
+        ]
+        var messages = Set<String>()
+        for (language, storageLabel) in locales {
+            let l10n = L10n(language: language, mainBundle: Bundle(for: AppModel.self))
+            for state: TransferState in [.failed, .canceled] {
+                let item = TransferItem(
+                    id: 1, action: "Switch audio language", actionKind: .switchLanguage,
+                    filename: "Book.gme", title: "Book", state: state, stage: "Copying to pen",
+                    stageInfo: TransferStageInfo(code: .languageSwitchInterruptedAfterRemoval), errorCode: .readBackHashMismatch
+                )
+                let message = l10n.transferRecentSubtitle(item)
+                XCTAssertTrue(message.contains(storageLabel))
+                messages.insert(message)
+            }
+        }
+        XCTAssertEqual(messages.count, locales.count)
     }
 
     func testTitleDetailResolutionSeparatesConflictingAudioIdsAndCompanions() throws {
@@ -1102,13 +1247,13 @@ final class PenLibraryAppTests: XCTestCase {
         }
     }
 
-    private static func makeTestTiptoiLog(serial: String) -> Data {
+    private static func makeTestTiptoiLog(serial: String, language: String = "GERMAN") -> Data {
         var bytes = Data(repeating: 0, count: 64)
         let sData = Data(serial.utf8.prefix(16))
         bytes.replaceSubrange(0..<sData.count, with: sData)
         let fw = Data("V4.00".utf8)
         bytes.replaceSubrange(16..<(16 + fw.count), with: fw)
-        let lang = Data("GERMAN".utf8)
+        let lang = Data(language.utf8)
         bytes.replaceSubrange(32..<(32 + lang.count), with: lang)
         return bytes
     }

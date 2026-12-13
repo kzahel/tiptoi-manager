@@ -21,6 +21,7 @@ public enum UsageOutcome: String, CaseIterable, Equatable, Hashable, Codable, Se
 public func transferKindFor(action: String, automatic: Bool = false) -> UsageTransferKind? {
     switch action {
     case "Install": return automatic ? .autoInstall : .install
+    case "Switch audio language": return .install
     case "Install local": return .localGmeInstall
     case "Sync": return .sync
     case "Download": return .download

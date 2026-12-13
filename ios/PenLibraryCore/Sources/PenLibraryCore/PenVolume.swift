@@ -49,6 +49,9 @@ public struct RenamedEntryUnavailable: Error, Sendable {
 public protocol PenVolume: Sendable {
     func list(treeId: String) throws -> [VolumeEntry]
 
+    /// Checks root destination names, including non-regular entries when the volume exposes them.
+    func containsDestination(treeId: String, entry: CatalogEntry) throws -> Bool
+
     /// Opens a streaming reader for `docId`. Pass `bypassCache: true` for read-back verification
     /// so `PosixPenVolume` issues `fcntl(fd, F_NOCACHE, 1)` to bypass OS buffer caches.
     func openRead(docId: String, bypassCache: Bool) throws -> (any PenVolumeReader)?
@@ -593,5 +596,11 @@ public final class InMemoryPenVolume: PenVolume, @unchecked Sendable {
         bytes[offset + 1] = UInt8((value >> 8) & 0xFF)
         bytes[offset + 2] = UInt8((value >> 16) & 0xFF)
         bytes[offset + 3] = UInt8((value >> 24) & 0xFF)
+    }
+}
+
+extension PenVolume {
+    public func containsDestination(treeId: String, entry: CatalogEntry) throws -> Bool {
+        try list(treeId: treeId).contains { entry.occupiesDestination(name: $0.name) }
     }
 }

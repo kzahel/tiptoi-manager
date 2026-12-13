@@ -260,7 +260,8 @@ public final class PenSessionStore: PenCommitGate, @unchecked Sendable {
         profiles: PenProfilesStore,
         preferences: any KeyValuePreferences = InMemoryPreferences(),
         demoCopy: DemoCopy = .english,
-        clock: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
+        clock: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) },
+        defaultLocaleIdentifier: () -> String? = { Locale.preferredLanguages.first }
     ) {
         self.profiles = profiles
         self.preferences = preferences
@@ -283,8 +284,10 @@ public final class PenSessionStore: PenCommitGate, @unchecked Sendable {
             connectionId: initialConnectionId
         ))
         self.themePreference = ObservableValue(ThemePreference.parse(preferences.string(forKey: Self.themePreferenceKey)))
+        let savedLanguages = preferences.string(forKey: Self.catalogLanguagesKey)
         self.catalogLanguages = ObservableValue(
-            CatalogLanguage.onlySelectable(CatalogLanguage.parseSet(preferences.string(forKey: Self.catalogLanguagesKey)))
+            savedLanguages.map { CatalogLanguage.onlySelectable(CatalogLanguage.parseSet($0)) }
+                ?? CatalogLanguage.defaultForLocale(defaultLocaleIdentifier())
         )
     }
 
@@ -489,7 +492,8 @@ public final class PenSessionStore: PenCommitGate, @unchecked Sendable {
     /// for this `connectionId`, or when both opt-in toggles are off.
     public func claimAutoInstallsIfReady(
         catalog: [CatalogEntry],
-        entryLanguages: [CatalogEntry: CatalogLanguage] = [:]
+        entryLanguages: [CatalogEntry: CatalogLanguage] = [:],
+        cachedEntriesByLanguage: [CatalogLanguage: [CatalogEntry]] = [:]
     ) -> [AutoInstallPick] {
         let current = state.value
         guard !current.demoMode,
@@ -518,12 +522,13 @@ public final class PenSessionStore: PenCommitGate, @unchecked Sendable {
             profile: profile,
             liveFiles: liveFiles,
             freeBytes: live.free,
-            plan: PenPlan.create(profile: profile, targets: targetList),
+            plan: PenPlan.create(profile: profile, targets: targetList, cachedEntriesByLanguage: cachedEntriesByLanguage),
             targets: targetList,
             tapRequests: taps,
             catalog: catalog,
             penLanguage: live.identity.language,
-            entryLanguages: entryLanguages
+            entryLanguages: entryLanguages,
+            cachedEntriesByLanguage: cachedEntriesByLanguage
         )
     }
 
@@ -574,6 +579,18 @@ public final class PenSessionStore: PenCommitGate, @unchecked Sendable {
             let selectable = CatalogLanguage.onlySelectable(value)
             preferences.set(CatalogLanguage.serializeSet(selectable), forKey: Self.catalogLanguagesKey)
             catalogLanguages.publish(selectable)
+        }
+    }
+
+    @discardableResult
+    public func adoptPenLanguageIfDefault(_ penLanguage: String?) -> Bool {
+        withLock {
+            guard preferences.string(forKey: Self.catalogLanguagesKey) == nil,
+                  let language = CatalogLanguage.fromPenLanguage(penLanguage), language.liveSupported,
+                  catalogLanguages.value != [language]
+            else { return false }
+            catalogLanguages.publish([language])
+            return true
         }
     }
 

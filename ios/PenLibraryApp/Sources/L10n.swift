@@ -212,6 +212,7 @@ public struct L10n: @unchecked Sendable {
         switch kind {
         case .download: return s("task_download")
         case .install: return s("task_install")
+        case .switchLanguage: return s("ios_switch_audio_language")
         case .sync: return s("task_sync")
         case .remove: return s("task_remove")
         case .restore: return s("task_restore")
@@ -257,6 +258,8 @@ public struct L10n: @unchecked Sendable {
             return s("ios_error_phone_space_for_language_adaptation")
         case .filenameAlreadyOnPen:
             return s("error_this_filename_is_already_on_the_pen_existing_files_are_preserved")
+        case .audioLanguageCollision:
+            return s("ios_other_audio_language_on_pen")
         case .destinationAppearedDuringTransfer:
             return s("error_this_filename_is_already_on_the_pen_existing_files_are_preserved")
         case .invalidLocalGmeFile:
@@ -315,6 +318,9 @@ public struct L10n: @unchecked Sendable {
     }
 
     public func transferRecentSubtitle(_ item: TransferItem) -> String {
+        if let stage = item.stageInfo, stage.code == .languageSwitchInterruptedAfterRemoval {
+            return stageText(stage)
+        }
         switch item.state {
         case .failed:
             return transferError(item) ?? s("msg_operation_failed_reconnect_and_try_again")
@@ -357,6 +363,10 @@ public struct L10n: @unchecked Sendable {
             return s("msg_removing_from_pen")
         case .savedOffline:
             return f("msg_saved_offline_1_s_size_product_id_and_checksum_verified", info.detail ?? "")
+        case .switchedLanguage:
+            return s("ios_audio_language_switched")
+        case .languageSwitchInterruptedAfterRemoval:
+            return s("ios_audio_language_switch_interrupted_after_removal")
         case .installedVerified:
             return f("msg_installed_and_read_back_verified_1_s_unplug_and_tap_the_book_to_chec", info.detail ?? "")
         case .installedTemporaryDeleted:
