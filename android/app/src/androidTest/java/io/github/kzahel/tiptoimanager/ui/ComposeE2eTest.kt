@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -580,7 +581,9 @@ class ComposeLargeFontE2eTest(private val theme: ThemePreference, private val la
         compose.onNodeWithTag(LibraryTags.COVER_LANGUAGE).assert(hasText("FR"))
         reach(LibraryTags.languageVariant(CatalogLanguage.DE)).assertReachable().assertIsNotSelected().performClick()
         assertEquals(Fixture.witchRoute, compose.runOnIdle { route })
-        reach(LibraryTags.languageVariant(CatalogLanguage.FR)).assertReachable().assertIsSelected()
+        reach(LibraryTags.languageVariant(CatalogLanguage.FR)).assertReachable().assertIsNotSelected()
+            .assertContentDescriptionEquals(LibraryCopy.installedLanguageDescription(CatalogLanguage.FR))
+        reach(LibraryTags.languageVariant(CatalogLanguage.DE)).assertReachable().assertIsSelected()
         reach(LibraryTags.COVER_LANGUAGE).assert(hasText("DE")).assertIsDisplayed()
     }
 

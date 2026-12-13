@@ -52,10 +52,11 @@ data class PenTitle(
     val route: AppRoute.TitleDetail get() = AppRoute.TitleDetail(filename, audioId)
     val coverSeed: Int get() = audioId ?: filename.lowercase().hashCode()
 
+    private val searchText = "$title\n$filename\n$variantSearchText".foldForSearch()
+
     fun matches(query: String): Boolean {
-        val q = query.trim()
-        return q.isEmpty() || title.contains(q, true) || filename.contains(q, true) ||
-            audioId?.toString() == q || variantSearchText.contains(q, true)
+        val q = query.trim().foldForSearch()
+        return q.isEmpty() || q in searchText || audioId?.toString() == q
     }
 }
 

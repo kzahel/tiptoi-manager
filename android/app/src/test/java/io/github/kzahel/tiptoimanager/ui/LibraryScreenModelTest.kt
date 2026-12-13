@@ -73,13 +73,14 @@ class LibraryScreenModelTest {
         val catalog: List<CatalogEntry>,
         val overrides: Map<String, CoverArt> = emptyMap(),
         val pages: Map<String, PublisherDetails> = emptyMap(),
+        private val metadata: List<BookInfo> = books,
     ) : TitleLookup {
         override fun catalogEntry(filename: String, id: Int?) = catalog.find { it.filename.equals(filename, true) }
         // Like LibraryStore.books: a file whose observed ID contradicts the CSV gets no metadata.
         override fun books(filename: String, id: Int?): List<BookInfo> {
             val entry = catalogEntry(filename, id)
             if (id != null && entry != null && entry.id != id) return emptyList()
-            return books.filter { b -> b.audioFiles.any { it.filename.equals(filename, true) } }
+            return metadata.filter { b -> b.audioFiles.any { it.filename.equals(filename, true) } }
         }
         override fun book(filename: String, id: Int?) = books(filename, id).takeIf { it.map { b -> b.title }.distinct().size == 1 }
             ?.minByOrNull { it.article.toLong() }
@@ -709,7 +710,7 @@ class LibraryScreenModelTest {
         assertEquals(CatalogLanguage.FR, item.installedLanguage)
         assertEquals(route(frMusic), item.route)
         assertEquals(PrimaryTitleAction.INSTALLED, detail(item.route, snapshot).primaryAction)
-        for (query in listOf("entdecken", "musik", "découverte", "musique", "274", "Entdeckerreihe")) {
+        for (query in listOf("entdecken", "musik", "découverte", "decouvertes", "musique", "274", "Entdeckerreihe")) {
             assertEquals(listOf(item), model.visible(LibraryBrowseState(query = query)))
         }
 
@@ -718,6 +719,33 @@ class LibraryScreenModelTest {
             cachedCatalogsByLanguage = snapshot.cachedCatalogsByLanguage)
         assertTrue(penHome.titles.single().matches("entdecken"))
         assertEquals(route(frMusic), penHome.titles.single().route)
+    }
+
+    @Test fun multipleInstalledVariantsRemainSeparateEvenWhenOnlyGermanIsBrowsed() {
+        val deOnly = variantSnapshot(listOf(file(deMusic.filename, 274), file(frMusic.filename, 274)))
+        val allThree = deOnly.copy(
+            catalog = listOf(deMusic, frMusic, nlMusic),
+            entryLanguages = allLanguages,
+            catalogLanguages = setOf(CatalogLanguage.DE, CatalogLanguage.FR, CatalogLanguage.NL),
+        )
+        for (snapshot in listOf(deOnly, allThree)) {
+            val model = library(snapshot)
+            val installedRoutes = setOf(route(deMusic), route(frMusic))
+            assertEquals(installedRoutes, model.visible(LibraryBrowseState())
+                .filter { it.audioId == 274 && it.onPen }.map { it.route }.toSet())
+            val onPen = model.visible(LibraryBrowseState(filter = LibraryFilter.ON_PEN))
+            assertEquals(2, onPen.size)
+            assertEquals(installedRoutes, onPen.map { it.route }.toSet())
+        }
+        assertNull(library(allThree).items.single { it.filename == nlMusic.filename }.quickAction)
+    }
+
+    @Test fun accentInsensitiveSearchFindsTheUnaccentedFilenameWithoutPublisherMetadata() {
+        val snapshot = variantSnapshot(listOf(file(frMusic.filename, 274)))
+        val model = library(snapshot, Lookup(snapshot.cachedCatalog, metadata = emptyList()))
+        for (query in listOf("découverte", "DECOUVERTE", "de\u0301couverte")) {
+            assertEquals(listOf(route(frMusic)), model.visible(LibraryBrowseState(query = query)).map { it.route })
+        }
     }
 
     @Test fun displayVariantFollowsUiLanguageThenPenThenFeedOrder() {

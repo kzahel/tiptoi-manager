@@ -21,6 +21,7 @@ import io.github.kzahel.tiptoimanager.classifyProductKind
 import io.github.kzahel.tiptoimanager.latestBackup
 import io.github.kzahel.tiptoimanager.resolvePrimaryTitleAction
 import io.github.kzahel.tiptoimanager.sameSelection
+import java.text.Normalizer
 import java.util.Locale
 
 /*
@@ -70,7 +71,7 @@ data class LibraryItem(
     val downloaded: Boolean,
     val transferring: Boolean,
     val quickAction: QuickAction?,
-    /** Lowercased title, series, edition titles, filename-derived title and filename. */
+    /** Searchable title, series, editions and filenames, folded for case and diacritics. */
     val searchText: String,
     val installedLanguage: CatalogLanguage? = null,
     val representedLanguages: Set<CatalogLanguage> = setOfNotNull(language),
@@ -116,7 +117,7 @@ fun filterLibraryItems(
     filter: LibraryFilter,
     languages: Set<CatalogLanguage>,
 ): List<LibraryItem> {
-    val tokens = query.trim().lowercase(Locale.ROOT).split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val tokens = query.trim().foldForSearch().split(Regex("\\s+")).filter { it.isNotEmpty() }
     return items.filter { item ->
         (item.language == null || item.representedLanguages.any { it in languages }) &&
             when (filter) {
@@ -202,9 +203,14 @@ private fun TransferItem.concerns(filename: String, audioId: Int?, entry: Catalo
 internal fun TransferQueueSnapshot.forTitle(filename: String, audioId: Int?, entry: CatalogEntry?): TransferItem? =
     active?.takeIf { it.concerns(filename, audioId, entry) } ?: queued.firstOrNull { it.concerns(filename, audioId, entry) }
 
+private val combiningMarks = Regex("\\p{M}+")
+
+internal fun String.foldForSearch(): String =
+    Normalizer.normalize(lowercase(Locale.ROOT), Normalizer.Form.NFD).replace(combiningMarks, "")
+
 private fun searchText(vararg parts: String?, editions: List<BookInfo> = emptyList()): String =
     (parts.toList() + editions.flatMap { listOf(it.title, it.series) }).filterNotNull().filter { it.isNotBlank() }
-        .distinct().joinToString("\n").lowercase(Locale.ROOT)
+        .distinct().joinToString("\n").foldForSearch()
 
 internal fun catalogSearchText(
     entry: CatalogEntry,
@@ -238,13 +244,20 @@ fun buildLibraryScreenModel(snapshot: LibrarySnapshot, lookup: TitleLookup): Lib
     val activeLanguages = snapshot.catalogLanguages.ifEmpty { CatalogLanguage.DEFAULT }
 
     val unifiedVariants = mutableMapOf<Int, List<CatalogEntry>>()
-    val unifiedItems = (catalogById.keys + filesById.keys + backupsById.keys).mapNotNull { id ->
+    val idsWithMultipleVariantsOnPen = mutableSetOf<Int>()
+    val unifiedItems = (catalogById.keys + filesById.keys + backupsById.keys).filterNotNull().mapNotNull { id ->
         val feeds = cachedFeedsById[id]?.groupBy({ it.first }, { it.second }) ?: return@mapNotNull null
         val variants = CatalogLanguageVariants.forAudioId(id, feeds)
         if (variants.isEmpty()) return@mapNotNull null
-        val installed = variants.firstOrNull { (_, entry) ->
+        val installedVariants = variants.filter { (_, entry) ->
             filesById[id].orEmpty().any { entry.matchesTitleFile(it.name, it.id) }
         }
+        // Each installed filename needs its own card when an inventory contains multiple variants.
+        if (installedVariants.size > 1) {
+            idsWithMultipleVariantsOnPen += id
+            return@mapNotNull null
+        }
+        val installed = installedVariants.singleOrNull()
         val backedUp = variants.firstOrNull { (_, entry) ->
             snapshot.backup(entry.filename, entry.id, entry) != null
         }
@@ -319,7 +332,8 @@ fun buildLibraryScreenModel(snapshot: LibrarySnapshot, lookup: TitleLookup): Lib
             hasBackup = snapshot.backup(entry.filename, entry.id, entry) != null,
             downloaded = snapshot.cached(entry),
             transferring = transferring,
-            quickAction = if (nameInUse) null else quick(entry, onPen, queued, transferring),
+            quickAction = if (nameInUse || entry.id in idsWithMultipleVariantsOnPen) null
+                else quick(entry, onPen, queued, transferring),
             searchText = catalogSearchText(entry, lookup, book),
         )
     }

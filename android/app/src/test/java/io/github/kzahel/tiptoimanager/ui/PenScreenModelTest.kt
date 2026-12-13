@@ -3,6 +3,7 @@ package io.github.kzahel.tiptoimanager.ui
 import io.github.kzahel.tiptoimanager.AudioReference
 import io.github.kzahel.tiptoimanager.BookInfo
 import io.github.kzahel.tiptoimanager.CatalogEntry
+import io.github.kzahel.tiptoimanager.CatalogLanguage
 import io.github.kzahel.tiptoimanager.PenIdentity
 import io.github.kzahel.tiptoimanager.PenPlan
 import io.github.kzahel.tiptoimanager.PenProfile
@@ -94,6 +95,22 @@ class PenScreenModelTest {
         assertNull(byName.getValue("Kaputt.gme").cover)
         assertEquals(50, model.storage!!.percentFree)
         assertEquals(42, model.storage!!.estimatedTitlesRemaining)
+    }
+
+    @Test fun installedSearchFoldsAccentsInQueriesFilenamesAndSiblingTitles() {
+        val german = entry("Wir_entdecken_die_Musik.gme", 274)
+        val french = entry("A_la_decouverte_de_la_musique.gme", 274)
+        val accentedFilename = "Écouter.gme"
+        val pen = profile("a", "Blue", listOf(file(french.filename, french.id), file(accentedFilename, 275)))
+        val model = buildPenScreenModel(listOf(pen), pen.id, pen.identity.key, null, emptyList(), emptySet(), lookup,
+            cachedCatalogsByLanguage = mapOf(CatalogLanguage.DE to listOf(german), CatalogLanguage.FR to listOf(french)))
+
+        val frenchTitle = model.titles.single { it.audioId == 274 }
+        assertTrue(frenchTitle.matches("découverte"))
+        assertTrue(frenchTitle.matches("de\u0301couverte"))
+        assertTrue(frenchTitle.matches("MÚSIK"))
+        assertFalse(frenchTitle.matches("275"))
+        assertTrue(model.titles.single { it.audioId == 275 }.matches("ecouter"))
     }
 
     @Test fun twoPensShowMultiPenControlsAndOnlyTheLivePenIsConnected() {

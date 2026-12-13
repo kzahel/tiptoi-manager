@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
@@ -77,16 +78,17 @@ class VirtualPenLanguageSwitchE2eTest {
         // Give the fixture a fresh offline cache so startup/foreground rechecks need no network.
         seed(CatalogLanguage.DE, GERMAN_FILE, GERMAN_TITLE)
         seed(CatalogLanguage.FR, FRENCH_FILE, FRENCH_TITLE)
+        app.library.load(CatalogLanguage.DEFAULT)
+        compose.runOnUiThread { app.setCatalogLanguages(CatalogLanguage.DEFAULT) }
         for (language in CatalogLanguage.entries - setOf(CatalogLanguage.DE, CatalogLanguage.FR)) {
             catalogFile(language).delete()
             validatorFile(language).delete()
         }
-        app.library.load(setOf(CatalogLanguage.DE))
+        app.library.load(CatalogLanguage.DEFAULT)
         val tree = VirtualPenController.attachPen(ROOT, metadata(), mapOf(GERMAN_FILE to gme("GERMAN")),
             freeBytesOverride = 64L * 1024 * 1024)
         compose.runOnUiThread {
             app.setDemo(false)
-            app.setCatalogLanguages(setOf(CatalogLanguage.DE))
             assertTrue(app.selectTree(tree))
         }
         compose.waitUntil(10_000) { !app.busy && app.viewedPen?.files?.singleOrNull()?.name == GERMAN_FILE }
@@ -97,10 +99,12 @@ class VirtualPenLanguageSwitchE2eTest {
 
     @After fun cleanUp() {
         val saved = originalPreferences ?: return
+        var watchStopped = false
         try {
             compose.waitUntil(20_000) { !app.busy }
             compose.runOnUiThread {
                 app.stopConnectionWatch()
+                watchStopped = true
                 val testTree = app.tree?.authority == "${app.packageName}.virtualpen" &&
                     app.tree?.lastPathSegment == ROOT
                 if (testTree) app.penSession.clearConnection()
@@ -118,14 +122,18 @@ class VirtualPenLanguageSwitchE2eTest {
                 app.setDemo(originalDemo)
             }
         } finally {
-            VirtualPenController.reset()
-            fixtureBackup?.let { check(it.deleteRecursively()) }
-            app.backups.load()
-            app.phoneStorage.updateUsage()
-            for ((file, previous) in originals) {
-                if (previous == null) file.delete() else file.writeBytes(previous)
+            try {
+                VirtualPenController.reset()
+                fixtureBackup?.let { check(it.deleteRecursively()) }
+                app.backups.load()
+                app.phoneStorage.updateUsage()
+                for ((file, previous) in originals) {
+                    if (previous == null) file.delete() else file.writeBytes(previous)
+                }
+                app.library.load(originalLanguages)
+            } finally {
+                if (watchStopped) compose.runOnUiThread { app.startConnectionWatch() }
             }
-            app.library.load(originalLanguages)
         }
     }
 
@@ -141,8 +149,8 @@ class VirtualPenLanguageSwitchE2eTest {
         node(LibraryTags.COVER_PAGER).performScrollTo().performTouchInput { swipeLeft() }
         node(LibraryTags.DETAIL_TITLE).assertTextEquals(FRENCH_TITLE)
         node(LibraryTags.COVER_LANGUAGE).assertTextEquals("FR")
-        languageChip(CatalogLanguage.FR).assertIsNotSelected()
-        languageChip(CatalogLanguage.DE).assertIsSelected().performClick()
+        languageChip(CatalogLanguage.FR).assertIsSelected().assertContentDescriptionEquals("French")
+        languageChip(CatalogLanguage.DE).assertIsNotSelected().assertContentDescriptionEquals("German · on the pen").performClick()
         node(LibraryTags.DETAIL_TITLE).assertTextEquals(GERMAN_TITLE)
         node(LibraryTags.COVER_LANGUAGE).assertTextEquals("DE")
         back()
@@ -170,8 +178,8 @@ class VirtualPenLanguageSwitchE2eTest {
         node(LibraryTags.DETAIL_TITLE).assertTextEquals(FRENCH_TITLE)
         node(LibraryTags.COVER_LANGUAGE).assertTextEquals("FR")
         node(LibraryTags.INSTALLED_CARD).performScrollTo().assertIsDisplayed()
-        languageChip(CatalogLanguage.FR).assertIsSelected()
-        languageChip(CatalogLanguage.DE).assertIsNotSelected()
+        languageChip(CatalogLanguage.FR).assertIsSelected().assertContentDescriptionEquals("French · on the pen")
+        languageChip(CatalogLanguage.DE).assertIsNotSelected().assertContentDescriptionEquals("German")
         back()
 
         selectTab(TopTab.PEN)

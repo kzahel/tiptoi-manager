@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -544,10 +545,7 @@ private fun PrimaryActionArea(
     }
 }
 
-/**
- * Per-book audio languages (1-to-1 books only): one chip per language, the shown one selected and
- * the installed one marked with a check. Tapping another chip shows that language's details.
- */
+/** Keeps the cover page and the Title Details route in sync after a swipe or chip tap. */
 @Composable
 private fun rememberLanguageCoverPager(
     variants: List<TitleLanguageVariant>,
@@ -611,6 +609,10 @@ private fun LanguageCoverCarousel(
     }
 }
 
+/**
+ * There is one chip per audio language. The outline and selection semantics identify the language
+ * shown in Title Details. The success color, check and spoken label identify installed files.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AudioLanguageSection(variants: List<TitleLanguageVariant>, onSelect: (Int) -> Unit) {
@@ -627,21 +629,26 @@ private fun AudioLanguageSection(variants: List<TitleLanguageVariant>, onSelect:
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 variants.forEachIndexed { index, variant ->
                     val description = LibraryCopy.languageVariantDescription(variant)
+                    val containerColor = if (variant.onPen) status.successContainer else Color.Transparent
+                    val labelColor = if (variant.onPen) status.onSuccessContainer else colors.onSurfaceVariant
                     FilterChip(
-                        selected = variant.onPen,
+                        selected = variant.current,
                         onClick = { onSelect(index) },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = status.successContainer,
-                            selectedLabelColor = status.onSuccessContainer,
-                            selectedLeadingIconColor = status.onSuccessContainer,
+                            containerColor = containerColor,
+                            labelColor = labelColor,
+                            iconColor = labelColor,
+                            selectedContainerColor = containerColor,
+                            selectedLabelColor = labelColor,
+                            selectedLeadingIconColor = labelColor,
                         ),
                         border = FilterChipDefaults.filterChipBorder(
                             enabled = true,
-                            selected = variant.onPen,
-                            borderColor = if (variant.current) colors.primary else colors.outline,
-                            borderWidth = if (variant.current) 2.dp else 1.dp,
+                            selected = variant.current,
+                            borderColor = colors.outline,
+                            borderWidth = if (variant.onPen) 0.dp else 1.dp,
                             selectedBorderColor = colors.primary,
-                            selectedBorderWidth = if (variant.current) 2.dp else 0.dp,
+                            selectedBorderWidth = 2.dp,
                         ),
                         label = { Text(variant.language.name, maxLines = 1) },
                         leadingIcon = if (variant.onPen) {
