@@ -376,9 +376,16 @@ async function syncRating(api, info) {
 async function setupDistribution(api, app) {
   const baseTerritory = { type: "territories", id: "USA" };
   const pricing = await api.optional(`${appPath(app)}/appPriceSchedule`);
-  const manualPrices = pricing ? await api.request(`/v1/appPriceSchedules/${pricing.id}/manualPrices`, {
-    query: { include: "appPricePoint", limit: 200 },
-  }) : { data: [] };
+  let manualPrices = { data: [] };
+  if (pricing) {
+    try {
+      manualPrices = await api.request(`/v1/appPriceSchedules/${pricing.id}/manualPrices`, {
+        query: { include: "appPricePoint", limit: 200 },
+      });
+    } catch (error) {
+      if (error.status !== 404) throw error;
+    }
+  }
   const freePrice = point => /^0(?:\.0+)?$/.test(point.attributes.customerPrice);
   const freePointIds = new Set((manualPrices.included ?? []).filter(freePrice).map(point => point.id));
   if (!manualPrices.data.length
@@ -581,12 +588,18 @@ async function sync(api, app, version, versions, locales, contentRights) {
   if (!hasDistributionHistory) await setupDistribution(api, app);
 
   const infoLocales = await api.list(`/v1/appInfos/${info.id}/appInfoLocalizations`);
-  const versionLocales = await api.list(`${versionPath(version)}/appStoreVersionLocalizations`);
+  const listingsByLocale = new Map();
   for (const locale of locales) {
     const listing = JSON.parse(await readFile(join(STORE, `${locale}.json`), "utf8"));
-    const { name, subtitle, privacyPolicyUrl, description, keywords, promotionalText, marketingUrl, supportUrl, whatsNew } = listing;
+    listingsByLocale.set(locale, listing);
+    const { name, subtitle, privacyPolicyUrl } = listing;
     await upsertLocalization(api, "appInfoLocalizations", "appInfo", info, infoLocales, locale,
       { name, subtitle, privacyPolicyUrl });
+  }
+  // Creating an appInfoLocalization can auto-create the matching version localization in ASC.
+  const versionLocales = await api.list(`${versionPath(version)}/appStoreVersionLocalizations`);
+  for (const locale of locales) {
+    const { description, keywords, promotionalText, marketingUrl, supportUrl, whatsNew } = listingsByLocale.get(locale);
     const localized = await upsertLocalization(api, "appStoreVersionLocalizations", "appStoreVersion",
       version, versionLocales, locale, {
         description, keywords, promotionalText, marketingUrl, supportUrl, ...(hasLiveVersion ? { whatsNew } : {}),
