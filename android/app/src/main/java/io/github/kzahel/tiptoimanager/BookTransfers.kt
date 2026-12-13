@@ -176,6 +176,44 @@ internal class BookTransfers(
         return t(R.string.msg_removed_from_pen_a_verified_backup_is_saved_on_this_phone)
     }
 
+    /**
+     * Title Details **Switch to <language>**: [entry] replaces [oldFile], another language of the
+     * same 1-to-1 book, after an explicit confirmation. The new language is fetched (or taken from
+     * the verified cache) and verified on the phone before the pen is touched; then the old file
+     * gets a verified phone backup before it is removed, and the new one is installed through the
+     * staged, read-back-verified path with D22 adaptation ([PenStorageCore.switchLanguage]).
+     * A temporary download is always deleted; Transfer only also drops a used cached copy.
+     */
+    fun TransferTask.switchBookLanguage(oldFile: PenFile, entry: CatalogEntry, selected: PenSnapshot): String {
+        val retention = phone.state.value.audioRetention
+        val temporary = File(phone.phoneAudio.temporary, entry.cacheKey + ".part")
+        var usedCache = false
+        try {
+            storage.switchLanguage(selected, oldFile, entry, phone.backups.directory, cancellation, languageStaging(),
+                prepareSource = {
+                    when {
+                        phone.cached(entry) -> phone.cache(entry).also { usedCache = true }
+                        retention == AudioRetention.KEEP -> { fetchToCache(entry); usedCache = true; phone.cache(entry) }
+                        else -> {
+                            temporary.parentFile?.mkdirs()
+                            Downloads.fetch(entry.url, temporary, entry.size, cancellation) {
+                                progressBytes(t(R.string.msg_downloading_temporary_copy), it, entry.size)
+                            }
+                            temporary
+                        }
+                    }
+                },
+            ) { stage, bytes, total -> progressBytes(stage, bytes, total) }
+        } finally {
+            temporary.delete()
+            phone.backups.load()
+            rescanAfterWrite(selected)
+        }
+        val cleaned = !usedCache || retention != AudioRetention.TRANSFER_ONLY || !phone.cache(entry).exists() || phone.cache(entry).delete()
+        return if (cleaned) t(R.string.msg_language_switched_1_s, entry.title)
+            else t(R.string.msg_installed_and_verified_phone_cleanup_failed_use_phone_storage)
+    }
+
     fun TransferTask.restore(backup: RemovalBackup, selected: PenSnapshot): String {
         try {
             val entry = library.catalog.filter {

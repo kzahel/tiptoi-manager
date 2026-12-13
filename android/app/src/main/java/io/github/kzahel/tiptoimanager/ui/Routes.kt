@@ -77,6 +77,19 @@ class AppNavigator(initial: NavigationState = NavigationState()) {
         }
     }
 
+    /**
+     * Swaps the active tab's top child for [route] (Title Details switching to another language of
+     * the same book), so Back still returns to the screen that opened the first variant. At a tab
+     * root this pushes instead; a tab root is never a replacement.
+     */
+    fun replace(route: AppRoute) = update { nav ->
+        when {
+            route.rootOf != null || nav.current == route -> nav
+            nav.stack.size <= 1 -> nav.withStack(nav.tab, nav.stack + route)
+            else -> nav.withStack(nav.tab, nav.stack.dropLast(1) + route)
+        }
+    }
+
     /** Pops one child from the active tab. Returns false when the tab is already at its root. */
     fun pop(): Boolean = synchronized(lock) {
         val nav = state.value

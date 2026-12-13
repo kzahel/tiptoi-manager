@@ -2,6 +2,7 @@ package io.github.kzahel.tiptoimanager
 
 import android.content.SharedPreferences
 import android.net.Uri
+import java.util.Locale
 import java.util.UUID
 
 data class PenSessionState(
@@ -24,7 +25,15 @@ data class PenSessionState(
     val pendingTapAudioIds: List<Int> get() = displayConnection?.pendingTapAudioIds.orEmpty()
 }
 
-class PenSessionStore(val profiles: PenProfiles, private val preferences: SharedPreferences) {
+/**
+ * [defaultLanguageTag] supplies the device language for the first-run catalog selection
+ * ([CatalogLanguage.defaultForLocale]); injectable for deterministic tests.
+ */
+class PenSessionStore(
+    val profiles: PenProfiles,
+    private val preferences: SharedPreferences,
+    defaultLanguageTag: () -> String? = { Locale.getDefault().language },
+) {
     private var tree = preferences.getString("tree", null)?.let(Uri::parse)
     private var pen: PenSnapshot? = null
     private var realSelection = preferences.getString("selectedProfile", null)
@@ -93,9 +102,34 @@ class PenSessionStore(val profiles: PenProfiles, private val preferences: Shared
 
     /** App-wide display preferences, observable directly by Compose. */
     val themePreference = ObservableState(ThemePreference.parse(preferences.getString(THEME_PREFERENCE, null)))
+    /**
+     * The user's explicit choice ([CATALOG_LANGUAGES]) wins. Until one exists, the last language
+     * adopted from a connected pen ([AUTO_CATALOG_LANGUAGES]) or else the device locale is used.
+     */
     val catalogLanguages = ObservableState(
-        CatalogLanguage.onlySelectable(CatalogLanguage.parseSet(preferences.getString(CATALOG_LANGUAGES, null))),
+        (preferences.getString(CATALOG_LANGUAGES, null) ?: preferences.getString(AUTO_CATALOG_LANGUAGES, null))
+            ?.let { CatalogLanguage.onlySelectable(CatalogLanguage.parseSet(it)) }
+            ?: CatalogLanguage.onlySelectable(CatalogLanguage.defaultForLocale(defaultLanguageTag())),
     )
+
+    /** True once the user has chosen catalog languages; automatic defaults never change them afterwards. */
+    val hasManualCatalogLanguages: Boolean get() = preferences.contains(CATALOG_LANGUAGES)
+
+    /**
+     * While the user has never chosen catalog languages, a connected pen's known firmware
+     * language with a live feed becomes the selection (persisted only as the automatic default,
+     * so a later manual choice still wins). Returns true when the selection changed.
+     */
+    @Synchronized
+    internal fun adoptPenLanguageIfDefault(penLanguage: String?): Boolean {
+        if (hasManualCatalogLanguages) return false
+        val language = CatalogLanguage.fromPenLanguage(penLanguage) ?: return false
+        val adopted = setOf(language)
+        if (catalogLanguages.value == adopted) return false
+        preferences.edit().putString(AUTO_CATALOG_LANGUAGES, CatalogLanguage.serializeSet(adopted)).apply()
+        catalogLanguages.publish(adopted)
+        return true
+    }
 
     @Synchronized
     internal fun setThemePreference(value: ThemePreference) {
@@ -126,5 +160,7 @@ class PenSessionStore(val profiles: PenProfiles, private val preferences: Shared
     companion object {
         const val THEME_PREFERENCE = "themePreference"
         const val CATALOG_LANGUAGES = "catalogLanguages"
+        /** Automatic (pen-language) default; never treated as a manual choice. */
+        const val AUTO_CATALOG_LANGUAGES = "autoCatalogLanguages"
     }
 }

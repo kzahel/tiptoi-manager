@@ -812,4 +812,18 @@
     <string name="error_phone_space_for_language_adaptation">"Il telefono ha bisogno di più spazio libero per adattare questo libro alla lingua della penna. Non è stato scritto nulla sulla penna."</string>
     <string name="error_the_phone_copy_changed_before_language_adaptation">"La copia sul telefono è cambiata durante l’adattamento alla lingua della penna. Non è stato scritto nulla sulla penna."</string>
     <string name="error_gme_language_adaptation_failed">"Impossibile adattare questo libro alla lingua della penna. Non è stato scritto nulla sulla penna."</string>
+    <string name="task_switch_language">"Cambio lingua"</string>
+    <string name="lib_audio_language">"Lingua audio"</string>
+    <string name="lib_audio_language_body">"Questo libro è pubblicato in più lingue. Scegline una per visualizzarla."</string>
+    <string name="lib_language_variant_on_pen_1_s">"%1$s · sulla penna"</string>
+    <string name="lib_switch_notice_1_s_2_s_3_s">"La versione “%1$s” è su %2$s. Il cambio ne salva una copia di backup verificata su questo telefono, la rimuove dalla penna e installa la versione “%3$s”, così la penna non ha mai entrambe le lingue."</string>
+    <string name="lib_switch_adapted">"La nuova lingua viene adattata durante l’installazione perché la penna possa riprodurla."</string>
+    <string name="lib_switch_to_1_s">"Passa alla versione “%1$s”"</string>
+    <string name="lib_switch_confirm_title_1_s">"Passare alla versione “%1$s”?"</string>
+    <string name="lib_switch_confirm_body_1_s_2_s_3_s_4_s_5_s">"1. %2$s (%1$s) viene salvato su questo telefono e verificato.\n2. Il file viene rimosso da %3$s.\n3. La versione “%4$s” (%5$s) viene installata e verificata con rilettura.\nSe l’installazione non riesce, l’app rimette la copia di backup sulla penna."</string>
+    <string name="lib_switch_confirm">"Cambia lingua"</string>
+    <string name="error_language_switch_unavailable">"Questo cambio di lingua non è più possibile. Non è stato modificato nulla. Leggi di nuovo la penna e riprova."</string>
+    <string name="error_language_switch_restored_1_s">"%1$s La lingua precedente è stata rimessa sulla penna dalla sua copia di backup verificata."</string>
+    <string name="error_language_switch_backup_kept_1_s">"%1$s Una copia di backup verificata della lingua precedente resta su questo telefono; ripristinala da “Copie sul telefono”."</string>
+    <string name="msg_language_switched_1_s">"Lingua cambiata: %1$s è stato installato e verificato con rilettura. Una copia di backup verificata della lingua precedente è su questo telefono."</string>
 </resources>

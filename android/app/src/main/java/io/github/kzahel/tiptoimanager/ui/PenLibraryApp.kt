@@ -348,7 +348,8 @@ fun PenLibraryApp(app: ManagerApp, controller: AppController) {
                 )
                 AppRoute.Library -> LibraryRoute(app, controller, session, status, libraryBrowse, { libraryBrowse = it },
                     libraryGridState, libraryListState, ::openTitle, inner)
-                is AppRoute.TitleDetail -> TitleDetailRoute(app, controller, session, route, onBack = { navigator.back() }, inner)
+                is AppRoute.TitleDetail -> TitleDetailRoute(app, controller, session, route, onBack = { navigator.back() },
+                    onReplace = navigator::replace, inner)
                 is AppRoute.SyncReview -> SyncReviewRoute(app, controller, route, ::openTitle, ::openConnect, onBack = { navigator.back() }, inner)
                 AppRoute.More -> MoreRoute(app, controller, status, onHelp = { navigator.push(AppRoute.HelpAbout) }, inner, moreScrollState)
                 AppRoute.HelpAbout -> HelpAboutScreen(
@@ -523,6 +524,7 @@ private fun TitleDetailRoute(
     session: PenSessionState,
     route: AppRoute.TitleDetail,
     onBack: () -> Unit,
+    onReplace: (AppRoute.TitleDetail) -> Unit,
     contentPadding: PaddingValues,
 ) {
     var edition by rememberSaveable(route) { mutableStateOf<Int?>(null) }
@@ -569,6 +571,16 @@ private fun TitleDetailRoute(
                 app.removeCoverOverride(filename) { error ->
                     controller.message(if (error == null) AppCopy.COVER_REMOVED else AppCopy.coverFailed(error.message))
                 }
+            },
+            onSelectLanguage = onReplace,
+            onSwitchLanguage = switch@{
+                if (session.demoMode) { controller.message(t(R.string.ui_demo_readonly)); return@switch }
+                if (profile == null || pen == null) return@switch
+                val entry = model.entry ?: return@switch
+                val old = model.languageSwitch?.from?.file ?: return@switch
+                // Bound to the live scan the user confirmed against; the transfer rechecks everything.
+                val file = pen.files.find { it.name.equals(old.name, true) && it.id == old.id && it.size == old.size } ?: return@switch
+                controller.startTransfer { app.switchBookLanguage(file, entry, profile.id, pen) }
             },
         ),
         contentPadding = contentPadding,

@@ -36,8 +36,10 @@ class CatalogRefreshTest {
         hosted: HostedCatalogFetcher = HostedCatalogFetcher { _, _, _ -> throw AssertionError("Unexpected hosted request") },
         csv: () -> ByteArray = { throw AssertionError("Unexpected CSV request") },
         direct: CatalogFetcher = CatalogFetcher { _, _ -> throw AssertionError("Unexpected direct metadata request") },
+        // Active-language request sequences are asserted exactly here; background caching has its own tests.
+        cacheInactive: Boolean = false,
     ) = LibraryStore(root, BookMetadataStore(File(root, "book-metadata"), fetcher = direct),
-        nowMs = { now }, hostedFetcher = hosted, csvFetcher = csv)
+        nowMs = { now }, hostedFetcher = hosted, csvFetcher = csv, cacheInactiveLanguages = cacheInactive)
 
     @Test fun diskLoadAndLanguageChangesAreOfflineAndTapRequestsNeverGuessAcrossLocales() {
         val root = temporary.newFolder()
@@ -206,5 +208,62 @@ class CatalogRefreshTest {
         assertEquals("Horse.gme", restarted.catalog.single().filename)
         assertEquals("Horse", restarted.book("Horse.gme", 53)?.title)
         assertTrue(restarted.refreshIfStale().unavailable.isEmpty())
+    }
+
+    @Test fun refreshAlsoCachesStaleInactiveLiveCatalogsSilentlyWithoutChangingBrowseOrTaps() {
+        val root = temporary.newFolder()
+        val requests = mutableListOf<String>()
+        var failInactive = true
+        val payloads = mapOf(
+            deUrl to hosted(de, "Wir_entdecken.gme"),
+            frUrl to hosted(fr, "Decouvrons.gme"),
+            itUrl to hosted(it, "Scopriamo.gme"),
+            PublisherUrls.catalogIndexUrl(CatalogLanguage.NL) to hosted(CatalogLanguage.NL, "Ontdekken.gme"),
+            PublisherUrls.catalogIndexUrl(CatalogLanguage.RU) to hosted(CatalogLanguage.RU, "Otkryvaem.gme"),
+        )
+        val library = store(root, HostedCatalogFetcher { url, _, tag ->
+            requests += url
+            when {
+                tag != null -> PublisherResponse(true, byteArrayOf(), null, tag)
+                url != deUrl && failInactive -> throw IOException("inactive offline")
+                else -> PublisherResponse(false, payloads.getValue(url), null, etag)
+            }
+        }, cacheInactive = true).apply { load(setOf(de)) }
+
+        // Inactive failures never reach unavailableCatalogs, the result or the active refresh.
+        assertEquals(CatalogRefresh(setOf(de), emptySet()), library.refresh(force = true))
+        assertEquals(listOf(deUrl) + CatalogLanguage.entries.drop(1).map(PublisherUrls::catalogIndexUrl), requests)
+        assertTrue(library.state.value.unavailableCatalogs.isEmpty())
+        assertEquals(listOf("Wir_entdecken.gme"), library.catalog.map { it.filename })
+        assertTrue(library.cachedEntryLanguages.values.all { it == de })
+
+        failInactive = false
+        requests.clear()
+        now += LibraryStore.CATALOG_TTL_MS
+        assertEquals(CatalogRefresh(setOf(de), emptySet()), library.refreshIfStale())
+        assertEquals(CatalogLanguage.entries.map(PublisherUrls::catalogIndexUrl), requests)
+        // Browse, active languages and tap resolution stay German; every cached feed is known for variants.
+        assertEquals(setOf(de), library.activeLanguages)
+        assertEquals(listOf("Wir_entdecken.gme"), library.catalog.map { it.filename })
+        assertEquals(setOf(de), library.entryLanguages.values.toSet())
+        assertEquals(CatalogLanguage.entries.toSet(), library.cachedEntryLanguages.values.toSet())
+        assertEquals(5, library.cachedCatalog.size)
+        val german = library.catalog.single()
+        assertEquals(listOf(ResolvedTapRequest.Ready(274, german)),
+            resolveTapRequests(listOf(274), library.catalog, emptyList(), "FRENCH", library.entryLanguages))
+        assertEquals(5, CatalogLanguageVariants.forAudioId(274, library.cachedEntryLanguages).size)
+
+        // Fresh inactive feeds are not requested again; a forced manual refresh checks only active ones.
+        requests.clear()
+        assertTrue(library.refresh(force = true).unavailable.isEmpty())
+        assertEquals(listOf(deUrl), requests)
+
+        // Inactive caches survive a restart and stay out of Browse; demo mode makes no request.
+        val restarted = store(root, cacheInactive = true).apply { load(setOf(de)) }
+        assertEquals(listOf("Wir_entdecken.gme"), restarted.catalog.map { it.filename })
+        assertEquals(5, restarted.cachedEntryLanguages.size)
+        restarted.setDemo(true)
+        now += LibraryStore.CATALOG_TTL_MS
+        assertEquals(CatalogRefresh(emptySet(), emptySet()), restarted.refreshIfStale())
     }
 }

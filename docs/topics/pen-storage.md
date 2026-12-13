@@ -99,12 +99,59 @@ title is still offered or auto-loaded. A narrowed entry whose own filename is
 already on the pen is never offered, because installing it would collide.
 With an unknown pen language, any file with the ID settles the request.
 
+## Per-book language switch (Android)
+
+Some books are published as one file per language under one audio ID (for
+example ID `274`: `Wir_entdecken_die_Musik.gme`, `A_la_decouverte_de_la_musique.gme`,
+`Wij_ontdekken_de_muziek.gme`). `CatalogLanguageVariants.forAudioId`
+(`UiDecisions.kt`) treats an audio ID as a **1-to-1 book** only when it appears in
+two or more cached catalog languages, with exactly one entry per language and
+distinct filenames. Multi-file companion sets (figures, Wissen & Quizzen,
+Spielwelt bases) therefore never qualify, without hardcoded IDs. The shared
+support ID `14999` never qualifies.
+
+Installing a second language beside the first would put two files with one
+audio ID on the pen. `CatalogLanguageVariants.otherLanguageOnPen` finds that
+case: the viewed language is not on the pen, its destination is free, and the
+pen has exactly one readable, removable file with the audio ID. That file is
+either a catalog variant by filename (adapted copies included) or a renamed
+file whose header language names another variant's language. Otherwise no
+switch is offered. Title Details then replaces **Put on pen** with **Switch to
+<language>**, and the Library card drops its `+` quick action for that title.
+
+The switch requires an explicit destructive confirmation and runs as one queued
+transfer (`BookTransfers.switchBookLanguage` → `PenStorageCore.switchLanguage`):
+
+1. Rescan; the pen identity, fingerprint and serial must match. The old file
+   must be unchanged, removable and the only file with the audio ID, and the
+   new filename (or its legacy spelling) must be free.
+2. The new language comes from the verified phone cache or is downloaded first:
+   into `downloads/` with Keep downloads, otherwise as a temporary copy in
+   `transfer-audio/`. It is re-verified (size, product ID, checksum). If any
+   of this fails, **nothing on the pen has changed**.
+3. Free space must cover the new file plus the 1 MiB margin, counting the bytes
+   the old file frees.
+4. The old file gets the usual verified phone backup (size + SHA-256, durable
+   manifest, source and fingerprint recheck) before it is deleted.
+5. The new file goes through D22 adaptation when needed, the staged `.part`,
+   `fsync`, full read-back SHA-256, identity/destination recheck and rename.
+6. If step 5 fails for any reason other than cancellation, the verified backup is put back unchanged through the
+   normal restore path. Either way the backup stays on the phone. The pen is
+   rescanned afterwards, a temporary download is deleted, and Transfer only
+   also drops a cached copy it used.
+
+JVM evidence: `LanguageSwitchTest` (virtual USB: adapted install and backup
+bytes, step order, download/verification failure and collision rejection with
+an untouched pen, freed-space accounting, rollback after a failed read-back,
+cancellation keeping the backup), `CatalogLanguageDefaultsTest` and
+`LibraryScreenModelTest`. No physical-pen run of the switch is recorded yet.
+
 ## Evidence
 
 - JVM: `GmeLanguageVectorsTest` (shared vectors, exact adapted bytes, 200 KB
   and 6 MiB streaming), `LanguageAdaptationTest` (virtual-USB install, local
   install, restore, toggle off, read-back against the adapted hash, failure
-  cleanup), `TapLanguageTest`, and the screen-model tests.
-- Physical: the German pen ignoring French `FRENCH`-header audio (2026-12-13).
-  Playback of an **adapted** file on a physical pen is not yet recorded in the
-  [acceptance ledger](../acceptance.md).
+  cleanup), `LanguageSwitchTest`, `TapLanguageTest`, and the screen-model tests.
+- Physical: the German pen ignoring French `FRENCH`-header audio, then playing
+  **adapted** French (iPhone SE) and Dutch (Pixel 7a) copies (2026-12-13,
+  [acceptance ledger](../acceptance.md)).

@@ -61,11 +61,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.kzahel.tiptoimanager.CatalogLanguage
 import io.github.kzahel.tiptoimanager.R
+import io.github.kzahel.tiptoimanager.catalogLanguageName
 
 /** Stable semantics tags for the Library and Title Details Compose UI tests. */
 object LibraryTags {
     const val LIBRARY = "library"
     const val LANGUAGE_NOTE = "title-language-note"
+    const val AUDIO_LANGUAGE = "title-audio-language"
+    fun languageVariant(lang: CatalogLanguage) = "title-audio-language-${lang.name.lowercase()}"
+    const val SWITCH_LANGUAGE_CARD = "title-switch-language-card"
+    const val SWITCH_LANGUAGE = "title-switch-language"
+    fun languageTag(key: String) = "library-language-tag-$key"
     const val LANGUAGE_WARNING = "title-language-warning"
     const val LANGUAGE_PILL = "library-language-pill"
     const val REFRESH = "library-refresh"
@@ -233,8 +239,8 @@ fun LibraryScreen(
             when {
                 !model.catalogLoaded && model.items.isEmpty() -> EmptyLibrary(model.refreshing, onRefreshCatalog, contentPadding)
                 visible.isEmpty() -> NoMatches(browse, onBrowseChange, contentPadding)
-                browse.viewMode == LibraryViewMode.GRID -> LibraryGrid(visible, gridState, onOpenTitle, onQuickAction, contentPadding)
-                else -> LibraryList(visible, listState, onOpenTitle, onQuickAction, contentPadding)
+                browse.viewMode == LibraryViewMode.GRID -> LibraryGrid(visible, model.showLanguageTags, gridState, onOpenTitle, onQuickAction, contentPadding)
+                else -> LibraryList(visible, model.showLanguageTags, listState, onOpenTitle, onQuickAction, contentPadding)
             }
         }
     }
@@ -347,6 +353,7 @@ private fun NoMatches(browse: LibraryBrowseState, onBrowseChange: (LibraryBrowse
 @Composable
 private fun LibraryGrid(
     items: List<LibraryItem>,
+    showLanguage: Boolean,
     state: LazyGridState,
     onOpenTitle: (AppRoute.TitleDetail) -> Unit,
     onQuickAction: (LibraryItem, QuickAction) -> Unit,
@@ -361,7 +368,7 @@ private fun LibraryGrid(
         modifier = Modifier.fillMaxSize().testTag(LibraryTags.GRID),
     ) {
         items(items, key = { it.key }) { item ->
-            LibraryGridCard(item, onOpenTitle, onQuickAction)
+            LibraryGridCard(item, showLanguage, onOpenTitle, onQuickAction)
         }
     }
 }
@@ -369,6 +376,7 @@ private fun LibraryGrid(
 @Composable
 private fun LibraryList(
     items: List<LibraryItem>,
+    showLanguage: Boolean,
     state: LazyListState,
     onOpenTitle: (AppRoute.TitleDetail) -> Unit,
     onQuickAction: (LibraryItem, QuickAction) -> Unit,
@@ -380,7 +388,7 @@ private fun LibraryList(
         modifier = Modifier.fillMaxSize().testTag(LibraryTags.LIST),
     ) {
         items(items, key = { it.key }) { item ->
-            LibraryListRow(item, onOpenTitle, onQuickAction)
+            LibraryListRow(item, showLanguage, onOpenTitle, onQuickAction)
         }
     }
 }
@@ -388,6 +396,7 @@ private fun LibraryList(
 @Composable
 private fun LibraryGridCard(
     item: LibraryItem,
+    showLanguage: Boolean,
     onOpenTitle: (AppRoute.TitleDetail) -> Unit,
     onQuickAction: (LibraryItem, QuickAction) -> Unit,
 ) {
@@ -408,6 +417,7 @@ private fun LibraryGridCard(
         }
         Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (showLanguage) item.language?.let { LanguageTag(it, item.key) }
             KindTag(item.kind)
             Text(sizeText(item.sizeBytes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -417,6 +427,7 @@ private fun LibraryGridCard(
 @Composable
 private fun LibraryListRow(
     item: LibraryItem,
+    showLanguage: Boolean,
     onOpenTitle: (AppRoute.TitleDetail) -> Unit,
     onQuickAction: (LibraryItem, QuickAction) -> Unit,
 ) {
@@ -437,6 +448,7 @@ private fun LibraryListRow(
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (showLanguage) item.language?.let { LanguageTag(it, item.key) }
                 KindTag(item.kind)
                 Text(sizeText(item.sizeBytes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -460,6 +472,20 @@ private fun QuickActionButton(item: LibraryItem, action: QuickAction, modifier: 
         onClick = { onQuickAction(item, action) },
         modifier = modifier.size(MinTouchTarget).testTag(LibraryTags.quickAction(item.key)),
     ) { Icon(PenIcons.Plus, contentDescription = description) }
+}
+
+/** Compact feed code (`DE`, `FR`, …) when several catalog languages are browsed; spoken as the language name. */
+@Composable
+private fun LanguageTag(language: CatalogLanguage, key: String) {
+    val name = catalogLanguageName(language)
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        modifier = Modifier.semantics { contentDescription = name }.testTag(LibraryTags.languageTag(key)),
+    ) {
+        Text(language.name, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+    }
 }
 
 /** On pen / Queued / Backup (or Transferring), with a text label so color is never the only cue. */

@@ -117,6 +117,21 @@ class ManagerApp : Application() {
     }
 
     /**
+     * Until the user picks catalog languages, a connected pen's known firmware language becomes the
+     * Library selection ([PenSessionStore.adoptPenLanguageIfDefault]); a manual choice always wins.
+     * The newly active feed gets a silent background check when it is missing or stale.
+     */
+    private fun adoptPenCatalogLanguage(session: PenSessionState) {
+        if (session.demoMode) return
+        val language = session.pen?.identity?.language ?: return
+        val previous = catalogLanguages.value
+        if (!penSession.adoptPenLanguageIfDefault(language)) return
+        val selected = catalogLanguages.value
+        library.setActiveLanguages(selected)
+        main.post { scheduleCatalogCheck(selected - previous) }
+    }
+
+    /**
      * Missing-title taps for the connected pen, matched without guessing against the active catalog
      * languages only (never disabled cached locales), narrowed by the pen's own language.
      */
@@ -204,6 +219,7 @@ class ManagerApp : Application() {
                 val knownCount = profiles.all.size
                 recordUsage { recordPenConnected(knownCount) }
             }
+            adoptPenCatalogLanguage(session)
             main.post { maybeAutoInstall() }
         }
         val usbChanged = object : BroadcastReceiver() {
@@ -616,6 +632,17 @@ class ManagerApp : Application() {
         enqueuePenTransfer("Remove", expectedProfileId, approved, filename = file.name,
             title = book(file.name, file.id)?.title ?: file.name, audioId = file.id) { pen ->
             with(bookTransfers) { remove(file, pen) }
+        }
+
+    /**
+     * Title Details **Switch to <language>** after its destructive confirmation: [newEntry] replaces
+     * [oldFile], the same 1-to-1 book in another language, with backup-before-removal and full
+     * read-back ([BookTransfers.switchBookLanguage]).
+     */
+    fun switchBookLanguage(oldFile: PenFile, newEntry: CatalogEntry, expectedProfileId: String? = selectedProfileId,
+                           approved: PenSnapshot? = viewedPen) =
+        enqueuePenTransfer("Switch language", expectedProfileId, approved, newEntry) { pen ->
+            with(bookTransfers) { switchBookLanguage(oldFile, newEntry, pen) }
         }
 
     fun restore(backup: RemovalBackup, expectedProfileId: String? = selectedProfileId, approved: PenSnapshot? = viewedPen) =

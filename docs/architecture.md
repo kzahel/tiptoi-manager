@@ -68,6 +68,11 @@ contracts:
    storage, verifying size + SHA-256 on disk, writing a durable manifest,
    rechecking the source file hash and pen fingerprint, and only then deleting.
    Shared support ID `14999` (`WissenManage.gme`) is protected from UI removal.
+   Switching a 1-to-1 book to another language (Android Title Details) is one
+   confirmed transfer. It verifies the new language on the phone first, takes
+   the verified backup and deletes the old file, then makes the staged,
+   read-back-verified install. A failed install puts the backup back. It never leaves two
+   languages of one audio ID side by side ([pen storage](topics/pen-storage.md#per-book-language-switch-android)).
 3. **File identity ≠ product ID alone** ([research](topics/research.md), [book-metadata](topics/book-metadata.md)):
    Multiple official `.gme` files can intentionally share one audio product ID
    (companion files, figures, Wissen & Quizzen). Inventory and sync decisions
@@ -137,4 +142,8 @@ keeping the pure domain logic intact.
    serial worker for catalog requests. Once a cache exists, startup and
    foreground entry check selected locales due for their 24-hour refresh.
    Adding a locale checks its cache if it is missing or stale.
-   Manual Refresh checks every selected locale. [Catalog refresh rules](topics/book-metadata.md#network-and-local-caches)
+   Manual Refresh checks every selected locale. On Android, every refresh
+   also silently caches stale inactive live feeds (about 124 KB in total)
+   for per-book language variants only. Browse and tap resolution stay on the
+   active languages. The first-run selection follows the device locale and
+   then a connected pen's language until the user chooses. [Catalog refresh rules](topics/book-metadata.md#network-and-local-caches)

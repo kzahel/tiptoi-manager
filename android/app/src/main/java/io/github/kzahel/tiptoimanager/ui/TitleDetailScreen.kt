@@ -22,6 +22,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,6 +44,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,9 +85,13 @@ data class TitleDetailActions(
     /** Open the system photo picker; the result goes to `ManagerApp.setCoverOverride`. */
     val onChooseCoverPhoto: (String) -> Unit = {},
     val onRemoveCoverPhoto: (String) -> Unit = {},
+    /** Show another audio language of this book (replaces this Title Details route). */
+    val onSelectLanguage: (AppRoute.TitleDetail) -> Unit = {},
+    /** Called only after the destructive Switch-language confirmation. */
+    val onSwitchLanguage: () -> Unit = {},
 )
 
-private enum class DetailSheet { NONE, REMOVE, FILE_DETAILS, PHONE_COPIES, DELETE_DOWNLOAD, DELETE_BACKUPS, EDITIONS, COVER_PHOTO }
+private enum class DetailSheet { NONE, REMOVE, FILE_DETAILS, PHONE_COPIES, DELETE_DOWNLOAD, DELETE_BACKUPS, EDITIONS, COVER_PHOTO, SWITCH_LANGUAGE }
 
 /**
  * Title Details: a large cover and facts, one smart primary action area with transfer progress
@@ -107,6 +113,7 @@ fun TitleDetailScreen(
     var sheet by remember(
         model.route, model.viewedProfileId, model.viewedPenFingerprint, connectionId, canWriteToPen, model.demoMode,
         model.installedFile, model.phoneCopies.backup, model.phoneCopies.downloadBytes, model.entry?.cacheKey,
+        model.languageSwitch?.from,
     ) { mutableStateOf(DetailSheet.NONE) }
     fun submit(expected: DetailSheet, next: DetailSheet = DetailSheet.NONE, action: () -> Unit = {}) {
         if (sheet == expected) {
@@ -169,7 +176,9 @@ fun TitleDetailScreen(
                 }
             }
 
-            PrimaryActionArea(model, actions, canWriteToPen, onRemove = { sheet = DetailSheet.REMOVE })
+            if (model.languageVariants.size > 1) AudioLanguageSection(model, actions.onSelectLanguage)
+            PrimaryActionArea(model, actions, canWriteToPen, onRemove = { sheet = DetailSheet.REMOVE },
+                onSwitchLanguage = { sheet = DetailSheet.SWITCH_LANGUAGE })
             model.languageNote?.let { LanguageNoteCard(it) }
             if (model.penConnected && !canWriteToPen && !model.demoMode) {
                 Text(stringResource(R.string.ui_serial_unavailable_identity_unverified), style = MaterialTheme.typography.bodySmall)
@@ -238,6 +247,22 @@ fun TitleDetailScreen(
                 )
             } else {
                 // The pen disconnected or the file became protected while the sheet was pending.
+                LaunchedEffect(Unit) { close() }
+            }
+        }
+        DetailSheet.SWITCH_LANGUAGE -> {
+            val offer = model.languageSwitch
+            if (offer != null && canWriteToPen && model.transfer == null) {
+                ActionConfirmSheet(
+                    title = LibraryCopy.switchConfirmTitle(offer.to),
+                    body = LibraryCopy.switchConfirmBody(offer, model.penName, sizeText(model.sizeBytes)),
+                    confirmLabel = LibraryCopy.SWITCH_CONFIRM,
+                    destructive = true,
+                    onConfirm = { submit(DetailSheet.SWITCH_LANGUAGE, action = actions.onSwitchLanguage) },
+                    onDismiss = close,
+                )
+            } else {
+                // The pen, its files or the transfer state changed while the sheet was pending.
                 LaunchedEffect(Unit) { close() }
             }
         }
@@ -333,9 +358,42 @@ private fun CardHeadline(icon: ImageVector, text: String) {
 }
 
 @Composable
-private fun PrimaryActionArea(model: TitleDetailModel, actions: TitleDetailActions, canWriteToPen: Boolean, onRemove: () -> Unit) {
+private fun PrimaryActionArea(
+    model: TitleDetailModel,
+    actions: TitleDetailActions,
+    canWriteToPen: Boolean,
+    onRemove: () -> Unit,
+    onSwitchLanguage: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val status = LocalPenStatusColors.current
+    val offer = model.languageSwitch
+    // Another language of this book is on the pen: a plain install would leave two files with one
+    // audio ID, so the only write offered is the confirmed, backup-first switch.
+    if (offer != null && (model.primaryAction == PrimaryTitleAction.INSTALL_NOW || model.primaryAction == PrimaryTitleAction.RESTORE_OFFLINE)) {
+        ActionCard(colors.surfaceContainerHigh, colors.onSurface, LibraryTags.SWITCH_LANGUAGE_CARD) {
+            CardHeadline(PenIcons.Info, LibraryCopy.AUDIO_LANGUAGE)
+            Text(LibraryCopy.switchNotice(offer, model.penName), style = MaterialTheme.typography.bodyMedium)
+            Button(
+                onClick = onSwitchLanguage,
+                enabled = canWriteToPen && offer.fits != false,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag(LibraryTags.SWITCH_LANGUAGE),
+            ) {
+                Icon(PenIcons.Transfer, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(LibraryCopy.switchTo(offer.to), style = MaterialTheme.typography.titleSmall)
+            }
+            if (offer.fits == false) {
+                Text(
+                    LibraryCopy.notEnoughSpace(model.penName),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.error,
+                    modifier = Modifier.testTag(LibraryTags.SPACE_WARNING),
+                )
+            }
+        }
+        return
+    }
     when (model.primaryAction) {
         PrimaryTitleAction.TRANSFERRING -> {
             val transfer = model.transfer ?: return
@@ -459,6 +517,43 @@ private fun PrimaryActionArea(model: TitleDetailModel, actions: TitleDetailActio
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag(LibraryTags.RESTORE_BUTTON),
                 ) { Text(LibraryCopy.RESTORE_OFFLINE, style = MaterialTheme.typography.titleSmall) }
                 Text(LibraryCopy.RESTORE_OFFLINE_BODY, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/**
+ * Per-book audio languages (1-to-1 books only): one chip per language, the shown one selected and
+ * the installed one marked with a check. Tapping another chip shows that language's details.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AudioLanguageSection(model: TitleDetailModel, onSelect: (AppRoute.TitleDetail) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = colors.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().testTag(LibraryTags.AUDIO_LANGUAGE),
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(LibraryCopy.AUDIO_LANGUAGE, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+            Text(LibraryCopy.AUDIO_LANGUAGE_BODY, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                model.languageVariants.forEach { variant ->
+                    val description = LibraryCopy.languageVariantDescription(variant)
+                    FilterChip(
+                        selected = variant.current,
+                        onClick = { if (!variant.current) onSelect(variant.route) },
+                        label = { Text(variant.language.name, maxLines = 1) },
+                        leadingIcon = if (variant.onPen) {
+                            { Icon(PenIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                        } else null,
+                        modifier = Modifier
+                            .heightIn(min = MinTouchTarget)
+                            .semantics { contentDescription = description }
+                            .testTag(LibraryTags.languageVariant(variant.language)),
+                    )
+                }
             }
         }
     }

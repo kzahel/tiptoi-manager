@@ -36,6 +36,26 @@ enum class CatalogLanguage(val code: String, val liveSupported: Boolean) {
         /** Keeps only languages with a live catalog feed so users can never end up with an unusable selection. */
         fun onlySelectable(langs: Set<CatalogLanguage>): Set<CatalogLanguage> =
             langs.filter { it.liveSupported }.toSet().ifEmpty { DEFAULT }
+
+        /**
+         * First-run catalog selection from a device language tag (`fr`, `fr-BE`, `nl_NL`): the
+         * matching live feed, else [DEFAULT]. Only used until the user picks catalog languages.
+         */
+        fun defaultForLocale(languageTag: String?): Set<CatalogLanguage> {
+            val prefix = languageTag.orEmpty().trim().substringBefore('-').substringBefore('_').lowercase(java.util.Locale.ROOT)
+            if (prefix.isEmpty()) return DEFAULT
+            return entries.firstOrNull { it.liveSupported && it.code.substringBefore('_') == prefix }?.let(::setOf) ?: DEFAULT
+        }
+
+        /**
+         * The live catalog for a pen firmware language from `.tiptoi.log` (`GERMAN`, `FRENCH`,
+         * `ITALIA`/`ITALIAN`, `DUTCH`, `RUSSIA`/`RUSSIAN`), using [GmeLanguage] normalization;
+         * `null` for unknown, blank or feed-less languages (for example `ENGLISH`).
+         */
+        fun fromPenLanguage(penLanguage: String?): CatalogLanguage? {
+            val code = GmeLanguage.canonicalCode(penLanguage) ?: return null
+            return entries.firstOrNull { it.liveSupported && it.code.substringBefore('_') == code }
+        }
     }
 }
 
@@ -235,6 +255,56 @@ internal fun tapCandidates(
 ): List<CatalogEntry> {
     val all = catalog.filter { it.id == audioId && !supportFile(it.filename, it.id) }.distinct()
     return narrowByPenLanguage(all, penLanguage, entryLanguages)?.let(::listOf) ?: all
+}
+
+/** The single installed file of another language variant that a 1-to-1 language switch would replace. */
+data class OtherLanguageOnPen(val file: SavedPenFile, val language: CatalogLanguage)
+
+/**
+ * Per-book audio language variants discovered across **all** cached catalogs (including languages
+ * not shown in Browse). Only 1-to-1 books qualify: every cached language lists at most one file
+ * for the audio ID, so multi-file companion sets (figures, Wissen & Quizzen, Spielwelt bases)
+ * never do — nothing is keyed on hardcoded IDs. Browse and `system/download.log` tap resolution
+ * keep using the active catalog only.
+ */
+object CatalogLanguageVariants {
+    /**
+     * Variants in [CatalogLanguage.entries] order when [audioId] is a non-support ID listed in two
+     * or more cached languages, with exactly one entry per language and distinct filenames;
+     * otherwise empty. [cachedEntryLanguages] maps each cached entry to its feed language.
+     */
+    fun forAudioId(audioId: Int?, cachedEntryLanguages: Map<CatalogEntry, CatalogLanguage>): List<Pair<CatalogLanguage, CatalogEntry>> {
+        if (audioId == null || !isTapAudioId(audioId)) return emptyList()
+        val byLanguage = cachedEntryLanguages.entries
+            .filter { (entry, _) -> entry.id == audioId && !supportFile(entry.filename, entry.id) }
+            .groupBy({ it.value }, { it.key })
+        if (byLanguage.size < 2 || byLanguage.values.any { it.size != 1 }) return emptyList()
+        val variants = CatalogLanguage.entries.mapNotNull { language -> byLanguage[language]?.single()?.let { language to it } }
+        if (variants.map { it.second.filename.lowercase(java.util.Locale.ROOT) }.distinct().size != variants.size) return emptyList()
+        return variants
+    }
+
+    /**
+     * Another language of the same 1-to-1 book that is on the pen while [entry] is not, so a
+     * plain install would put two files with one audio ID on the pen. Requires [entry] to be one
+     * of [variants], its destination to be free, and exactly one readable pen file with the audio
+     * ID: a catalog variant (by filename) or, failing that, a file whose header language names
+     * another variant's language. Anything else (custom files, companions, duplicates) is `null`.
+     */
+    fun otherLanguageOnPen(
+        entry: CatalogEntry,
+        variants: List<Pair<CatalogLanguage, CatalogEntry>>,
+        installedFiles: List<SavedPenFile>,
+    ): OtherLanguageOnPen? {
+        val own = variants.firstOrNull { it.second == entry }?.first ?: return null
+        if (installedFiles.any { entry.occupiesDestination(it.name) || entry.matchesTitleFile(it.name, it.id) }) return null
+        val file = installedFiles.filter { it.id == entry.id }.singleOrNull() ?: return null
+        if (file.problem != null || !BookActions.removable(file.name, file.id)) return null
+        val language = variants.firstOrNull { (_, variant) -> variant.matchesTitleFile(file.name, file.id) }?.first
+            ?: CatalogLanguage.fromPenLanguage(file.language)?.takeIf { header -> variants.any { it.first == header } }
+            ?: return null
+        return if (language == own) null else OtherLanguageOnPen(file, language)
+    }
 }
 
 internal const val AUTO_INSTALL_RESERVE = 4L * 1024 * 1024

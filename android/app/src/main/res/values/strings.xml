@@ -1177,4 +1177,18 @@
     <string name="error_phone_space_for_language_adaptation">"The phone needs more free space to adapt this book for the pen’s language. Nothing was written to the pen."</string>
     <string name="error_the_phone_copy_changed_before_language_adaptation">"The phone copy changed while it was being adapted for the pen’s language. Nothing was written to the pen."</string>
     <string name="error_gme_language_adaptation_failed">"This book could not be adapted for the pen’s language. Nothing was written to the pen."</string>
+    <string name="task_switch_language">"Switch language"</string>
+    <string name="lib_audio_language">"Audio language"</string>
+    <string name="lib_audio_language_body">"This book is published in several languages. Choose one to see it."</string>
+    <string name="lib_language_variant_on_pen_1_s">"%1$s · on the pen"</string>
+    <string name="lib_switch_notice_1_s_2_s_3_s">"The %1$s version is on %2$s. Switching saves a verified backup of it on this phone, removes it from the pen and installs the %3$s version, so the pen never holds both languages."</string>
+    <string name="lib_switch_adapted">"The new language is adapted during install so the pen can play it."</string>
+    <string name="lib_switch_to_1_s">"Switch to %1$s"</string>
+    <string name="lib_switch_confirm_title_1_s">"Switch to %1$s?"</string>
+    <string name="lib_switch_confirm_body_1_s_2_s_3_s_4_s_5_s">"1. %2$s (%1$s) is backed up to this phone and verified.\n2. It is removed from %3$s.\n3. The %4$s version (%5$s) is installed and read back.\nIf installing fails, the app puts the backup back on the pen."</string>
+    <string name="lib_switch_confirm">"Switch language"</string>
+    <string name="error_language_switch_unavailable">"This language switch is no longer possible. Nothing was changed. Scan the pen and try again."</string>
+    <string name="error_language_switch_restored_1_s">"%1$s The previous language was put back on the pen from its verified phone backup."</string>
+    <string name="error_language_switch_backup_kept_1_s">"%1$s A verified backup of the previous language stays on this phone; restore it from Phone copies."</string>
+    <string name="msg_language_switched_1_s">"Language switched: %1$s was installed and read back. A verified backup of the previous language is on this phone."</string>
 </resources>

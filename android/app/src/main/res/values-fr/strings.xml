@@ -813,4 +813,18 @@
     <string name="error_phone_space_for_language_adaptation">"Le téléphone a besoin de plus d’espace libre pour adapter ce livre à la langue du stylet. Rien n’a été écrit sur le stylet."</string>
     <string name="error_the_phone_copy_changed_before_language_adaptation">"La copie sur le téléphone a changé pendant l’adaptation à la langue du stylet. Rien n’a été écrit sur le stylet."</string>
     <string name="error_gme_language_adaptation_failed">"Impossible d’adapter ce livre à la langue du stylet. Rien n’a été écrit sur le stylet."</string>
+    <string name="task_switch_language">"Changer de langue"</string>
+    <string name="lib_audio_language">"Langue audio"</string>
+    <string name="lib_audio_language_body">"Ce livre existe en plusieurs langues. Choisissez-en une pour l’afficher."</string>
+    <string name="lib_language_variant_on_pen_1_s">"%1$s · sur le stylet"</string>
+    <string name="lib_switch_notice_1_s_2_s_3_s">"La version « %1$s » est sur %2$s. Le changement en enregistre une sauvegarde vérifiée sur ce téléphone, la supprime du stylet puis installe la version « %3$s » : le stylet n’a jamais les deux langues à la fois."</string>
+    <string name="lib_switch_adapted">"La nouvelle langue est adaptée lors de l’installation pour que le stylet puisse la lire."</string>
+    <string name="lib_switch_to_1_s">"Passer à la version « %1$s »"</string>
+    <string name="lib_switch_confirm_title_1_s">"Passer à la version « %1$s » ?"</string>
+    <string name="lib_switch_confirm_body_1_s_2_s_3_s_4_s_5_s">"1. %2$s (%1$s) est sauvegardé sur ce téléphone et vérifié.\n2. Le fichier est supprimé de %3$s.\n3. La version « %4$s » (%5$s) est installée et vérifiée par relecture.\nSi l’installation échoue, l’application remet la sauvegarde sur le stylet."</string>
+    <string name="lib_switch_confirm">"Changer de langue"</string>
+    <string name="error_language_switch_unavailable">"Ce changement de langue n’est plus possible. Rien n’a été modifié. Relancez l’analyse du stylet et réessayez."</string>
+    <string name="error_language_switch_restored_1_s">"%1$s La langue précédente a été remise sur le stylet à partir de sa sauvegarde vérifiée."</string>
+    <string name="error_language_switch_backup_kept_1_s">"%1$s Une sauvegarde vérifiée de la langue précédente reste sur ce téléphone ; restaurez-la depuis « Copies du téléphone »."</string>
+    <string name="msg_language_switched_1_s">"Langue changée : %1$s a été installé et vérifié par relecture. Une sauvegarde vérifiée de la langue précédente est sur ce téléphone."</string>
 </resources>

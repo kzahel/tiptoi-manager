@@ -78,6 +78,7 @@ fun taskText(code: String): String = when (code) {
     "Download" -> t(R.string.task_download)
     "Sync" -> t(R.string.task_sync)
     "Install", "Install local" -> t(R.string.task_install)
+    "Switch language" -> t(R.string.task_switch_language)
     "Deleting phone download" -> t(R.string.task_deleting_phone_download)
     "Deleting phone backups" -> t(R.string.task_deleting_phone_backups)
     "Clearing phone audio" -> t(R.string.task_clearing_phone_audio)

@@ -65,6 +65,7 @@ fun ManagerApp.librarySnapshot(refreshing: Boolean = false): LibrarySnapshot {
         catalogLanguages = libraryState.activeLanguages,
         entryLanguages = libraryState.entryLanguages,
         cachedCatalog = if (demo) libraryState.catalog else libraryState.cachedCatalog,
+        cachedEntryLanguages = if (demo) emptyMap() else libraryState.cachedEntryLanguages,
         unavailableCatalogs = libraryState.unavailableCatalogs,
         audioRetention = phoneState.audioRetention,
         adaptForeignLanguageAudio = phoneState.adaptForeignLanguageAudio,
