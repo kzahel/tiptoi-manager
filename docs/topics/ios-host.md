@@ -257,3 +257,16 @@ submits a validated build.
 the same checks and submission path. Signing and review contact settings are
 read at runtime. See the [release setup](../../store/ios/README.md#app-store-connect)
 for the account prerequisites and commands.
+
+### First public App Store submission — 13 December 2026
+
+Version `0.5.0 (1)` (`com.graehlarts.penlibrary`) was archived, cloud-signed,
+uploaded and validated (`processingState: VALID`, `APP_STORE_ELIGIBLE`,
+`usesNonExemptEncryption: false`), and submitted for Apple App Review on
+13 December 2026 at 20:16 UTC (`WAITING_FOR_REVIEW`, automatic release
+`AFTER_APPROVAL`). All six localized listings (`en-US`, `de-DE`, `fr-FR`, `it`,
+`nl-NL`, `ru`), 60 demo-mode screenshots (6.9-inch iPhone and 13-inch iPad),
+`4+` age rating, `UTILITIES`/`EDUCATION` categories, free pricing, worldwide
+availability excluding China mainland (`CHN`), App Privacy (`Data Not
+Collected`, published), and Demo mode reviewer walkthrough were synced. Public
+App Store availability follows Apple review approval.

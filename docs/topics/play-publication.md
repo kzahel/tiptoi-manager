@@ -49,9 +49,9 @@ and Russian app UI localizations (6 UI languages total), per-book audio
 language switching with verified backup before removal, on-device D22 language
 adaptation for cross-language pen playback, and updated direct-cable USB
 guidance. The public website and privacy policy (`site/`) were updated and
-deployed the same day for both Android and iOS. Before submission `play_status.py`
-showed 0.4.1 live (updated 8 December); at submission time (13 December 2026
-19:00 UTC) 0.5.0 (111) was `pending` Google Play review.
+deployed the same day for both Android and iOS. Before submission `play_status.py` showed 0.4.1 live (updated 8 December);
+submitted 13 December 2026 at 19:00 UTC and verified `live` by `play_status.py`
+at 20:16 UTC (`liveVersion: "0.5.0"`, `updatedOn: "Dec 13, 2026"`).
 
 - [Signed candidate and emulator evidence](https://github.com/kzahel/tiptoi-manager/releases/tag/v0.5.0-rc111)
 - [Internal upload and release checks](https://github.com/kzahel/tiptoi-manager/actions/runs/49149200036)
