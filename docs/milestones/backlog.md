@@ -45,6 +45,15 @@ M1–M3 stabilize the core everyday experience. Pull an item into its own
 
 ## Engineering & Hardware Compatibility
 
+- **GME header-fingerprint indexing & upstream update detection:**
+  Record and publish a lightweight header fingerprint in the D21 catalog index
+  (`services/catalog/`) from the first ~96–128 bytes already fetched during HTTP
+  Range probes (`sizeBytes`, `audioId`, embedded `YYYYMMDD` build date, version
+  string, header language, and a hash of the leading header/offset table with
+  the language field masked out), and read the same prefix during pen scans.
+  This enables instant, zero-full-read cross-referencing on USB 2.0 pens—both
+  for detecting upstream Ravensburger audio updates and for identifying renamed
+  or adapted official `.gme` files without hashing 50–150 MB payloads on attach.
 - **Second physical pen & multi-device acceptance:**
   Verify sequential recognition of two distinct physical pens, firmware-update
   profile stability, and phone reboot grant persistence.

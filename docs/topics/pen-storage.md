@@ -91,13 +91,19 @@ read-only `download.log` would otherwise keep a stale review card.
 The pen scan reads the first `0x60` bytes of each `.gme` (still inside the first
 512-byte sector, so no extra I/O) and records the header language on
 `PenVolumeFile` / `SavedPenFile.language` (optional in `pens.json`; `null` when
-universal, unreadable or shorter than `0x64` bytes). An installed file settles
-the request when that language is universal (adapted copies included) or
-`GmeLanguage.isCompatible` with the pen. An unadapted foreign file (for example
-a `FRENCH` header on a `GERMAN` pen) does not settle it, so the pen-language
-title is still offered or auto-loaded. A narrowed entry whose own filename is
-already on the pen is never offered, because installing it would collide.
-With an unknown pen language, any file with the ID settles the request.
+universal, unreadable or shorter than `0x64` bytes). An installed file settles the request when that language is universal (adapted
+copies included) or `GmeLanguage.isCompatible` with the pen. This applies both
+to multi-candidate requests and to single-candidate requests whose audio ID is a
+1-to-1 multilingual book (`CatalogLanguageVariants`) with a playable variant
+already on the pen (so switching a German-browsed book to adapted French settles
+a lingering `download.log` tap for that ID without affecting companion sets or
+unlisted files). An unadapted foreign file (for example a `FRENCH` header on a
+`GERMAN` pen) does not settle it, so the pen-language title is still offered or
+auto-loaded. Auto-load also enforces `CatalogLanguageVariants.hasCollision` on
+both Android and iOS so a second language variant is never auto-installed beside
+an installed one. A narrowed entry whose own filename is already on the pen is
+never offered, because installing it would collide. With an unknown pen
+language, any file with the ID settles the request.
 
 ## Per-book language switch (Android and iOS)
 
@@ -111,6 +117,23 @@ support ID `14999` never qualifies. Files are counted per feed **before**
 cross-feed deduplication (`LibraryState.cachedCatalogsByLanguage`): if DE lists
 `A.gme` and FR lists `A.gme` + `B.gme` for one ID, the deduplicated view would
 show DE `A` / FR `B`, but FR really ships two files, so the ID is rejected.
+
+In the Library view (Android and iOS), a 1-to-1 book is unified into **one**
+entry across active catalog languages, installed pen files, and phone backups
+(unless two or more catalog variants are simultaneously installed on the pen,
+in which case they stay separate so no installed file is hidden). Unlisted
+custom files (such as `MyBook.gme` reusing ID `274`), multi-file companions, and
+support ID `14999` always stay separate. The single card chooses its display
+title and cover by priority among active browse languages—app UI language, then
+pen firmware language, then `DE`, then catalog order—falling back to the
+installed or backed-up variant when no variant is in the active browse set. When
+an installed variant differs from the displayed language (or multiple catalog
+languages are browsed), the badge shows the installed language (for example
+**On pen · FR**); tapping the card opens the installed variant directly, and
+Library and Pen Home search match all variant titles/filenames with accent
+folding. In Title Details, 1-to-1 books provide a swipeable cover carousel
+synced with the audio-language chips, visually and semantically separating the
+installed-on-pen language (green check) from an uninstalled previewed language.
 
 Installing a second language beside the first would put two files with one
 audio ID on the pen. `CatalogLanguageVariants.otherLanguageOnPen` finds that
@@ -178,20 +201,34 @@ JVM and iOS simulator/virtual-pen evidence:
   an untouched pen, freed-space accounting, guarded rollback after a failed
   read-back, no rollback when the renamed new file already committed, through a
   stale connection guard or onto another mounted pen, a tight-pen rollback that
-  doesn't fit, cancellation keeping the backup with an explaining message),
+  doesn't fit, cancellation keeping the backup with an explaining message, and
+  switch → detach → replug → Library/Title Details/tap-request verification),
   `CatalogLanguageDefaultsTest` (per-feed companion counting, positive variant
-  match only), `CatalogRefreshTest`, `TransferQueueTest` and
-  `LibraryScreenModelTest` (no Restore backup beside another language, no switch
-  for an unlisted same-ID file).
+  match only), `CatalogRefreshTest`, `TapLanguageTest` & `AutoInstallGuardTest`
+  (single-candidate tap settlement by playable 1-to-1 variant and auto-install
+  collision guard), `TransferQueueTest`, `PenScreenModelTest` (accent-folded
+  cross-variant search), and `LibraryScreenModelTest` (unified 1-to-1 Library
+  card across DE→FR switch, `On pen · FR` badge, display-language fallback,
+  hand-copied dual-language visibility, no Restore backup beside another
+  language, no switch for an unlisted same-ID file).
+- Android instrumentation (compiled in `:app:assembleDebugAndroidTest`):
+  `VirtualPenLanguageSwitchE2eTest` wires `FakePenDocumentsProvider` into real
+  `MainActivity` / `ManagerApp` to exercise synthetic pen attach → Library →
+  Title Details carousel → replug with adapted French + `download.log` → single
+  card opening French and no stale German tap prompt.
 - iOS SwiftPM / simulator: `PenLibraryCoreUnitTests` (`CatalogLanguageVariants`
-  raw per-feed counting before merging, `defaultForLocale`, `adoptPenLanguageIfDefault`,
-  inactive background caching), `TransferQueueTests` (verified download/adapt
-  before delete, two `F_NOCACHE` reads, backup-before-delete, restore and
-  queued/sync/pre-rename collision refusal, post-delete backup message), and
-  `PenLibraryAppTests` (in-place variant switch, stale confirmation dismissal,
-  Phone Storage restore guard). On iOS, failed post-delete installs leave the
-  verified backup in Phone storage with a clear recovery message rather than
-  attempting automatic rollback.
+  raw per-feed counting before merging, single-candidate playable-variant tap
+  settlement, display-language priority, `defaultForLocale`,
+  `adoptPenLanguageIfDefault`, inactive background caching),
+  `TransferQueueTests` (verified download/adapt before delete, two `F_NOCACHE`
+  reads, backup-before-delete, restore and queued/sync/pre-rename collision
+  refusal, post-delete backup message), and `PenLibraryAppTests` (synthetic
+  temp-folder fake-pen E2E switch → replug → unified Library / `On pen · FR` /
+  accent-folded search / Title Details / settled tap check, dual-installed
+  visibility, queued-language quick-action review guard, in-place variant
+  switch, stale confirmation dismissal, Phone Storage restore guard). On iOS,
+  failed post-delete installs leave the verified backup in Phone storage with a
+  clear recovery message rather than attempting automatic rollback.
 - No physical-pen run of the combined switch flow is recorded yet on either platform.
 
 ## Evidence

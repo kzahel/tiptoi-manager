@@ -87,10 +87,12 @@ successful background check *removes* that language from
 `LibraryState.cachedEntryLanguages` records the feed language of every cached
 entry (first feed wins for a file listed twice), and
 `LibraryState.cachedCatalogsByLanguage` keeps each feed's own list before that
-deduplication. They drive only the per-book language variants on Title Details
-([pen storage](pen-storage.md#per-book-language-switch-android)), so a user
-browsing one language can still find the same book in another. Demo mode
-makes no request.
+deduplication. Together they drive 1-to-1 per-book language variants across
+Library (unifying active, installed, and backed-up variants into one card while
+keeping companions and custom files separate), Title Details, and settling
+already-satisfied 1-to-1 tap requests ([pen storage](pen-storage.md#per-book-language-switch-android-and-ios)),
+so a user browsing one language can switch a book to another without creating
+duplicate Library rows or stale tap prompts. Demo mode makes no request.
 
 - The hosted index accepts only the five exact HTTPS locale paths. Each
   payload is capped at 20 MB and validated before replacing
