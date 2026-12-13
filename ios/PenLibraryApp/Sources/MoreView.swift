@@ -92,6 +92,21 @@ public struct MoreView: View {
                 }
                 .accessibilityIdentifier("more.appLanguageRow")
 
+                Toggle(isOn: Binding(
+                    get: { model.phoneState.adaptForeignLanguageAudio },
+                    set: { model.setAdaptForeignLanguageAudio($0) }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(l10n.s("ios_more_adapt_language"))
+                        Text(l10n.s("ios_more_adapt_language_note"))
+                            .font(.caption)
+                            .foregroundStyle(palette.onSurfaceVariant)
+                    }
+                }
+                .tint(palette.primary)
+                .disabled(state.demoMode)
+                .accessibilityIdentifier("more.adaptForeignLanguageAudio")
+
                 VStack(alignment: .leading, spacing: 8) {
                     Text(l10n.s("more_appearance"))
                         .font(.subheadline)

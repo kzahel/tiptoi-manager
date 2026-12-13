@@ -77,6 +77,7 @@
 "error_gme_checksum_failed_file_may_be_incomplete_or_corrupt" = "GME checksum failed; file may be incomplete or corrupt.";
 "error_gme_file_is_incomplete" = "GME file is incomplete.";
 "error_gme_header_is_incomplete" = "GME header is incomplete.";
+"error_gme_language_adaptation_failed" = "This book could not be adapted for the pen’s language. Nothing was written to the pen.";
 "error_load_pen_profiles_successfully_before_changing_them" = "Load pen profiles successfully before changing them.";
 "error_local_gme_too_large" = "This .gme file exceeds the 2 GB limit.";
 "error_missing_redirect_address" = "Missing redirect address.";
@@ -84,6 +85,7 @@
 "error_no_pen_found_in_the_granted_usb_folders_connect_a_pen_or_choose_its" = "No pen found in the granted USB folders. Connect a pen or choose its folder.";
 "error_not_a_recognized_gme_file" = "Not a recognized GME file.";
 "error_pen_profile_not_found" = "Pen profile not found.";
+"error_phone_space_for_language_adaptation" = "The phone needs more free space to adapt this book for the pen’s language. Nothing was written to the pen.";
 "error_product_id_does_not_match_the_catalog" = "Product ID does not match the catalog.";
 "error_publisher_authentication_redirected_unexpectedly" = "Publisher authentication redirected unexpectedly.";
 "error_publisher_catalog_authorization_was_unavailable" = "Publisher catalog authorization was unavailable.";
@@ -114,6 +116,7 @@
 "error_the_pen_file_changed_during_backup_it_was_not_removed" = "The pen file changed during backup. It was not removed.";
 "error_the_pen_inventory_or_selection_changed_review_the_plan_again" = "The pen inventory or selection changed. Review the plan again.";
 "error_the_phone_backup_changed_it_was_not_restored" = "The phone backup changed. It was not restored.";
+"error_the_phone_copy_changed_before_language_adaptation" = "The phone copy changed while it was being adapted for the pen’s language. Nothing was written to the pen.";
 "error_the_provider_changed_the_final_filename_inspect_the_pen" = "The provider changed the final filename; inspect the pen.";
 "error_the_provider_changed_the_temporary_filename" = "The provider changed the temporary filename.";
 "error_the_publisher_page_did_not_match_this_edition" = "The publisher page did not match this edition.";
@@ -172,6 +175,9 @@
 "ios_delete_backup_confirm_title" = "Delete backup?";
 "ios_delete_button" = "Delete";
 "ios_done" = "Done";
+"ios_error_gme_language_adaptation_failed" = "This book could not be adapted for the pen’s language. Nothing was written to the pen.";
+"ios_error_phone_space_for_language_adaptation" = "The phone needs more free space to adapt this book for the pen’s language. Nothing was written to the pen.";
+"ios_error_the_phone_copy_changed_before_language_adaptation" = "The phone copy changed while it was being adapted for the pen’s language. Nothing was written to the pen.";
 "ios_file_details" = "File details";
 "ios_file_sha256" = "Verified SHA-256";
 "ios_forget_pen_confirm_title_1_s" = "Forget %1$@?";
@@ -182,6 +188,8 @@
 "ios_help_version_1_s" = "Version %1$@";
 "ios_language_system" = "System language";
 "ios_lib_downloading" = "Downloading…";
+"ios_lib_language_adapted_1_s_2_s" = "%1$@ audio · Adapted on install if needed so your %2$@ pen can play it.";
+"ios_lib_language_warning_1_s_2_s" = "%1$@ audio may be ignored by your %2$@ pen. Turn on “Play books in any language” in More to adapt it on install.";
 "ios_lib_removing_from_1_s" = "Removing from %1$@…";
 "ios_lib_restoring_to_1_s" = "Restoring to %1$@…";
 "ios_library_search_placeholder" = "Search titles, series, or audio ID";
@@ -189,9 +197,14 @@
 "ios_local_gme_choose" = "Choose .gme file";
 "ios_local_gme_import_offline" = "Save verified copy on phone";
 "ios_local_gme_saved_offline" = "Verified copy saved on this phone.";
+"ios_more_adapt_language" = "Play books in any language";
+"ios_more_adapt_language_note" = "Books recorded for another pen language are adapted on this phone during install. Phone downloads and the pen’s firmware are not changed.";
 "ios_more_app_language" = "App language";
 "ios_more_manage_storage" = "Manage phone storage & backups";
+"ios_msg_adapting_language" = "Adapting for the pen’s language";
 "ios_pen_hero_subtitle_demo" = "Sample pen · read-only";
+"ios_pen_language_1_s" = "Pen language: %1$@";
+"ios_pen_language_en" = "English";
 "ios_pen_search_placeholder" = "Search installed titles";
 "ios_pen_storage_title" = "Pen storage";
 "ios_phone_copies" = "Phone copies";
@@ -281,7 +294,9 @@
 "lib_installing_on_1_s" = "Installing on %1$@…";
 "lib_isbn_verified" = "ISBN (verified)";
 "lib_label_count_1_s_2_d" = "%1$@ (%2$ld)";
+"lib_language_adapted_1_s_2_s" = "%1$@ audio · Adapted on install if needed so your %2$@ pen can play it.";
 "lib_language_row_1_s_2_s" = "%1$@ (%2$@)";
+"lib_language_warning_1_s_2_s" = "%1$@ audio may be ignored by your %2$@ pen. Turn on “Play books in any language” in More to adapt it on install.";
 "lib_last_language" = "Keep at least one catalog language selected.";
 "lib_list_view" = "List view";
 "lib_live_hidden_notice" = "No live catalog is selected, so publisher titles are hidden. Custom files on your pen still show. Select German to browse the catalog.";
@@ -328,6 +343,8 @@
 "lib_waiting_position_1_d" = "Waiting — #%1$ld in queue";
 "lib_which_pens" = "Which pens should have this title?";
 "lib_which_pens_body" = "Checked pens get it on their next connect.";
+"more_adapt_language" = "Play books in any language";
+"more_adapt_language_note" = "Books recorded for another pen language are adapted on this phone during install. Phone downloads and the pen’s firmware are not changed.";
 "more_appearance" = "Appearance";
 "more_auto_explainer" = "Child-tapped missing books load automatically by default; queued titles stay off until you turn them on. Automatic loading runs only when the match is unambiguous, fits with a safety margin, and would not overwrite an existing file.";
 "more_auto_for_1_s" = "For %1$@";
@@ -367,6 +384,7 @@
 "more_theme_light" = "Light";
 "more_theme_system" = "System";
 "more_usage_1_s_2_s" = "Downloads %1$@ · Backups %2$@";
+"msg_adapting_language" = "Adapting for the pen’s language";
 "msg_all_phone_audio_deleted" = "All phone audio deleted.";
 "msg_books_added_and_verified_phone_cleanup_needed" = "Books added and verified · phone cleanup needed";
 "msg_catalog_loaded_from_this_phone" = "Catalog loaded from this phone.";
@@ -419,6 +437,8 @@
 "pen_honest_dates_title" = "Honest dates";
 "pen_installed_titles_1_d" = "Installed titles (%1$ld)";
 "pen_is_plugged_in" = "Pen is plugged in";
+"pen_language_1_s" = "Pen language: %1$@";
+"pen_language_en" = "English";
 "pen_last_seen_1_s" = "Last seen %1$@";
 "pen_my_pen" = "My pen";
 "pen_no_titles" = "No titles on this pen yet.";

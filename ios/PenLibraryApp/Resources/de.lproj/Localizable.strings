@@ -77,6 +77,7 @@
 "error_gme_checksum_failed_file_may_be_incomplete_or_corrupt" = "Die GME-Prüfsumme stimmt nicht. Die Datei ist möglicherweise unvollständig oder beschädigt.";
 "error_gme_file_is_incomplete" = "Die GME-Datei ist unvollständig.";
 "error_gme_header_is_incomplete" = "Der GME-Dateikopf ist unvollständig.";
+"error_gme_language_adaptation_failed" = "Dieses Buch konnte nicht an die Stiftsprache angepasst werden. Auf den Stift wurde nichts geschrieben.";
 "error_load_pen_profiles_successfully_before_changing_them" = "Lade die Stiftprofile vollständig, bevor du sie änderst.";
 "error_local_gme_too_large" = "Diese .gme-Datei überschreitet das Limit von 2 GB.";
 "error_missing_redirect_address" = "Die Weiterleitungsadresse fehlt.";
@@ -84,6 +85,7 @@
 "error_no_pen_found_in_the_granted_usb_folders_connect_a_pen_or_choose_its" = "In den freigegebenen USB-Ordnern wurde kein Stift gefunden. Verbinde einen Stift oder wähle seinen Ordner.";
 "error_not_a_recognized_gme_file" = "Die Datei wurde nicht als GME-Datei erkannt.";
 "error_pen_profile_not_found" = "Das Stiftprofil wurde nicht gefunden.";
+"error_phone_space_for_language_adaptation" = "Das Smartphone braucht mehr freien Speicher, um dieses Buch an die Stiftsprache anzupassen. Auf den Stift wurde nichts geschrieben.";
 "error_product_id_does_not_match_the_catalog" = "Die Produkt-ID stimmt nicht mit dem Katalog überein.";
 "error_publisher_authentication_redirected_unexpectedly" = "Die Anmeldung beim Verlag wurde unerwartet weitergeleitet.";
 "error_publisher_catalog_authorization_was_unavailable" = "Die Autorisierung für den Verlagskatalog war nicht verfügbar.";
@@ -114,6 +116,7 @@
 "error_the_pen_file_changed_during_backup_it_was_not_removed" = "Die Datei auf dem Stift hat sich während der Sicherung geändert. Sie wurde nicht entfernt.";
 "error_the_pen_inventory_or_selection_changed_review_the_plan_again" = "Das Stiftinventar oder die Auswahl hat sich geändert. Prüfe den Plan erneut.";
 "error_the_phone_backup_changed_it_was_not_restored" = "Die Smartphone-Sicherung hat sich geändert. Sie wurde nicht wiederhergestellt.";
+"error_the_phone_copy_changed_before_language_adaptation" = "Die Kopie auf dem Smartphone hat sich während der Anpassung an die Stiftsprache geändert. Auf den Stift wurde nichts geschrieben.";
 "error_the_provider_changed_the_final_filename_inspect_the_pen" = "Der Speicheranbieter hat den endgültigen Dateinamen geändert. Prüfe den Stift.";
 "error_the_provider_changed_the_temporary_filename" = "Der Speicheranbieter hat den temporären Dateinamen geändert.";
 "error_the_publisher_page_did_not_match_this_edition" = "Die Verlagsseite passt nicht zu dieser Ausgabe.";
@@ -172,6 +175,9 @@
 "ios_delete_backup_confirm_title" = "Sicherung löschen?";
 "ios_delete_button" = "Löschen";
 "ios_done" = "Fertig";
+"ios_error_gme_language_adaptation_failed" = "Dieses Buch konnte nicht an die Stiftsprache angepasst werden. Auf den Stift wurde nichts geschrieben.";
+"ios_error_phone_space_for_language_adaptation" = "Das Smartphone braucht mehr freien Speicher, um dieses Buch an die Stiftsprache anzupassen. Auf den Stift wurde nichts geschrieben.";
+"ios_error_the_phone_copy_changed_before_language_adaptation" = "Die Kopie auf dem Smartphone hat sich während der Anpassung an die Stiftsprache geändert. Auf den Stift wurde nichts geschrieben.";
 "ios_file_details" = "Dateidetails";
 "ios_file_sha256" = "Geprüfte SHA-256";
 "ios_forget_pen_confirm_title_1_s" = "%1$@ vergessen?";
@@ -182,6 +188,8 @@
 "ios_help_version_1_s" = "Version %1$@";
 "ios_language_system" = "Systemsprache";
 "ios_lib_downloading" = "Wird heruntergeladen…";
+"ios_lib_language_adapted_1_s_2_s" = "Audio: %1$@ · Wird bei der Installation bei Bedarf angepasst, damit dein Stift (%2$@) es abspielen kann.";
+"ios_lib_language_warning_1_s_2_s" = "Audio: %1$@ · Dein Stift (%2$@) ignoriert diese Datei möglicherweise. Schalte unter „Mehr“ die Option „Bücher in jeder Sprache abspielen“ ein, um sie bei der Installation anzupassen.";
 "ios_lib_removing_from_1_s" = "Wird von %1$@ entfernt…";
 "ios_lib_restoring_to_1_s" = "Wird auf %1$@ wiederhergestellt…";
 "ios_library_search_placeholder" = "Titel, Reihe oder Audio-ID suchen";
@@ -189,9 +197,14 @@
 "ios_local_gme_choose" = ".gme-Datei wählen";
 "ios_local_gme_import_offline" = "Geprüfte Kopie auf dem Handy sichern";
 "ios_local_gme_saved_offline" = "Geprüfte Kopie auf diesem Handy gespeichert.";
+"ios_more_adapt_language" = "Bücher in jeder Sprache abspielen";
+"ios_more_adapt_language_note" = "Bücher für eine andere Stiftsprache werden bei der Installation auf diesem Smartphone angepasst. Downloads auf dem Smartphone und die Firmware des Stifts bleiben unverändert.";
 "ios_more_app_language" = "App-Sprache";
 "ios_more_manage_storage" = "Handyspeicher & Sicherungen verwalten";
+"ios_msg_adapting_language" = "Wird an die Stiftsprache angepasst";
 "ios_pen_hero_subtitle_demo" = "Beispielstift · schreibgeschützt";
+"ios_pen_language_1_s" = "Stiftsprache: %1$@";
+"ios_pen_language_en" = "Englisch";
 "ios_pen_search_placeholder" = "Installierte Titel suchen";
 "ios_pen_storage_title" = "Stiftspeicher";
 "ios_phone_copies" = "Handykopien";
@@ -281,7 +294,9 @@
 "lib_installing_on_1_s" = "Wird auf %1$@ installiert…";
 "lib_isbn_verified" = "ISBN (geprüft)";
 "lib_label_count_1_s_2_d" = "%1$@ (%2$ld)";
+"lib_language_adapted_1_s_2_s" = "Audio: %1$@ · Wird bei der Installation bei Bedarf angepasst, damit dein Stift (%2$@) es abspielen kann.";
 "lib_language_row_1_s_2_s" = "%1$@ (%2$@)";
+"lib_language_warning_1_s_2_s" = "Audio: %1$@ · Dein Stift (%2$@) ignoriert diese Datei möglicherweise. Schalte unter „Mehr“ die Option „Bücher in jeder Sprache abspielen“ ein, um sie bei der Installation anzupassen.";
 "lib_last_language" = "Lass mindestens eine Katalogsprache ausgewählt.";
 "lib_list_view" = "Listenansicht";
 "lib_live_hidden_notice" = "Kein verfügbarer Katalog ist ausgewählt, daher sind Verlagstitel ausgeblendet. Eigene Dateien auf deinem Stift werden weiter angezeigt. Wähle Deutsch, um den Katalog zu durchsuchen.";
@@ -328,6 +343,8 @@
 "lib_waiting_position_1_d" = "Wartet – Nr. %1$ld in der Warteschlange";
 "lib_which_pens" = "Welche Stifte sollen diesen Titel bekommen?";
 "lib_which_pens_body" = "Markierte Stifte bekommen ihn bei der nächsten Verbindung.";
+"more_adapt_language" = "Bücher in jeder Sprache abspielen";
+"more_adapt_language_note" = "Bücher für eine andere Stiftsprache werden bei der Installation auf diesem Smartphone angepasst. Downloads auf dem Smartphone und die Firmware des Stifts bleiben unverändert.";
 "more_appearance" = "Darstellung";
 "more_auto_explainer" = "Vom Kind angetippte fehlende Bücher werden standardmäßig automatisch geladen; vorgemerkte Titel bleiben aus, bis du sie aktivierst. Automatisches Laden startet nur, wenn die Zuordnung eindeutig ist, sie mit Sicherheitsreserve passen und keine vorhandene Datei überschrieben würde.";
 "more_auto_for_1_s" = "Für %1$@";
@@ -367,6 +384,7 @@
 "more_theme_light" = "Hell";
 "more_theme_system" = "System";
 "more_usage_1_s_2_s" = "Downloads %1$@ · Sicherungen %2$@";
+"msg_adapting_language" = "Wird an die Stiftsprache angepasst";
 "msg_all_phone_audio_deleted" = "Alle Audiodateien auf dem Smartphone wurden gelöscht.";
 "msg_books_added_and_verified_phone_cleanup_needed" = "Bücher hinzugefügt und geprüft · Smartphone bereinigen";
 "msg_catalog_loaded_from_this_phone" = "Katalog vom Smartphone geladen.";
@@ -419,6 +437,8 @@
 "pen_honest_dates_title" = "Ehrliche Datumsangaben";
 "pen_installed_titles_1_d" = "Installierte Titel (%1$ld)";
 "pen_is_plugged_in" = "Stift ist eingesteckt";
+"pen_language_1_s" = "Stiftsprache: %1$@";
+"pen_language_en" = "Englisch";
 "pen_last_seen_1_s" = "Zuletzt gesehen %1$@";
 "pen_my_pen" = "Mein Stift";
 "pen_no_titles" = "Noch keine Titel auf diesem Stift.";

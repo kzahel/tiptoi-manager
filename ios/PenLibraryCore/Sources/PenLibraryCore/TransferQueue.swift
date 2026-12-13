@@ -144,6 +144,7 @@ public enum TransferStageCode: String, CaseIterable, Equatable, Hashable, Codabl
     case downloadingTemporary
     case checkingDownload
     case checkingCachedFile
+    case adaptingLanguage
     case checkingBackup
     case checkingLocalFile
     case copyingToPen
@@ -210,6 +211,7 @@ public struct TransferStageInfo: Equatable, Hashable, Codable, Sendable {
         case "Downloading temporary copy": return .downloadingTemporary
         case "Checking download": return .checkingDownload
         case PenStorageStage.checkingCachedFile: return .checkingCachedFile
+        case PenStorageStage.adaptingLanguage: return .adaptingLanguage
         case PenStorageStage.checkingBackup: return .checkingBackup
         case "Checking local file": return .checkingLocalFile
         case PenStorageStage.copyingToPen: return .copyingToPen
@@ -233,6 +235,7 @@ public enum TransferErrorCode: Equatable, Hashable, Sendable {
     case unresolvedConflicts
     case insufficientPenSpace
     case insufficientPhoneBackupSpace
+    case insufficientPhoneAdaptationSpace
     case penDisconnected
     case filenameAlreadyOnPen
     case destinationAppearedDuringTransfer
@@ -256,6 +259,8 @@ public enum TransferErrorCode: Equatable, Hashable, Sendable {
     case gmeInvalidHeader
     case gmeUnexpectedSize
     case gmeUnexpectedProductId
+    case gmeAdaptationSourceChanged
+    case gmeAdaptationFailed
     case httpStatus(Int)
     case httpDisallowedUrl
     case httpResponseTooLarge
@@ -292,6 +297,7 @@ public enum TransferErrorCode: Equatable, Hashable, Sendable {
             case .destinationAppearedDuringTransfer: return .destinationAppearedDuringTransfer
             case .insufficientPenSpace: return .insufficientPenSpace
             case .insufficientPhoneBackupSpace: return .insufficientPhoneBackupSpace
+            case .insufficientPhoneAdaptationSpace: return .insufficientPhoneAdaptationSpace
             case .readBackUnavailable: return .readBackUnavailable
             case .readBackHashMismatch: return .readBackHashMismatch
             case .renameRefused: return .renameRefused
@@ -314,6 +320,8 @@ public enum TransferErrorCode: Equatable, Hashable, Sendable {
             case .unrecognizedMagic, .headerIncomplete, .fileIncomplete: return .gmeInvalidHeader
             case .fileLargerThanExpected, .sizeMismatch: return .gmeUnexpectedSize
             case .unsupportedProductId, .productIdMismatch: return .gmeUnexpectedProductId
+            case .sourceChangedDuringAdaptation: return .gmeAdaptationSourceChanged
+            case .languageAdaptationFailed: return .gmeAdaptationFailed
             case .cancelled: return nil
             }
         }
@@ -1141,6 +1149,7 @@ public final class BookTransferCoordinator: @unchecked Sendable {
                                 entry: entry,
                                 cachedFile: source,
                                 cancel: task.cancellation,
+                                adaptLanguageIn: self.languageAdaptationDirectory,
                                 commitGate: self.session,
                                 progress: report
                             )
@@ -1314,6 +1323,7 @@ public final class BookTransferCoordinator: @unchecked Sendable {
                     backup: backup,
                     entry: resolvedEntry,
                     cancel: task.cancellation,
+                    adaptLanguageIn: self.languageAdaptationDirectory,
                     commitGate: self.session
                 ) { stage, bytes in
                     task.progressBytes(stage: stage, bytes: bytes, total: backup.size)
@@ -1439,6 +1449,7 @@ public final class BookTransferCoordinator: @unchecked Sendable {
                         stagedFile: staged,
                         source: source,
                         cancel: task.cancellation,
+                        adaptLanguageIn: self.languageAdaptationDirectory,
                         commitGate: self.session
                     ) { stage, bytes in
                         task.progressBytes(stage: stage, bytes: bytes, total: source.size)
@@ -1496,6 +1507,7 @@ public final class BookTransferCoordinator: @unchecked Sendable {
                     cachedFile: source,
                     cancel: task.cancellation,
                     requiredReserve: requiredReserve,
+                    adaptLanguageIn: languageAdaptationDirectory,
                     commitGate: session
                 ) { stage, bytes in
                     task.progressBytes(stage: stage, bytes: bytes, total: entry.size)
@@ -1609,10 +1621,15 @@ public final class BookTransferCoordinator: @unchecked Sendable {
                 cachedFile: source,
                 cancel: task.cancellation,
                 requiredReserve: requiredReserve,
+                adaptLanguageIn: languageAdaptationDirectory,
                 commitGate: session,
                 progress: report
             )
         }
+    }
+
+    private var languageAdaptationDirectory: URL? {
+        phone.state.value.adaptForeignLanguageAudio ? phone.temporary : nil
     }
 
     private func rescanAfterWrite(selected: PenVolumeSnapshot) {

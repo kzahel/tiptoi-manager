@@ -430,6 +430,64 @@ struct TransferQueueTests {
         }
     }
 
+    @Test(arguments: [true, false])
+    func installsCachedForeignAudioAccordingToAdaptationPreference(enabled: Bool) throws {
+        let stack = try AppStack(retention: .keep)
+        defer { stack.cleanup() }
+        #expect(stack.phone.state.value.adaptForeignLanguageAudio)
+        stack.phone.setAdaptForeignLanguageAudio(enabled)
+        let input = InMemoryPenVolume.gme(productId: 274, size: 70_000, language: "FRENCH")
+        let entry = CatalogEntry(
+            id: 274, version: "1", url: "https://cdn.ravensburger.de/db/applications/Musique.gme",
+            filename: "Musique.gme", size: Int64(input.count)
+        )
+        let cache = stack.phone.cacheURL(for: entry)
+        try input.write(to: cache)
+        let expected = enabled ? InMemoryPenVolume.gme(productId: 274, size: input.count) : input
+        try stack.waitUntilIdle {
+            _ = try stack.coordinator.enqueuePutOnPen(entry: entry)
+        }
+        #expect(stack.queue.state.value.recent.first?.state == .completed)
+        #expect(stack.pen.bytes(named: entry.filename) == expected)
+        #expect(stack.session.state.value.viewedPen?.files.first?.language == (enabled ? nil : "FRENCH"))
+        #expect(stack.volume.readBackNoCacheCalls == 1)
+        #expect(try Data(contentsOf: cache) == input)
+        #expect(try stack.phone.phoneAudio.usage().temporary == 0)
+    }
+
+    @Test func adaptationPreferenceCanChangeDuringTransferAndSurvivesUsageRefresh() throws {
+        let stack = try AppStack(retention: .keep)
+        defer { stack.cleanup() }
+        let entry = CatalogEntry(
+            id: 274, version: "1", url: "https://cdn.ravensburger.de/db/applications/Musique.gme",
+            filename: "Musique.gme", size: 128
+        )
+        let foreign = InMemoryPenVolume.gme(productId: entry.id, size: Int(entry.size), language: "FRENCH")
+        try foreign.write(to: stack.phone.cacheURL(for: entry))
+        let copying = DispatchSemaphore(value: 0)
+        let resume = DispatchSemaphore(value: 0)
+        let changed = DispatchSemaphore(value: 0)
+        stack.volume.afterWriteChunk = { _ in
+            copying.signal()
+            _ = resume.wait(timeout: .now() + 5)
+        }
+
+        let phone = stack.phone
+        try stack.waitUntilIdle {
+            _ = try stack.coordinator.enqueuePutOnPen(entry: entry)
+            defer { resume.signal() }
+            #expect(copying.wait(timeout: .now() + 3) == .success)
+            DispatchQueue.global().async {
+                phone.setAdaptForeignLanguageAudio(false)
+                changed.signal()
+            }
+            #expect(changed.wait(timeout: .now() + 1) == .success)
+        }
+        #expect(stack.queue.state.value.recent.first?.state == .completed)
+        #expect(!phone.state.value.adaptForeignLanguageAudio)
+        #expect(stack.pen.bytes(named: entry.filename) == InMemoryPenVolume.gme(productId: entry.id, size: Int(entry.size)))
+    }
+
     @Test func putOnPenHonorsTransferOnlyVsKeepAndCleansTempCopies() throws {
         let bytes1 = InMemoryPenVolume.gme(productId: 101, size: 64 * 1024)
         let entry1 = CatalogEntry(id: 101, version: "1", url: "https://cdn.ravensburger.de/db/applications/One.gme", filename: "One.gme", size: Int64(bytes1.count))
@@ -573,11 +631,11 @@ struct TransferQueueTests {
         #expect(stack.queue.state.value.recent.isEmpty)
     }
 
-    @Test func localGmeImportVerifiesSha256AndCleansTempCopy() throws {
+    @Test func localGmeImportVerifiesSha256AdaptsForeignAudioAndCleansTempCopies() throws {
         let stack = try AppStack(retention: .transferOnly)
         defer { stack.cleanup() }
 
-        let customBytes = InMemoryPenVolume.gme(productId: 555, size: 4096)
+        let customBytes = InMemoryPenVolume.gme(productId: 555, size: 4096, language: "FRENCH")
         let localFile = stack.root.appendingPathComponent("CustomStory.gme")
         try customBytes.write(to: localFile)
         let inspected = try LocalGmeInspector.inspect(fileURL: localFile)
@@ -592,7 +650,8 @@ struct TransferQueueTests {
             )
         }
         #expect(stack.queue.state.value.recent.first(where: { $0.id == okId })?.state == .completed)
-        #expect(stack.pen.bytes(named: "CustomStory.gme") == customBytes)
+        #expect(stack.pen.bytes(named: "CustomStory.gme") == InMemoryPenVolume.gme(productId: 555, size: 4096))
+        #expect(try Data(contentsOf: localFile) == customBytes)
         #expect(try stack.phone.phoneAudio.usage().temporary == 0)
 
         // Wrong SHA-256 fails before pen staging
@@ -1182,7 +1241,7 @@ struct TransferQueueTests {
         }
     }
 
-    @Test func inactiveLocaleStillParticipatesInPenMatchingAndTapAmbiguity() throws {
+    @Test func inactiveLocaleSupportsPenMatchingWhileActiveCatalogResolvesTaps() throws {
         let root = try makeTempDir("hosted-catalog-cross-locale")
         defer { try? FileManager.default.removeItem(at: root) }
         let transport = StubHttpTransport()
@@ -1205,8 +1264,8 @@ struct TransferQueueTests {
         let french = try #require(library.catalogEntry(filename: "SAISONS.GME", id: 248))
         #expect(library.catalogEntry(filename: french.filename, id: 249) == nil)
         #expect(library.book(filename: french.filename, id: 248)?.title == "fr_FR")
-        #expect(resolveTapRequests(audioIds: [248], catalog: library.cachedCatalog, installedFiles: []) ==
-            [.ambiguous(audioId: 248, candidates: [french, dutch])])
+        #expect(resolveTapRequests(audioIds: [248], catalog: library.catalog, installedFiles: []) ==
+            [.ready(audioId: 248, entry: dutch)])
         #expect(try library.refreshIfStale().unavailable.isEmpty)
         #expect(transport.state.withLock { $0.conditionalRequests.count } == 2)
     }

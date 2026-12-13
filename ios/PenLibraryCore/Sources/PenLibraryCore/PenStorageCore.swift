@@ -13,6 +13,7 @@ public struct PenVolumeFile: Equatable, Hashable, Sendable {
     public let id: Int?
     public let problem: String?
     public let modifiedAt: Int64?
+    public let language: String?
 
     public init(
         docId: String,
@@ -20,7 +21,8 @@ public struct PenVolumeFile: Equatable, Hashable, Sendable {
         size: Int64,
         id: Int?,
         problem: String?,
-        modifiedAt: Int64?
+        modifiedAt: Int64?,
+        language: String? = nil
     ) {
         self.docId = docId
         self.name = name
@@ -28,10 +30,11 @@ public struct PenVolumeFile: Equatable, Hashable, Sendable {
         self.id = id
         self.problem = problem
         self.modifiedAt = modifiedAt
+        self.language = language
     }
 
     public func toSavedPenFile() -> SavedPenFile {
-        SavedPenFile(name: name, size: size, id: id, problem: problem, modifiedAt: modifiedAt)
+        SavedPenFile(name: name, size: size, id: id, problem: problem, modifiedAt: modifiedAt, language: language)
     }
 }
 
@@ -96,6 +99,7 @@ public struct PenInstallDiagnostics: Equatable, Hashable, Sendable {
 /// Well-known stage identifiers reported by `PenStorageCore` progress callbacks.
 public enum PenStorageStage {
     public static let checkingCachedFile = "Checking cached file"
+    public static let adaptingLanguage = "Adapting for the pen’s language"
     public static let checkingBackup = "Checking backup"
     public static let copyingToPen = "Copying to pen"
     public static let readingBackFromPen = "Reading back from pen"
@@ -118,6 +122,7 @@ public enum PenStorageError: Error, Equatable, Sendable, LocalizedError {
     case destinationAppearedDuringTransfer(String)
     case insufficientPenSpace
     case insufficientPhoneBackupSpace
+    case insufficientPhoneAdaptationSpace
     case providerChangedTempFilename
     case providerCannotSafelyRename
     case readBackUnavailable
@@ -165,6 +170,8 @@ public enum PenStorageError: Error, Equatable, Sendable, LocalizedError {
             return "The pen does not have enough free space."
         case .insufficientPhoneBackupSpace:
             return "The phone needs more space for a backup; nothing was removed from the pen."
+        case .insufficientPhoneAdaptationSpace:
+            return "The phone needs more free space to adapt this book for the pen’s language. Nothing was written to the pen."
         case .providerChangedTempFilename:
             return "The storage provider changed the temporary filename."
         case .providerCannotSafelyRename:
@@ -268,17 +275,21 @@ public final class PenStorageCore: @unchecked Sendable {
             .map { entry in
                 try cancel.checkCancelled()
                 var id: Int?
+                var language: String?
                 if let reader = try? volume.openRead(docId: entry.id, bypassCache: false) {
                     defer { reader.close() }
                     var header = Data()
-                    while header.count < GmeFormat.headerByteCount {
+                    while header.count < GmeFormat.headerLanguageReadCount {
                         try cancel.checkCancelled()
-                        guard let chunk = try? reader.read(maxBytes: GmeFormat.headerByteCount - header.count),
+                        guard let chunk = try? reader.read(maxBytes: GmeFormat.headerLanguageReadCount - header.count),
                               !chunk.isEmpty
                         else { break }
                         header.append(chunk)
                     }
                     id = try? GmeFormat.productId(header: header)
+                    if id != nil, entry.size >= GmeFormat.minimumLanguageFileByteCount {
+                        language = GmeFormat.headerLanguage(header: header)
+                    }
                 }
                 return PenVolumeFile(
                     docId: entry.id,
@@ -286,7 +297,8 @@ public final class PenStorageCore: @unchecked Sendable {
                     size: entry.size,
                     id: id,
                     problem: id == nil ? "unreadable_header" : nil,
-                    modifiedAt: entry.modifiedAt
+                    modifiedAt: entry.modifiedAt,
+                    language: language
                 )
             }
             .sorted { $0.name.rootLowercased().utf16LessThan($1.name.rootLowercased()) }
@@ -327,6 +339,7 @@ public final class PenStorageCore: @unchecked Sendable {
         cachedFile: URL,
         cancel: any CancellationCheck = NoopCancellationCheck.none,
         requiredReserve: Int64? = nil,
+        adaptLanguageIn: URL? = nil,
         commitGate: any PenCommitGate = NoopPenCommitGate(),
         progress: (String, Int64) -> Void = { _, _ in }
     ) throws -> PenInstallDiagnostics {
@@ -349,6 +362,7 @@ public final class PenStorageCore: @unchecked Sendable {
                 cancel: cancel,
                 alternate: alternate,
                 requiredReserve: requiredReserve,
+                adaptLanguageIn: adaptLanguageIn,
                 commitGate: commitGate,
                 progress: progress
             )
@@ -362,6 +376,7 @@ public final class PenStorageCore: @unchecked Sendable {
         stagedFile: URL,
         source: GmeResult,
         cancel: any CancellationCheck = NoopCancellationCheck.none,
+        adaptLanguageIn: URL? = nil,
         commitGate: any PenCommitGate = NoopPenCommitGate(),
         progress: (String, Int64) -> Void = { _, _ in }
     ) throws -> PenInstallDiagnostics {
@@ -378,6 +393,7 @@ public final class PenStorageCore: @unchecked Sendable {
                 sha256: source.sha256,
                 cancel: cancel,
                 uniqueProductId: source.id,
+                adaptLanguageIn: adaptLanguageIn,
                 commitGate: commitGate,
                 progress: progress
             )
@@ -390,6 +406,7 @@ public final class PenStorageCore: @unchecked Sendable {
         backup: RemovalBackup,
         entry: CatalogEntry? = nil,
         cancel: any CancellationCheck = NoopCancellationCheck.none,
+        adaptLanguageIn: URL? = nil,
         commitGate: any PenCommitGate = NoopPenCommitGate(),
         progress: (String, Int64) -> Void = { _, _ in }
     ) throws -> PenInstallDiagnostics {
@@ -428,6 +445,7 @@ public final class PenStorageCore: @unchecked Sendable {
                     sha256: backup.sha256,
                     cancel: cancel,
                     uniqueProductId: inspected.id,
+                    adaptLanguageIn: adaptLanguageIn,
                     commitGate: commitGate,
                     progress: progress
                 )
@@ -456,6 +474,7 @@ public final class PenStorageCore: @unchecked Sendable {
                 sha256: backup.sha256,
                 cancel: cancel,
                 alternate: alternate,
+                adaptLanguageIn: adaptLanguageIn,
                 commitGate: commitGate,
                 progress: progress
             )
@@ -714,6 +733,7 @@ public final class PenStorageCore: @unchecked Sendable {
         uniqueProductId: Int? = nil,
         alternate: (String, Int)? = nil,
         requiredReserve: Int64? = nil,
+        adaptLanguageIn: URL?,
         commitGate: any PenCommitGate = NoopPenCommitGate(),
         progress: (String, Int64) -> Void
     ) throws -> PenInstallDiagnostics {
@@ -750,6 +770,45 @@ public final class PenStorageCore: @unchecked Sendable {
             throw PenStorageError.insufficientPenSpace
         }
 
+        var adaptedFile: URL?
+        var expectedSHA256 = sha256
+        defer {
+            if let adaptedFile { try? FileManager.default.removeItem(at: adaptedFile) }
+        }
+        if let adaptLanguageIn, let penLanguage = fresh.identity.language,
+           size >= GmeFormat.minimumLanguageFileByteCount {
+            let headerHandle = try FileHandle(forReadingFrom: sourceFile)
+            defer { try? headerHandle.close() }
+            let header = try headerHandle.read(upToCount: GmeFormat.headerLanguageReadCount) ?? Data()
+            if !GmeLanguage.isCompatible(gmeLanguage: GmeFormat.headerLanguage(header: header), penLanguage: penLanguage) {
+                try cancel.checkCancelled()
+                try FileManager.default.createDirectory(at: adaptLanguageIn, withIntermediateDirectories: true)
+                let margin: Int64 = 1024 * 1024
+                guard size <= Int64.max - margin,
+                      try localOps.availableBytes(directory: adaptLanguageIn) >= size + margin
+                else {
+                    throw PenStorageError.insufficientPhoneAdaptationSpace
+                }
+                let destination = adaptLanguageIn.appendingPathComponent("language-\(UUID().uuidString).part")
+                progress(PenStorageStage.adaptingLanguage, 0)
+                do {
+                    let adapted = try GmeFormat.adaptLanguageToUniversal(
+                        source: sourceFile,
+                        destination: destination,
+                        expectedSize: size,
+                        expectedSha256: sha256,
+                        cancel: { cancel.isCancelled },
+                        progress: { progress(PenStorageStage.adaptingLanguage, $0) }
+                    )
+                    adaptedFile = destination
+                    expectedSHA256 = adapted.sha256
+                } catch GmeError.cancelled {
+                    try cancel.checkCancelled()
+                    throw TransferCancelledError()
+                }
+            }
+        }
+
         let stageName = ".tiptoi-manager-\(UUID().uuidString.lowercased()).part"
         var stagingDocId: String? = nil
         defer {
@@ -772,7 +831,7 @@ public final class PenStorageCore: @unchecked Sendable {
 
         try cancel.checkCancelled()
         try volume.writeSynced(docId: target) { writeChunk in
-            let handle = try FileHandle(forReadingFrom: sourceFile)
+            let handle = try FileHandle(forReadingFrom: adaptedFile ?? sourceFile)
             defer { try? handle.close() }
             _ = try self.copyStreamWithCancel(
                 readChunk: { try handle.read(upToCount: 64 * 1024) },
@@ -800,7 +859,7 @@ public final class PenStorageCore: @unchecked Sendable {
             )
         }
 
-        guard checked.sha256 == sha256 else {
+        guard checked.sha256 == expectedSHA256 else {
             throw PenStorageError.readBackHashMismatch
         }
 

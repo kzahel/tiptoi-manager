@@ -29,10 +29,14 @@ public final class ObservableValue<Value: Sendable>: @unchecked Sendable {
     }
 
     public func publish(_ next: Value) {
-        let (rev, snapshotListeners) = storage.withLock { s -> (UInt64, [@Sendable (Value, UInt64) -> Void]) in
+        update { $0 = next }
+    }
+
+    func update(_ mutate: (inout Value) -> Void) {
+        let (next, rev, snapshotListeners) = storage.withLock { s in
+            mutate(&s.value)
             s.revision &+= 1
-            s.value = next
-            return (s.revision, s.listeners.map(\.handler))
+            return (s.value, s.revision, s.listeners.map(\.handler))
         }
         for listener in snapshotListeners {
             listener(next, rev)
@@ -463,21 +467,30 @@ public final class PenSessionStore: PenCommitGate, @unchecked Sendable {
         }
     }
 
-    public func resolvedTapRequests(catalog: [CatalogEntry], includeDismissed: Bool = false) -> [ResolvedTapRequest] {
+    public func resolvedTapRequests(
+        catalog: [CatalogEntry],
+        entryLanguages: [CatalogEntry: CatalogLanguage] = [:],
+        includeDismissed: Bool = false
+    ) -> [ResolvedTapRequest] {
         let current = state.value
         guard let connection = current.displayConnection else { return [] }
         let ids = includeDismissed ? connection.pendingTapAudioIds : current.visibleTapAudioIds
         return resolveTapRequests(
             audioIds: ids,
             catalog: catalog,
-            installedFiles: connection.files.map { $0.toSavedPenFile() }
+            installedFiles: connection.files.map { $0.toSavedPenFile() },
+            penLanguage: connection.identity.language,
+            entryLanguages: entryLanguages
         )
     }
 
     /// Evaluates opt-in automatic installs at most once per verified connection session.
     /// Returns an empty array in demo mode, when serial is unavailable, when already evaluated
     /// for this `connectionId`, or when both opt-in toggles are off.
-    public func claimAutoInstallsIfReady(catalog: [CatalogEntry]) -> [AutoInstallPick] {
+    public func claimAutoInstallsIfReady(
+        catalog: [CatalogEntry],
+        entryLanguages: [CatalogEntry: CatalogLanguage] = [:]
+    ) -> [AutoInstallPick] {
         let current = state.value
         guard !current.demoMode,
               let profile = current.viewedProfile,
@@ -497,7 +510,9 @@ public final class PenSessionStore: PenCommitGate, @unchecked Sendable {
         let taps = resolveTapRequests(
             audioIds: current.visibleTapAudioIds,
             catalog: catalog,
-            installedFiles: liveFiles
+            installedFiles: liveFiles,
+            penLanguage: live.identity.language,
+            entryLanguages: entryLanguages
         )
         return planAutoInstalls(
             profile: profile,
@@ -506,7 +521,9 @@ public final class PenSessionStore: PenCommitGate, @unchecked Sendable {
             plan: PenPlan.create(profile: profile, targets: targetList),
             targets: targetList,
             tapRequests: taps,
-            catalog: catalog
+            catalog: catalog,
+            penLanguage: live.identity.language,
+            entryLanguages: entryLanguages
         )
     }
 

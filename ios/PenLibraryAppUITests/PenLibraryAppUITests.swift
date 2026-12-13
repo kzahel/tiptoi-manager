@@ -87,6 +87,36 @@ final class PenLibraryAppUITests: XCTestCase {
         }
     }
 
+    func testMoreLanguageAdaptationTogglePersistsAcrossLaunch() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--reset-state", "--language", "en"]
+        app.launch()
+
+        func showToggle() -> XCUIElement {
+            let more = app.tabBars.buttons["More"]
+            XCTAssertTrue(more.waitForExistence(timeout: 8))
+            tapElement(more)
+            let toggle = app.switches["more.adaptForeignLanguageAudio"]
+            let tabBar = app.tabBars.firstMatch
+            for _ in 0..<3 where !toggle.isHittable || toggle.frame.maxY > tabBar.frame.minY { scrollUp(app) }
+            XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+            return toggle
+        }
+
+        let toggle = showToggle()
+        XCTAssertEqual(toggle.value as? String, "1")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertEqual(toggle.value as? String, "0")
+        app.terminate()
+
+        app.launchArguments = ["--language", "en"]
+        app.launch()
+        let restored = showToggle()
+        XCTAssertEqual(restored.value as? String, "0")
+        restored.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertEqual(restored.value as? String, "1")
+    }
+
     func testLaunchThreeTabsDemoBrowseThemeAndLiveLanguageSwitch() {
         let app = XCUIApplication()
         app.launchArguments = ["--reset-state", "--language", "en", "--theme", "light"]

@@ -141,6 +141,7 @@ public struct PenHomeView: View {
                     profile: profile,
                     isConnected: isConnected,
                     isDemo: state.demoMode,
+                    language: viewedPen?.identity.language ?? profile.identity.language,
                     fileCount: penFiles.count,
                     summary: storageSummary,
                     palette: palette
@@ -238,6 +239,7 @@ public struct PenHomeView: View {
         profile: PenProfile,
         isConnected: Bool,
         isDemo: Bool,
+        language: String?,
         fileCount: Int,
         summary: PenStorageSummary,
         palette: PenPalette
@@ -250,6 +252,11 @@ public struct PenHomeView: View {
                         .font(.title3.weight(.bold))
                         .foregroundStyle(palette.onSurface)
                         .accessibilityIdentifier("pen.hero.name")
+                    if let languageLabel = l10n.penLanguageLabel(language) {
+                        Text(languageLabel)
+                            .font(.caption)
+                            .foregroundStyle(palette.onSurfaceVariant)
+                    }
                     if isDemo {
                         StatusBadge(l10n.s("ios_pen_hero_subtitle_demo"), systemImage: "sparkles", tone: .secondary)
                     } else if isConnected {

@@ -560,7 +560,7 @@ public final class InMemoryPenVolume: PenVolume, @unchecked Sendable {
     }
 
     /// Creates a valid synthetic `.gme` payload with magic `0x238b`, `productId`, and trailing checksum.
-    public static func gme(productId: Int, size: Int = 64, payload: Int = 0) -> Data {
+    public static func gme(productId: Int, size: Int = 64, payload: Int = 0, language: String? = nil) -> Data {
         precondition(size >= 28)
         var bytes = [UInt8](repeating: 0, count: size)
         writeUInt32LE(&bytes, offset: 0x08, value: 0x238b)
@@ -568,6 +568,17 @@ public final class InMemoryPenVolume: PenVolume, @unchecked Sendable {
         let checksumOffset = size - 4
         for idx in 24..<checksumOffset {
             bytes[idx] = UInt8(truncatingIfNeeded: idx + payload)
+        }
+        if size >= GmeFormat.minimumLanguageFileByteCount {
+            // Use a 49-byte version, an 8-digit date and a 6-byte language field.
+            let tag = Array((language ?? "").utf8)
+            precondition(tag.count <= 6)
+            bytes[0x20] = 49
+            bytes.replaceSubrange(0x21..<0x52, with: repeatElement(UInt8(ascii: "V"), count: 49))
+            bytes.replaceSubrange(0x52..<0x5a, with: "20261213".utf8)
+            bytes.replaceSubrange(0x5a..<0x60, with: tag + repeatElement(0, count: 6 - tag.count))
+        } else {
+            precondition(language == nil)
         }
         var checksum: UInt32 = 0
         for idx in 0..<checksumOffset {

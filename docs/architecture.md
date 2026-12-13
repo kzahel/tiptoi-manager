@@ -1,7 +1,7 @@
 # Architecture
 
 Status: **contract** for Android `v0.3.0` and iOS MVP `v0.4.0`, with **target** seams marked
-explicitly for later slices. Updated: **2026-12-11**.
+explicitly for later slices. Updated: **2026-12-13**.
 
 Pen Library is an offline-first, account-free USB manager for tiptoi pens on
 Android and iOS (`io.github.kzahel.tiptoimanager`, `.debug` for Android
@@ -15,7 +15,7 @@ in one package plus the Compose `ui` subpackage:
 
 | Layer | Files | Responsibility |
 | --- | --- | --- |
-| **Pure domain & formats** | `Content.kt`, `BookMetadata.kt`, `FileManagement.kt`, `PenProfiles.kt`, `PhoneAudio.kt`, `LocalUsageStats.kt` | CSV parsing (UTF-8 / Latin-1 fallback), GME header & trailing checksum verification, SHA-256 streaming integrity, publisher JSON/HTML/ISBN parsing, URL allowlists, `.tiptoi.log` serial parsing, sync planning, backup manifests, retention/sort rules, and local-only on-device usage counters (`usage-stats.json`) with foreground session tracking (aggregate counts/timestamps only; never uploaded, no serials or filenames). |
+| **Pure domain & formats** | `Content.kt`, `GmeFormat.kt`, `BookMetadata.kt`, `FileManagement.kt`, `PenProfiles.kt`, `PhoneAudio.kt`, `LocalUsageStats.kt` | CSV parsing (UTF-8 / Latin-1 fallback), GME header & trailing checksum verification, streaming language adaptation, SHA-256 streaming integrity, publisher JSON/HTML/ISBN parsing, URL allowlists, `.tiptoi.log` serial parsing, sync planning, backup manifests, retention/sort rules, and local-only on-device usage counters (`usage-stats.json`) with foreground session tracking (aggregate counts/timestamps only; never uploaded, no serials or filenames). |
 | **Headless UI decisions** | `UiDecisions.kt` | No `android.*`/`androidx.*` imports: theme and catalog-language preferences, connect-wizard step, product kind, storage summary, primary title action, multi-pen disclosure, read-only `system/download.log` tap requests, auto-install eligibility, batch planner (`planAutoInstalls`) and once-per-connection-session guard, and new-install retention default. |
 | **Pen storage safety** | `PenStorageCore.kt`, `PenVolume.kt` | JVM-testable identity, inventory, staged install/restore, and verified backup-before-delete. `PenVolume` and `LocalStorageOps` supply pen and phone storage operations. |
 | **USB & SAF adapters** | `PenStorage.kt`, `SafPenVolume.kt`, `UsbConnection.kt` | URI-based app API, USB discovery, SAF document-tree queries, `AndroidLocalStorageOps` (`StatFs` + `Os.fsync`), file-descriptor sync, and free-space inspection. |
@@ -32,7 +32,7 @@ Swift sources mirror the same domain contracts and safety invariants under `ios/
 
 | Layer | Location | Responsibility |
 | --- | --- | --- |
-| **Pure core & storage (`PenLibraryCore`)** | `ios/PenLibraryCore/Sources/PenLibraryCore/` | Swift Package implementing `.tiptoi.log` read-only parsing/salted serial hashing (`TiptoiLog.swift`), GME header & trailing checksum validation (`GmeFormat.swift`), five-locale hosted catalog/metadata and anonymous German CSV and catalog fallback (`Content.swift`, `BookMetadata.swift`, `LibraryStore.swift`), bounded cover cache & local overrides (`CoverCache.swift`, `CoverOverrides.swift`), headless decisions (`UiDecisions.swift`), POSIX/security-scoped volume & safety core (`PosixPenVolume.swift`, `PenStorageCore.swift`, `BookmarkStore.swift`), profile/session/phone stores, `TransferQueue`, `BookTransferCoordinator`, and `LocalUsageStats`. Locked to Android via `shared/test-vectors/`. |
+| **Pure core & storage (`PenLibraryCore`)** | `ios/PenLibraryCore/Sources/PenLibraryCore/` | Swift Package implementing `.tiptoi.log` read-only parsing/salted serial hashing (`TiptoiLog.swift`), GME header & trailing checksum validation and streaming language adaptation (`GmeFormat.swift`), five-locale hosted catalog/metadata and anonymous German CSV and catalog fallback (`Content.swift`, `BookMetadata.swift`, `LibraryStore.swift`), bounded cover cache & local overrides (`CoverCache.swift`, `CoverOverrides.swift`), headless decisions (`UiDecisions.swift`), POSIX/security-scoped volume & safety core (`PosixPenVolume.swift`, `PenStorageCore.swift`, `BookmarkStore.swift`), profile/session/phone stores, `TransferQueue`, `BookTransferCoordinator`, and `LocalUsageStats`. Locked to Android via `shared/test-vectors/`. |
 | **SwiftUI MVP (`PenLibraryApp`)** | `ios/PenLibraryApp/Sources/` (`ios/project.yml`) | `xcodegen`-generated iOS 17+ SwiftUI 3-tab app (`Pen`, `Library`, `More`), `@Observable` `AppModel` coordinator, `UIKitExecutionHooks` (`isIdleTimerDisabled` + `beginBackgroundTask`), real `UIDocumentPickerViewController` + `.fileImporter` bridges, Light/Dark `PenPalette`, live EN/DE/FR/IT `L10n` synced via `scripts/ios_i18n.py`, and bundled offline `THIRD_PARTY_NOTICES.md`. |
 
 ## Catalog Service
@@ -60,6 +60,9 @@ contracts:
    filename spellings). Stage every write to `.tiptoi-manager-<uuid>.part`,
    `fsync`, read back the entire file and match SHA-256, recheck pen identity
    and destination absence, and only then rename to the final `.gme` filename.
+   With adaptation enabled ([D22](decisions.md)), verify and adapt foreign-language
+   GME headers in temporary phone storage, then use the adapted hash for pen
+   read-back. [Pen storage](topics/pen-storage.md)
 2. **Verified backup before removal** ([cleanup](topics/cleanup.md)):
    Deleting a book from a pen requires streaming the file into app-private
    storage, verifying size + SHA-256 on disk, writing a durable manifest,

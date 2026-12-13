@@ -44,7 +44,7 @@ struct PenStorageCoreTests {
         let content: Data
         let entry: CatalogEntry
 
-        init() throws {
+        init(language: String? = nil) throws {
             let created = FileManager.default.temporaryDirectory
                 .appendingPathComponent("pen-storage-core-\(UUID().uuidString)", isDirectory: true)
             try FileManager.default.createDirectory(at: created, withIntermediateDirectories: true)
@@ -59,7 +59,9 @@ struct PenStorageCoreTests {
             otherPen = volume.makePen(serial: "FAKE-B02")
             volume.attach(treeId: PenStorageCoreTests.tree, pen: pen)
             core = PenStorageCore(volume: volume, localOps: localOps)
-            content = InMemoryPenVolume.gme(productId: PenStorageCoreTests.product)
+            content = InMemoryPenVolume.gme(
+                productId: PenStorageCoreTests.product, size: language == nil ? 64 : 128, language: language
+            )
             entry = CatalogEntry(
                 id: PenStorageCoreTests.product,
                 version: "1",
@@ -312,6 +314,85 @@ struct PenStorageCoreTests {
             try h.core.installFile(snapshot: initial, entry: h.entry, cachedFile: cached)
         }
         h.assertNoStageCreated()
+    }
+
+    @Test func scanStoresHeaderLanguageAndLoadsOlderPenProfiles() throws {
+        let h = try Harness(language: "FRENCH")
+        defer { h.cleanup() }
+        h.pen.put(name: Self.name, bytes: h.content)
+        h.pen.put(name: "Short.gme", bytes: Data(h.content.prefix(96)))
+
+        let snapshot = try h.snapshot()
+        let files = snapshot.files.map { $0.toSavedPenFile() }
+        #expect(files.first { $0.name == Self.name }?.language == "FRENCH")
+        #expect(files.first { $0.name == "Short.gme" }?.language == nil)
+        #expect(files.first { $0.name == "Short.gme" }?.id == Self.product)
+
+        let profileURL = h.root.appendingPathComponent("pens.json")
+        let profiles = PenProfilesStore(fileURL: profileURL)
+        try profiles.load()
+        try profiles.observe(
+            identity: snapshot.identity, fingerprint: snapshot.fingerprint, tree: snapshot.treeId,
+            files: files, free: snapshot.free, now: 1
+        )
+        let reloaded = PenProfilesStore(fileURL: profileURL)
+        try reloaded.load()
+        #expect(reloaded.all.first?.files == files)
+
+        var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: profileURL)) as? [String: Any])
+        var pens = try #require(json["pens"] as? [[String: Any]])
+        var savedFiles = try #require(pens[0]["files"] as? [[String: Any]])
+        for index in savedFiles.indices { savedFiles[index].removeValue(forKey: "language") }
+        pens[0]["files"] = savedFiles
+        json["pens"] = pens
+        try JSONSerialization.data(withJSONObject: json).write(to: profileURL)
+        try reloaded.load()
+        #expect(reloaded.all.first?.files.count == files.count)
+        #expect(reloaded.all.first?.files.allSatisfy { $0.language == nil } == true)
+    }
+
+    @Test func adaptsBeforeStagingAndRejectsReadBackOfTheOriginal() throws {
+        let h = try Harness(language: "FRENCH")
+        defer { h.cleanup() }
+        let source = try h.writeCacheFile(h.content)
+        let temporary = h.root.appendingPathComponent("transfer-audio")
+        let expected = InMemoryPenVolume.gme(productId: Self.product, size: h.content.count)
+
+        h.volume.afterWrite = { _ in h.content }
+        #expect(throws: PenStorageError.readBackHashMismatch) {
+            try h.core.installFile(snapshot: h.snapshot(), entry: h.entry, cachedFile: source, adaptLanguageIn: temporary)
+        }
+        h.assertStageCleaned()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: temporary.path).isEmpty)
+
+        h.volume.afterWrite = nil
+        let metadata = h.pen.bytes(named: ".tiptoi.log")
+        let installed = try h.core.installFile(
+            snapshot: h.snapshot(), entry: h.entry, cachedFile: source, adaptLanguageIn: temporary
+        )
+        #expect(installed.verifiedSha256 == GmeFormat.sha256Hex(expected))
+        #expect(installed.usedNoCacheReadBack)
+        #expect(h.volume.readBackNoCacheCalls == 2)
+        #expect(h.pen.bytes(named: Self.name) == expected)
+        #expect(h.pen.bytes(named: ".tiptoi.log") == metadata)
+        #expect(try Data(contentsOf: source) == h.content)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: temporary.path).isEmpty)
+    }
+
+    @Test func restoreAdaptsForeignBackupAndRetainsItsOriginalBytes() throws {
+        let h = try Harness(language: "FRENCH")
+        defer { h.cleanup() }
+        h.pen.put(name: Self.name, bytes: h.content)
+        let snapshot = try h.snapshot()
+        let file = try #require(snapshot.files.first)
+        let backup = try h.core.removeFileWithVerifiedBackup(snapshot: snapshot, selected: file, backupRoot: h.backupRoot)
+        let temporary = h.root.appendingPathComponent("transfer-audio")
+        let installed = try h.core.restoreFromBackup(snapshot: h.snapshot(), backup: backup, adaptLanguageIn: temporary)
+        let expected = InMemoryPenVolume.gme(productId: Self.product, size: h.content.count)
+        #expect(h.pen.bytes(named: Self.name) == expected)
+        #expect(installed.verifiedSha256 == GmeFormat.sha256Hex(expected))
+        #expect(try Data(contentsOf: backup.file) == h.content)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: temporary.path).isEmpty)
     }
 
     @Test func installVerifiesAndRenamesWithCompanionAtExactSpaceThreshold() throws {

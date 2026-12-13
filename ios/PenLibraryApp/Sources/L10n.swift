@@ -147,6 +147,23 @@ public struct L10n: @unchecked Sendable {
         }
     }
 
+    func penLanguageName(_ raw: String?) -> String? {
+        if let code = GmeLanguage.canonicalCode(raw) {
+            if code == "en" { return s("ios_pen_language_en") }
+            if let language = CatalogLanguage(rawValue: code.uppercased()) {
+                return catalogLanguageName(language)
+            }
+        }
+        guard let name = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else {
+            return nil
+        }
+        return name.prefix(1).uppercased() + name.dropFirst().lowercased()
+    }
+
+    func penLanguageLabel(_ raw: String?) -> String? {
+        penLanguageName(raw).map { f("ios_pen_language_1_s", $0) }
+    }
+
     public func catalogUnavailableMessage(_ languages: Set<CatalogLanguage>) -> String {
         let names = CatalogLanguage.allCases
             .filter { languages.contains($0) }
@@ -236,6 +253,8 @@ public struct L10n: @unchecked Sendable {
             return s("error_the_selected_books_do_not_fit_free_space_and_review_again")
         case .insufficientPhoneBackupSpace:
             return s("msg_the_phone_needs_more_space_for_a_backup_nothing_was_removed_from_the")
+        case .insufficientPhoneAdaptationSpace:
+            return s("ios_error_phone_space_for_language_adaptation")
         case .filenameAlreadyOnPen:
             return s("error_this_filename_is_already_on_the_pen_existing_files_are_preserved")
         case .destinationAppearedDuringTransfer:
@@ -280,6 +299,10 @@ public struct L10n: @unchecked Sendable {
             return s("error_file_size_does_not_match_the_catalog")
         case .gmeUnexpectedProductId:
             return s("error_product_id_does_not_match_the_catalog")
+        case .gmeAdaptationSourceChanged:
+            return s("ios_error_the_phone_copy_changed_before_language_adaptation")
+        case .gmeAdaptationFailed:
+            return s("ios_error_gme_language_adaptation_failed")
         case .httpStatus(let status):
             return f("error_publisher_data_unavailable_http_1_d", status)
         case .httpDisallowedUrl:
@@ -314,6 +337,8 @@ public struct L10n: @unchecked Sendable {
             return s("msg_checking_download")
         case .checkingCachedFile:
             return s("msg_checking_cached_file")
+        case .adaptingLanguage:
+            return s("ios_msg_adapting_language")
         case .checkingBackup:
             return s("msg_checking_backup")
         case .checkingLocalFile:

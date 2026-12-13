@@ -77,6 +77,7 @@
 "error_gme_checksum_failed_file_may_be_incomplete_or_corrupt" = "La somme de contrôle GME est incorrecte ; le fichier est peut-être incomplet ou endommagé.";
 "error_gme_file_is_incomplete" = "Le fichier GME est incomplet.";
 "error_gme_header_is_incomplete" = "L’en-tête GME est incomplet.";
+"error_gme_language_adaptation_failed" = "Impossible d’adapter ce livre à la langue du stylet. Rien n’a été écrit sur le stylet.";
 "error_load_pen_profiles_successfully_before_changing_them" = "Chargez les profils des stylets avant de les modifier.";
 "error_local_gme_too_large" = "Ce fichier .gme dépasse la limite de 2 Go.";
 "error_missing_redirect_address" = "L’adresse de redirection est manquante.";
@@ -84,6 +85,7 @@
 "error_no_pen_found_in_the_granted_usb_folders_connect_a_pen_or_choose_its" = "Aucun stylet trouvé dans les dossiers USB autorisés. Connectez un stylet ou choisissez son dossier.";
 "error_not_a_recognized_gme_file" = "Ce fichier n’est pas reconnu comme un fichier GME.";
 "error_pen_profile_not_found" = "Profil du stylet introuvable.";
+"error_phone_space_for_language_adaptation" = "Le téléphone a besoin de plus d’espace libre pour adapter ce livre à la langue du stylet. Rien n’a été écrit sur le stylet.";
 "error_product_id_does_not_match_the_catalog" = "L’identifiant du produit ne correspond pas au catalogue.";
 "error_publisher_authentication_redirected_unexpectedly" = "L’authentification auprès de l’éditeur a été redirigée de façon inattendue.";
 "error_publisher_catalog_authorization_was_unavailable" = "L’autorisation d’accès au catalogue de l’éditeur était indisponible.";
@@ -114,6 +116,7 @@
 "error_the_pen_file_changed_during_backup_it_was_not_removed" = "Le fichier du stylet a changé pendant la sauvegarde. Il n’a pas été supprimé.";
 "error_the_pen_inventory_or_selection_changed_review_the_plan_again" = "L’inventaire du stylet ou la sélection a changé. Vérifiez à nouveau le plan.";
 "error_the_phone_backup_changed_it_was_not_restored" = "La sauvegarde du téléphone a changé. Elle n’a pas été restaurée.";
+"error_the_phone_copy_changed_before_language_adaptation" = "La copie sur le téléphone a changé pendant l’adaptation à la langue du stylet. Rien n’a été écrit sur le stylet.";
 "error_the_provider_changed_the_final_filename_inspect_the_pen" = "Le fournisseur de stockage a modifié le nom final du fichier ; vérifiez le stylet.";
 "error_the_provider_changed_the_temporary_filename" = "Le fournisseur de stockage a modifié le nom du fichier temporaire.";
 "error_the_publisher_page_did_not_match_this_edition" = "La page de l’éditeur ne correspond pas à cette édition.";
@@ -172,6 +175,9 @@
 "ios_delete_backup_confirm_title" = "Supprimer la sauvegarde ?";
 "ios_delete_button" = "Supprimer";
 "ios_done" = "Terminé";
+"ios_error_gme_language_adaptation_failed" = "Impossible d’adapter ce livre à la langue du stylet. Rien n’a été écrit sur le stylet.";
+"ios_error_phone_space_for_language_adaptation" = "Le téléphone a besoin de plus d’espace libre pour adapter ce livre à la langue du stylet. Rien n’a été écrit sur le stylet.";
+"ios_error_the_phone_copy_changed_before_language_adaptation" = "La copie sur le téléphone a changé pendant l’adaptation à la langue du stylet. Rien n’a été écrit sur le stylet.";
 "ios_file_details" = "Détails du fichier";
 "ios_file_sha256" = "SHA-256 vérifié";
 "ios_forget_pen_confirm_title_1_s" = "Oublier %1$@ ?";
@@ -182,6 +188,8 @@
 "ios_help_version_1_s" = "Version %1$@";
 "ios_language_system" = "Langue du système";
 "ios_lib_downloading" = "Téléchargement…";
+"ios_lib_language_adapted_1_s_2_s" = "Audio : %1$@ · Adapté si nécessaire lors de l’installation pour que votre stylet (%2$@) puisse le lire.";
+"ios_lib_language_warning_1_s_2_s" = "Audio : %1$@ · Votre stylet (%2$@) risque d’ignorer ce fichier. Activez « Lire les livres dans toutes les langues » dans Plus pour l’adapter lors de l’installation.";
 "ios_lib_removing_from_1_s" = "Retrait de %1$@…";
 "ios_lib_restoring_to_1_s" = "Restauration sur %1$@…";
 "ios_library_search_placeholder" = "Rechercher un titre, une série ou un ID audio";
@@ -189,9 +197,14 @@
 "ios_local_gme_choose" = "Choisir un fichier .gme";
 "ios_local_gme_import_offline" = "Enregistrer une copie vérifiée sur le téléphone";
 "ios_local_gme_saved_offline" = "Copie vérifiée enregistrée sur ce téléphone.";
+"ios_more_adapt_language" = "Lire les livres dans toutes les langues";
+"ios_more_adapt_language_note" = "Les livres enregistrés pour une autre langue de stylet sont adaptés sur ce téléphone lors de l’installation. Les téléchargements du téléphone et le micrologiciel du stylet ne sont pas modifiés.";
 "ios_more_app_language" = "Langue de l’app";
 "ios_more_manage_storage" = "Gérer le stockage et les sauvegardes";
+"ios_msg_adapting_language" = "Adaptation à la langue du stylet";
 "ios_pen_hero_subtitle_demo" = "Lecteur d’exemple · lecture seule";
+"ios_pen_language_1_s" = "Langue du stylet : %1$@";
+"ios_pen_language_en" = "Anglais";
 "ios_pen_search_placeholder" = "Rechercher dans les titres installés";
 "ios_pen_storage_title" = "Stockage du stylet";
 "ios_phone_copies" = "Copies sur le téléphone";
@@ -281,7 +294,9 @@
 "lib_installing_on_1_s" = "Installation sur %1$@…";
 "lib_isbn_verified" = "ISBN (vérifié)";
 "lib_label_count_1_s_2_d" = "%1$@ (%2$ld)";
+"lib_language_adapted_1_s_2_s" = "Audio : %1$@ · Adapté si nécessaire lors de l’installation pour que votre stylet (%2$@) puisse le lire.";
 "lib_language_row_1_s_2_s" = "%1$@ (%2$@)";
+"lib_language_warning_1_s_2_s" = "Audio : %1$@ · Votre stylet (%2$@) risque d’ignorer ce fichier. Activez « Lire les livres dans toutes les langues » dans Plus pour l’adapter lors de l’installation.";
 "lib_last_language" = "Gardez au moins une langue de catalogue sélectionnée.";
 "lib_list_view" = "Vue en liste";
 "lib_live_hidden_notice" = "Aucun catalogue disponible n’est sélectionné : les titres de l’éditeur sont masqués. Les fichiers personnalisés de votre stylet restent affichés. Sélectionnez l’allemand pour parcourir le catalogue.";
@@ -328,6 +343,8 @@
 "lib_waiting_position_1_d" = "En attente : n° %1$ld dans la file";
 "lib_which_pens" = "Quels stylets doivent avoir ce titre ?";
 "lib_which_pens_body" = "Les stylets cochés le recevront à leur prochaine connexion.";
+"more_adapt_language" = "Lire les livres dans toutes les langues";
+"more_adapt_language_note" = "Les livres enregistrés pour une autre langue de stylet sont adaptés sur ce téléphone lors de l’installation. Les téléchargements du téléphone et le micrologiciel du stylet ne sont pas modifiés.";
 "more_appearance" = "Apparence";
 "more_auto_explainer" = "Les livres manquants touchés par l’enfant se chargent automatiquement par défaut ; les titres en attente restent désactivés tant que vous ne les activez pas. Le chargement automatique ne se lance que si la correspondance est sans ambiguïté, s’ils tiennent avec une marge de sécurité et si aucun fichier existant n’est écrasé.";
 "more_auto_for_1_s" = "Pour %1$@";
@@ -367,6 +384,7 @@
 "more_theme_light" = "Clair";
 "more_theme_system" = "Système";
 "more_usage_1_s_2_s" = "Téléchargements %1$@ · Sauvegardes %2$@";
+"msg_adapting_language" = "Adaptation à la langue du stylet";
 "msg_all_phone_audio_deleted" = "Tous les fichiers audio du téléphone ont été supprimés.";
 "msg_books_added_and_verified_phone_cleanup_needed" = "Livres ajoutés et vérifiés · nettoyage du téléphone nécessaire";
 "msg_catalog_loaded_from_this_phone" = "Catalogue chargé depuis ce téléphone.";
@@ -419,6 +437,8 @@
 "pen_honest_dates_title" = "Des dates honnêtes";
 "pen_installed_titles_1_d" = "Titres installés (%1$ld)";
 "pen_is_plugged_in" = "Le stylet est branché";
+"pen_language_1_s" = "Langue du stylet : %1$@";
+"pen_language_en" = "Anglais";
 "pen_last_seen_1_s" = "Vu pour la dernière fois le %1$@";
 "pen_my_pen" = "Mon stylet";
 "pen_no_titles" = "Aucun titre sur ce stylet pour l’instant.";

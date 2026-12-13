@@ -534,7 +534,6 @@ public final class AppModel {
         let storageRef = storage
         let sessionRef = session
         let statsRef = usageStats
-        let libraryRef = library
 
         bgQueue.async { [weak self] in
             let previous = sessionRef.state.value
@@ -568,7 +567,6 @@ public final class AppModel {
                     registryRef.adoptMounted(treeId: treeId, url: resolved.url, access: resolved.access)
                     _ = try sessionRef.record(snapshot: snapshot, select: true, mountToken: mountToken)
                     statsRef.recordPenConnected(knownPenCount: sessionRef.knownProfiles.count)
-                    let autoPicks = sessionRef.claimAutoInstallsIfReady(catalog: libraryRef.cachedCatalog)
                     Task { @MainActor [weak self] in
                         guard let self else { return }
                         self.isScanningPen = false
@@ -576,7 +574,7 @@ public final class AppModel {
                         self.connectErrorMessage = nil
                         self.penPath.removeAll { if case .connectWizard = $0 { return true }; return false }
                         self.showBanner(self.l10n.plural("msg_1_s_scanned_2_d_files", self.displayName(for: self.sessionState.viewedProfile), snapshot.files.count))
-                        self.handleScannedMount(treeId: snapshot.treeId, autoPicks: autoPicks)
+                        self.handleScannedMount(treeId: snapshot.treeId)
                     }
                 } catch {
                     if registryRef.currentTreeId == treeId {
@@ -636,7 +634,6 @@ public final class AppModel {
         let registryRef = mountRegistry
         let storageRef = storage
         let sessionRef = session
-        let libraryRef = library
         let statsRef = usageStats
         let queueRef = transferQueue
         let hadConnection = sessionState.pen != nil
@@ -708,13 +705,12 @@ public final class AppModel {
                     if !hadConnection {
                         statsRef.recordPenConnected(knownPenCount: sessionRef.knownProfiles.count)
                     }
-                    let autoPicks = sessionRef.claimAutoInstallsIfReady(catalog: libraryRef.cachedCatalog)
                     Task { @MainActor [weak self] in
                         guard let self else { return }
                         self.isScanningPen = false
                         self.connectNeedsRetry = false
                         self.connectErrorMessage = nil
-                        self.handleScannedMount(treeId: match.treeId, autoPicks: autoPicks)
+                        self.handleScannedMount(treeId: match.treeId)
                     }
                 } catch {
                     if !match.reusedExisting {
@@ -761,11 +757,13 @@ public final class AppModel {
         reconnectSavedBookmarks()
     }
 
-    private func handleScannedMount(treeId: String, autoPicks: [AutoInstallPick]) {
+    private func handleScannedMount(treeId: String) {
         if posixVolume.isMountRevoked(treeId: treeId) {
             deferredReconnectPending = true
-        } else {
-            enqueueAutoInstalls(autoPicks)
+        } else if session.state.value.writablePen?.treeId == treeId {
+            let current = library.state.value
+            let picks = session.claimAutoInstallsIfReady(catalog: current.catalog, entryLanguages: current.entryLanguages)
+            enqueueAutoInstalls(picks)
         }
         retryDeferredReconnectIfReady()
     }
@@ -830,6 +828,11 @@ public final class AppModel {
         library.setActiveLanguages(selected)
         let added = selected.subtracting(previous)
         if !added.isEmpty { scheduleCatalogCheck(languages: added) }
+    }
+
+    public func setAdaptForeignLanguageAudio(_ enabled: Bool) {
+        guard !session.state.value.demoMode else { return }
+        phone.setAdaptForeignLanguageAudio(enabled)
     }
 
     public func setAudioRetention(_ retention: AudioRetention) {
@@ -1908,8 +1911,8 @@ public final class AppModel {
     }
 
     public func resolvedTapRequests() -> [ResolvedTapRequest] {
-        let current = library.state.value
-        return session.resolvedTapRequests(catalog: current.demoMode ? current.catalog : current.cachedCatalog)
+        let current = libraryState
+        return session.resolvedTapRequests(catalog: current.catalog, entryLanguages: current.entryLanguages)
     }
 
     // MARK: - Notices

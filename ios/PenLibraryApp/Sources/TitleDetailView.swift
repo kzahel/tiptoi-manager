@@ -11,6 +11,19 @@ func titleDetailTransferHeading(action: TransferActionKind?, penName: String, l1
     }
 }
 
+func titleDetailLanguageNote(
+    catalogLanguage: CatalogLanguage?,
+    penLanguage: String?,
+    adaptForeignLanguageAudio: Bool,
+    l10n: L10n
+) -> String? {
+    guard let catalogLanguage, GmeLanguage.differsFromPen(catalogLanguage, penLanguage: penLanguage),
+          let pen = l10n.penLanguageName(penLanguage)
+    else { return nil }
+    let key = adaptForeignLanguageAudio ? "ios_lib_language_adapted_1_s_2_s" : "ios_lib_language_warning_1_s_2_s"
+    return l10n.f(key, l10n.catalogLanguageName(catalogLanguage), pen)
+}
+
 public struct TitleDetailView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.l10n) private var l10n
@@ -50,6 +63,7 @@ public struct TitleDetailView: View {
         let livePen = state.viewedPen
         let resolved = model.resolveTitleDetail(for: route)
         let entry = resolved.entry
+        let adaptLanguage = model.phoneState.adaptForeignLanguageAudio
         let canonicalFilename = resolved.canonicalFilename
         let resolvedAudioId = resolved.resolvedAudioId
         let editions = editionsForDisplay(filename: canonicalFilename, audioId: resolvedAudioId)
@@ -149,6 +163,24 @@ public struct TitleDetailView: View {
                             .accessibilityIdentifier("titleDetail.coverPhotoButton")
                         }
                     }
+                }
+
+                if let note = titleDetailLanguageNote(
+                    catalogLanguage: entry.flatMap { model.libraryState.entryLanguages[$0] },
+                    penLanguage: livePen?.identity.language,
+                    adaptForeignLanguageAudio: adaptLanguage,
+                    l10n: l10n
+                ) {
+                    Label(note, systemImage: adaptLanguage ? "info.circle" : "exclamationmark.triangle")
+                        .font(.subheadline)
+                        .foregroundStyle(adaptLanguage ? palette.onTertiaryContainer : palette.onSecondaryContainer)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            adaptLanguage ? palette.tertiaryContainer : palette.secondaryContainer,
+                            in: RoundedRectangle(cornerRadius: 12)
+                        )
+                        .accessibilityIdentifier("titleDetail.languageNote")
                 }
 
                 // Primary Action Card (inline progress, install, queue, restore, or remove)

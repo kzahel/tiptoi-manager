@@ -15,13 +15,15 @@ public struct SavedPenFile: Equatable, Hashable, Codable, Sendable {
     public let id: Int?
     public let problem: String?
     public let modifiedAt: Int64?
+    public let language: String?
 
-    public init(name: String, size: Int64, id: Int?, problem: String?, modifiedAt: Int64?) {
+    public init(name: String, size: Int64, id: Int?, problem: String?, modifiedAt: Int64?, language: String? = nil) {
         self.name = name
         self.size = size
         self.id = id
         self.problem = problem
         self.modifiedAt = modifiedAt
+        self.language = language
     }
 
     public static func == (lhs: SavedPenFile, rhs: SavedPenFile) -> Bool {
@@ -29,6 +31,7 @@ public struct SavedPenFile: Equatable, Hashable, Codable, Sendable {
             lhs.size == rhs.size &&
             lhs.id == rhs.id &&
             lhs.modifiedAt == rhs.modifiedAt &&
+            lhs.language == rhs.language &&
             (lhs.problem == nil && rhs.problem == nil ||
                 (lhs.problem != nil && rhs.problem != nil && lhs.problem!.rawScalarEqual(rhs.problem!)))
     }
@@ -38,6 +41,7 @@ public struct SavedPenFile: Equatable, Hashable, Codable, Sendable {
         hasher.combine(size)
         hasher.combine(id)
         hasher.combine(modifiedAt)
+        hasher.combine(language)
         if let problem {
             hashRawScalars(problem, into: &hasher)
         } else {
@@ -280,7 +284,10 @@ public final class PenProfilesStore: @unchecked Sendable {
                     } else {
                         modifiedAt = nil
                     }
-                    return SavedPenFile(name: name, size: size, id: audioId, problem: problem, modifiedAt: modifiedAt)
+                    return SavedPenFile(
+                        name: name, size: size, id: audioId, problem: problem,
+                        modifiedAt: modifiedAt, language: fileObj["language"] as? String
+                    )
                 }
 
                 let identity = PenIdentity(
@@ -622,6 +629,7 @@ public final class PenProfilesStore: @unchecked Sendable {
                             "id": file.id ?? NSNull(),
                             "problem": file.problem ?? NSNull(),
                             "modifiedAt": file.modifiedAt ?? NSNull(),
+                            "language": file.language ?? NSNull(),
                         ]
                     },
                 ]

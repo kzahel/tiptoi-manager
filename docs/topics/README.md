@@ -48,6 +48,8 @@ When a milestone in [`milestones/`](../milestones/) lands:
   edition covers, ISBN/page parsing and cover caching.
 - [Cleanup and restoration](cleanup.md) — Verified local backups before pen
   removal, offline restoration, file-modified date sorting, and shared-ID rules.
+- [Pen storage](pen-storage.md) — GME header languages, verified install-time
+  adaptation, and pen-language tap resolution.
 - [Phone audio storage](phone-storage.md) — Keep-downloads vs. transfer-only
   retention, individual/bulk cleanup, and staging directories.
 - [Multi-pen profiles](multi-pen.md) — `.tiptoi.log` serial identity hashing,

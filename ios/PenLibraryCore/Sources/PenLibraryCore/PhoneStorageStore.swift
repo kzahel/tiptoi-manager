@@ -45,6 +45,7 @@ public final class StorageOperationGate: @unchecked Sendable {
 }
 
 public struct PhoneStorageState: Equatable, Sendable {
+    public internal(set) var adaptForeignLanguageAudio: Bool
     public let audioRetention: AudioRetention
     public let audioUsage: AudioUsage
     public let backups: [RemovalBackup]
@@ -52,17 +53,20 @@ public struct PhoneStorageState: Equatable, Sendable {
     public init(
         audioRetention: AudioRetention,
         audioUsage: AudioUsage = AudioUsage(downloads: 0, backups: 0, temporary: 0),
-        backups: [RemovalBackup] = []
+        backups: [RemovalBackup] = [],
+        adaptForeignLanguageAudio: Bool = true
     ) {
         self.audioRetention = audioRetention
         self.audioUsage = audioUsage
         self.backups = backups
+        self.adaptForeignLanguageAudio = adaptForeignLanguageAudio
     }
 }
 
 /// Manages app-private phone audio downloads (`transferOnly` default for new installs, or `keep`),
 /// temporary transfer staging files, verified pen-removal backups, and explicit cleanup actions.
 public final class PhoneStorageStore: @unchecked Sendable {
+    public static let adaptForeignLanguageAudioKey = "adaptForeignLanguageAudio"
     public static let audioRetentionKey = "audioRetention"
 
     public let downloads: URL
@@ -72,12 +76,16 @@ public final class PhoneStorageStore: @unchecked Sendable {
     public let operationGate: StorageOperationGate
     public let state: ObservableValue<PhoneStorageState>
 
+    private let adaptationPreferenceLock = NSRecursiveLock()
+    private let saveAdaptForeignLanguageAudio: @Sendable (Bool) -> Void
     private let saveRetention: @Sendable (AudioRetention) -> Void
 
     public init(
         directory: URL,
         retention: AudioRetention,
         operationGate: StorageOperationGate = StorageOperationGate(),
+        adaptForeignLanguageAudio: Bool = true,
+        saveAdaptForeignLanguageAudio: @escaping @Sendable (Bool) -> Void = { _ in },
         saveRetention: @escaping @Sendable (AudioRetention) -> Void = { _ in }
     ) {
         let downloadsDir = directory.appendingPathComponent("downloads", isDirectory: true)
@@ -91,7 +99,11 @@ public final class PhoneStorageStore: @unchecked Sendable {
         self.phoneAudio = PhoneAudioStore(downloads: downloadsDir, temporary: temporaryDir, backups: backupsStore)
         self.operationGate = operationGate
         self.saveRetention = saveRetention
-        self.state = ObservableValue(PhoneStorageState(audioRetention: retention))
+        self.saveAdaptForeignLanguageAudio = saveAdaptForeignLanguageAudio
+        self.state = ObservableValue(PhoneStorageState(
+            audioRetention: retention,
+            adaptForeignLanguageAudio: adaptForeignLanguageAudio
+        ))
     }
 
     /// Resolves initial audio retention using saved preferences and existing user state:
@@ -107,9 +119,14 @@ public final class PhoneStorageStore: @unchecked Sendable {
         if saved != resolved.rawValue {
             preferences.set(resolved.rawValue, forKey: Self.audioRetentionKey)
         }
-        self.init(directory: directory, retention: resolved, operationGate: operationGate) { next in
-            preferences.set(next.rawValue, forKey: Self.audioRetentionKey)
-        }
+        self.init(
+            directory: directory,
+            retention: resolved,
+            operationGate: operationGate,
+            adaptForeignLanguageAudio: preferences.string(forKey: Self.adaptForeignLanguageAudioKey) != "false",
+            saveAdaptForeignLanguageAudio: { preferences.set(String($0), forKey: Self.adaptForeignLanguageAudioKey) },
+            saveRetention: { preferences.set($0.rawValue, forKey: Self.audioRetentionKey) }
+        )
     }
 
     /// Cleans interrupted `.part` downloads and temporary transfer files, loads verified backups,
@@ -130,13 +147,23 @@ public final class PhoneStorageStore: @unchecked Sendable {
     public func setRetention(_ retention: AudioRetention) {
         withLock {
             saveRetention(retention)
-            let current = state.value
-            state.publish(PhoneStorageState(
-                audioRetention: retention,
-                audioUsage: current.audioUsage,
-                backups: current.backups
-            ))
+            state.update { current in
+                current = PhoneStorageState(
+                    audioRetention: retention,
+                    audioUsage: current.audioUsage,
+                    backups: current.backups,
+                    adaptForeignLanguageAudio: current.adaptForeignLanguageAudio
+                )
+            }
         }
+    }
+
+    public func setAdaptForeignLanguageAudio(_ enabled: Bool) {
+        // This preference can change while a transfer holds the storage operation gate.
+        adaptationPreferenceLock.lock()
+        defer { adaptationPreferenceLock.unlock() }
+        saveAdaptForeignLanguageAudio(enabled)
+        state.update { $0.adaptForeignLanguageAudio = enabled }
     }
 
     public func updateUsage() {
@@ -241,11 +268,15 @@ public final class PhoneStorageStore: @unchecked Sendable {
 
     private func updateUsageLocked() {
         let usage = (try? phoneAudio.usage()) ?? AudioUsage(downloads: 0, backups: 0, temporary: 0)
-        state.publish(PhoneStorageState(
-            audioRetention: state.value.audioRetention,
-            audioUsage: usage,
-            backups: backups.all
-        ))
+        let copies = backups.all
+        state.update { current in
+            current = PhoneStorageState(
+                audioRetention: current.audioRetention,
+                audioUsage: usage,
+                backups: copies,
+                adaptForeignLanguageAudio: current.adaptForeignLanguageAudio
+            )
+        }
     }
 
     private func withLock<R>(_ body: () throws -> R) rethrows -> R {

@@ -52,6 +52,11 @@ public struct PenStorageView: View {
                             .font(.title3.weight(.bold))
                             .foregroundStyle(palette.onSurface)
                     }
+                    if let languageLabel = l10n.penLanguageLabel(livePen?.identity.language ?? profile?.identity.language) {
+                        Text(languageLabel)
+                            .font(.subheadline)
+                            .foregroundStyle(palette.onSurfaceVariant)
+                    }
                     if let free = summary.freeBytes, let total = summary.totalBytes, total > 0 {
                         ProgressView(value: Double(max(0, total - free)), total: Double(total))
                             .tint(palette.primary)

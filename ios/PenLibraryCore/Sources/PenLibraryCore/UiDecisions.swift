@@ -304,41 +304,52 @@ public enum ResolvedTapRequest: Equatable, Hashable, Sendable {
     }
 }
 
-/// Never guesses: `.ready` needs exactly one non-support catalog entry for the ID.
-/// Several filenames (companions, figures) or several versions of one filename are `.ambiguous`.
+/// Resolves read-only tap requests against the active catalog. A pen's known language can
+/// narrow several candidates to one, and a compatible installed file settles an ambiguous request.
 public func resolveTapRequests(
     audioIds: [Int],
     catalog: [CatalogEntry],
-    installedFiles: [SavedPenFile]
+    installedFiles: [SavedPenFile],
+    penLanguage: String? = nil,
+    entryLanguages: [CatalogEntry: CatalogLanguage] = [:]
 ) -> [ResolvedTapRequest] {
     var seenIds = Set<Int>()
-    var uniqueIds: [Int] = []
-    for id in audioIds where isTapAudioId(id) {
-        if seenIds.insert(id).inserted {
-            uniqueIds.append(id)
+    return audioIds.compactMap { id in
+        guard isTapAudioId(id), seenIds.insert(id).inserted else { return nil }
+        let candidates = tapCandidates(audioId: id, catalog: catalog)
+        guard let first = candidates.first else { return .unknown(audioId: id) }
+        if candidates.count == 1 {
+            return installedFiles.contains(where: first.isInstalledOn) ? nil : .ready(audioId: id, entry: first)
         }
+        if installedFiles.contains(where: {
+            $0.id == id && GmeLanguage.isCompatible(gmeLanguage: $0.language, penLanguage: penLanguage)
+        }) {
+            return nil
+        }
+        guard let narrowed = narrowByPenLanguage(candidates, penLanguage: penLanguage, entryLanguages: entryLanguages) else {
+            return .ambiguous(audioId: id, candidates: candidates)
+        }
+        return installedFiles.contains(where: { narrowed.occupiesDestination(name: $0.name) })
+            ? nil : .ready(audioId: id, entry: narrowed)
     }
+}
 
-    var resolved: [ResolvedTapRequest] = []
-    for id in uniqueIds {
-        var candidates: [CatalogEntry] = []
-        var seenEntries = Set<CatalogEntry>()
-        for entry in catalog where entry.id == id && !isSupportFile(filename: entry.filename, audioId: entry.id) {
-            if seenEntries.insert(entry).inserted {
-                candidates.append(entry)
-            }
-        }
-        if candidates.count == 1, let entry = candidates.first {
-            if !installedFiles.contains(where: { entry.isInstalledOn($0) }) {
-                resolved.append(.ready(audioId: id, entry: entry))
-            }
-        } else if !candidates.isEmpty {
-            resolved.append(.ambiguous(audioId: id, candidates: candidates))
-        } else {
-            resolved.append(.unknown(audioId: id))
-        }
+private func tapCandidates(audioId: Int, catalog: [CatalogEntry]) -> [CatalogEntry] {
+    var seen = Set<CatalogEntry>()
+    return catalog.filter { $0.id == audioId && !isSupportFile(filename: $0.filename, audioId: $0.id) && seen.insert($0).inserted }
+}
+
+private func narrowByPenLanguage(
+    _ candidates: [CatalogEntry],
+    penLanguage: String?,
+    entryLanguages: [CatalogEntry: CatalogLanguage]
+) -> CatalogEntry? {
+    guard candidates.count > 1, GmeLanguage.canonicalCode(penLanguage) != nil else { return nil }
+    let matches = candidates.filter {
+        guard let language = entryLanguages[$0] else { return false }
+        return GmeLanguage.catalogLanguageMatchesPen(language, penLanguage: penLanguage)
     }
-    return resolved
+    return matches.count == 1 ? matches.first : nil
 }
 
 public let autoInstallReserve: Int64 = 4 * 1024 * 1024
@@ -433,6 +444,8 @@ public func planAutoInstalls(
     targets: [CatalogEntry],
     tapRequests: [ResolvedTapRequest],
     catalog: [CatalogEntry],
+    penLanguage: String? = nil,
+    entryLanguages: [CatalogEntry: CatalogLanguage] = [:],
     safetyMarginBytes: Int64 = autoInstallReserve
 ) -> [AutoInstallPick] {
     guard profile.identity.hasSerial, let initialFree = freeBytes else { return [] }
@@ -471,9 +484,11 @@ public func planAutoInstalls(
     if profile.autoInstallTapped {
         for request in tapRequests {
             if case .ready(let audioId, let entry) = request {
+                let all = tapCandidates(audioId: audioId, catalog: catalog)
+                let narrowed = narrowByPenLanguage(all, penLanguage: penLanguage, entryLanguages: entryLanguages)
                 consider(
                     entry: entry,
-                    candidates: catalog.filter { $0.id == audioId },
+                    candidates: narrowed.map { [$0] } ?? all,
                     enabled: true,
                     source: .tapped
                 )

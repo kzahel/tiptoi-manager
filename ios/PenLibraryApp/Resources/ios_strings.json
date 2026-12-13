@@ -1,6 +1,66 @@
 {
   "schemaVersion": 1,
   "strings": {
+    "ios_more_adapt_language": {
+      "en": "Play books in any language",
+      "de": "Bücher in jeder Sprache abspielen",
+      "fr": "Lire les livres dans toutes les langues",
+      "it": "Riproduci libri in qualsiasi lingua"
+    },
+    "ios_more_adapt_language_note": {
+      "en": "Books recorded for another pen language are adapted on this phone during install. Phone downloads and the pen’s firmware are not changed.",
+      "de": "Bücher für eine andere Stiftsprache werden bei der Installation auf diesem Smartphone angepasst. Downloads auf dem Smartphone und die Firmware des Stifts bleiben unverändert.",
+      "fr": "Les livres enregistrés pour une autre langue de stylet sont adaptés sur ce téléphone lors de l’installation. Les téléchargements du téléphone et le micrologiciel du stylet ne sont pas modifiés.",
+      "it": "I libri registrati per un’altra lingua della penna vengono adattati su questo telefono durante l’installazione. I download sul telefono e il firmware della penna non vengono modificati."
+    },
+    "ios_lib_language_adapted_1_s_2_s": {
+      "en": "%1$s audio · Adapted on install if needed so your %2$s pen can play it.",
+      "de": "Audio: %1$s · Wird bei der Installation bei Bedarf angepasst, damit dein Stift (%2$s) es abspielen kann.",
+      "fr": "Audio : %1$s · Adapté si nécessaire lors de l’installation pour que votre stylet (%2$s) puisse le lire.",
+      "it": "Audio: %1$s · Adattato se necessario durante l’installazione perché la tua penna (%2$s) possa riprodurlo."
+    },
+    "ios_lib_language_warning_1_s_2_s": {
+      "en": "%1$s audio may be ignored by your %2$s pen. Turn on “Play books in any language” in More to adapt it on install.",
+      "de": "Audio: %1$s · Dein Stift (%2$s) ignoriert diese Datei möglicherweise. Schalte unter „Mehr“ die Option „Bücher in jeder Sprache abspielen“ ein, um sie bei der Installation anzupassen.",
+      "fr": "Audio : %1$s · Votre stylet (%2$s) risque d’ignorer ce fichier. Activez « Lire les livres dans toutes les langues » dans Plus pour l’adapter lors de l’installation.",
+      "it": "Audio: %1$s · La tua penna (%2$s) potrebbe ignorare questo file. Attiva “Riproduci libri in qualsiasi lingua” in Altro per adattarlo durante l’installazione."
+    },
+    "ios_pen_language_1_s": {
+      "en": "Pen language: %1$s",
+      "de": "Stiftsprache: %1$s",
+      "fr": "Langue du stylet : %1$s",
+      "it": "Lingua della penna: %1$s"
+    },
+    "ios_pen_language_en": {
+      "en": "English",
+      "de": "Englisch",
+      "fr": "Anglais",
+      "it": "Inglese"
+    },
+    "ios_msg_adapting_language": {
+      "en": "Adapting for the pen’s language",
+      "de": "Wird an die Stiftsprache angepasst",
+      "fr": "Adaptation à la langue du stylet",
+      "it": "Adattamento alla lingua della penna"
+    },
+    "ios_error_phone_space_for_language_adaptation": {
+      "en": "The phone needs more free space to adapt this book for the pen’s language. Nothing was written to the pen.",
+      "de": "Das Smartphone braucht mehr freien Speicher, um dieses Buch an die Stiftsprache anzupassen. Auf den Stift wurde nichts geschrieben.",
+      "fr": "Le téléphone a besoin de plus d’espace libre pour adapter ce livre à la langue du stylet. Rien n’a été écrit sur le stylet.",
+      "it": "Il telefono ha bisogno di più spazio libero per adattare questo libro alla lingua della penna. Non è stato scritto nulla sulla penna."
+    },
+    "ios_error_the_phone_copy_changed_before_language_adaptation": {
+      "en": "The phone copy changed while it was being adapted for the pen’s language. Nothing was written to the pen.",
+      "de": "Die Kopie auf dem Smartphone hat sich während der Anpassung an die Stiftsprache geändert. Auf den Stift wurde nichts geschrieben.",
+      "fr": "La copie sur le téléphone a changé pendant l’adaptation à la langue du stylet. Rien n’a été écrit sur le stylet.",
+      "it": "La copia sul telefono è cambiata durante l’adattamento alla lingua della penna. Non è stato scritto nulla sulla penna."
+    },
+    "ios_error_gme_language_adaptation_failed": {
+      "en": "This book could not be adapted for the pen’s language. Nothing was written to the pen.",
+      "de": "Dieses Buch konnte nicht an die Stiftsprache angepasst werden. Auf den Stift wurde nichts geschrieben.",
+      "fr": "Impossible d’adapter ce livre à la langue du stylet. Rien n’a été écrit sur le stylet.",
+      "it": "Impossibile adattare questo libro alla lingua della penna. Non è stato scritto nulla sulla penna."
+    },
     "ios_lib_removing_from_1_s": {
       "en": "Removing from %1$s…",
       "de": "Wird von %1$s entfernt…",
