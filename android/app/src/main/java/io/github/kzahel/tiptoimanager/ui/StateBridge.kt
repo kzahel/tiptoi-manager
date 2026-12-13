@@ -5,6 +5,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
+import io.github.kzahel.tiptoimanager.AppLocales
 import io.github.kzahel.tiptoimanager.ManagerApp
 import io.github.kzahel.tiptoimanager.ObservableState
 import io.github.kzahel.tiptoimanager.PenPlan
@@ -72,6 +74,7 @@ fun ManagerApp.librarySnapshot(refreshing: Boolean = false): LibrarySnapshot {
         adaptForeignLanguageAudio = phoneState.adaptForeignLanguageAudio,
         refreshing = refreshing,
         demoMode = demo,
+        uiLanguageTag = AppLocales.primary(LocalConfiguration.current.locales[0]?.toLanguageTag()),
     )
 }
 
@@ -88,17 +91,20 @@ fun ManagerApp.titleDetailModel(route: AppRoute.TitleDetail, selectedEdition: In
 fun ManagerApp.penScreenModel(session: PenSessionState, dismissedTapIds: Set<Int>): PenScreenModel {
     val profile = session.viewedProfile
     val libraryState = library.state.collectAsComposeState().value
-    // Active catalog languages only: a disabled cached locale must not create stale review cards.
-    val entries = libraryState.catalog
+    // Only active entries can be offered for a tap. Cached siblings can settle an existing request.
+    val cachedFeeds = if (session.demoMode) emptyMap() else libraryState.cachedCatalogsByLanguage
     val transfers = transferQueue.collectAsComposeState().value
     return buildPenScreenModel(
         profiles = session.knownProfiles,
         viewedProfileId = session.selectedProfileId,
         connectedIdentityKey = session.displayConnection?.identity?.key,
         plan = profile?.let { PenPlan.create(it, targets(it)) },
-        tapRequests = if (session.viewedPen != null) pendingTapRequests(entries, libraryState.entryLanguages) else emptyList(),
+        tapRequests = if (session.viewedPen != null) {
+            pendingTapRequests(libraryState.catalog, libraryState.entryLanguages, cachedFeeds)
+        } else emptyList(),
         dismissedTapIds = dismissedTapIds,
         lookup = observedTitleLookup(),
         transfers = transfers,
+        cachedCatalogsByLanguage = cachedFeeds,
     )
 }

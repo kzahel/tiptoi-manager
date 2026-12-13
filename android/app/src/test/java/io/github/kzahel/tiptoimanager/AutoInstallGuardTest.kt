@@ -64,6 +64,38 @@ class AutoInstallGuardTest {
             listOf(ResolvedTapRequest.Ambiguous(7, listOf(companion, figure)), ResolvedTapRequest.Unknown(5)), listOf(companion, figure)).isEmpty())
     }
 
+    @Test fun anotherLanguageBlocksAutomaticInstallsEvenWhenATapIsReadyOrTheTitleIsQueued() {
+        val german = entry("Wir_entdecken_die_Musik.gme", 274)
+        val french = entry("A_la_decouverte_de_la_musique.gme", 274)
+        val feeds = mapOf(CatalogLanguage.DE to listOf(german), CatalogLanguage.FR to listOf(french))
+        val installed = file(french.filename, french.id)
+        val staleTap = listOf(ResolvedTapRequest.Ready(274, german))
+        for (sibling in listOf(installed, installed.copy(language = "FRENCH"))) {
+            val pen = profile(files = listOf(sibling), additions = listOf(german))
+            assertFalse(canAutoInstallEntry(german, listOf(german), pen.files, pen.free, true,
+                cachedCatalogsByLanguage = feeds))
+            assertTrue(planAutoInstalls(pen, pen.files, pen.free, plan(pen), pen.additions, staleTap, listOf(german),
+                cachedCatalogsByLanguage = feeds).isEmpty())
+        }
+
+        val custom = installed.copy(name = "MyBook.gme")
+        assertTrue(canAutoInstallEntry(german, listOf(german), listOf(custom), 50 * mib, true,
+            cachedCatalogsByLanguage = feeds))
+        val withCompanions = feeds + (CatalogLanguage.DE to listOf(german, entry("Companion.gme", 274)))
+        assertTrue(canAutoInstallEntry(german, listOf(german), listOf(installed), 50 * mib, true,
+            cachedCatalogsByLanguage = withCompanions))
+    }
+
+    @Test fun aBatchInstallsAtMostOneVariantOfAQueuedBook() {
+        val german = entry("Wir_entdecken_die_Musik.gme", 274)
+        val french = entry("A_la_decouverte_de_la_musique.gme", 274)
+        val feeds = mapOf(CatalogLanguage.DE to listOf(german), CatalogLanguage.FR to listOf(french))
+        val pen = profile(additions = listOf(german, french))
+        assertEquals(listOf(AutoInstallPick(german, AutoInstallSource.QUEUED)),
+            planAutoInstalls(pen, pen.files, pen.free, plan(pen), pen.additions, emptyList(), pen.additions,
+                cachedCatalogsByLanguage = feeds))
+    }
+
     @Test fun theBatchNeverOvercommitsFreeSpaceAndDeduplicatesQueuedAndTapped() {
         val a = entry("A.gme", 1, size = 40 * mib)
         val b = entry("B.gme", 2, size = 40 * mib)

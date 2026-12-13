@@ -63,6 +63,10 @@ class LibraryScreenModelTest {
         book("10002", "Witch forest contest", "Hexenwald.gme", categories = listOf("Spiele")),
         book("20002", "Logic pyramid (special)", "Logik.gme", thumb = "https://cdn.ravensburger.de/images/l2.jpg", description = "Special edition."),
         book("20001", "Logic pyramid", "Logik.gme", description = "First edition."),
+        book("27401", "Wir entdecken die Musik", "Wir_entdecken_die_Musik.gme", series = "Entdeckerreihe",
+            thumb = "https://cdn.ravensburger.de/images/music-de.jpg"),
+        book("27402", "À la découverte de la musique", "A_la_decouverte_de_la_musique.gme", series = "Découvertes",
+            thumb = "https://cdn.ravensburger.de/images/music-fr.jpg"),
     )
 
     private inner class Lookup(
@@ -607,6 +611,8 @@ class LibraryScreenModelTest {
         assertEquals(listOf(false, true, false), model.languageVariants.map { it.current })
         assertEquals(listOf(true, false, false), model.languageVariants.map { it.onPen })
         assertEquals(route(nlMusic), model.languageVariants.last().route)
+        assertEquals("À la découverte de la musique", model.languageVariants[1].title)
+        assertEquals(CoverArt.Remote("https://cdn.ravensburger.de/images/music-fr.jpg"), model.languageVariants[1].cover)
         assertEquals(TitleLanguageNote(CatalogLanguage.FR, "GERMAN", adapted = true), model.languageNote)
 
         // Multi-file companion sets (ID 53) never get a language switcher.
@@ -675,8 +681,114 @@ class LibraryScreenModelTest {
             catalog = listOf(deMusic, frMusic),
             entryLanguages = mapOf(deMusic to CatalogLanguage.DE, frMusic to CatalogLanguage.FR),
             catalogLanguages = setOf(CatalogLanguage.DE, CatalogLanguage.FR),
+            backups = listOf(backup("Private.gme", 274)),
         )
-        assertNotNull(library(snapshot).items.single { it.filename == frMusic.filename }.quickAction)
+        val items = library(snapshot).items.filter { it.audioId == 274 }
+        assertEquals(setOf(deMusic.filename, custom.name, "Private.gme"), items.map { it.filename }.toSet())
+        assertTrue(items.single { it.filename == "Private.gme" }.hasBackup)
+        assertFalse(items.single { it.entry == deMusic }.hasBackup)
+        assertNotNull(items.single { it.entry == deMusic }.quickAction)
+        val customItem = items.single { it.filename == custom.name }
+        assertTrue(customItem.onPen)
+        assertNull(customItem.installedLanguage)
+        assertNull(customItem.entry)
+    }
+
+    @Test fun switchedBookUsesOneCardForBothLanguagesTheBackupAndTheInstalledRoute() {
+        val french = file(frMusic.filename, 274)
+        val germanBackup = backup(deMusic.filename, 274)
+        val inactiveFrenchBackup = backup(frMusic.filename, 274)
+        val snapshot = variantSnapshot(listOf(french)).copy(backups = listOf(germanBackup, inactiveFrenchBackup))
+        val model = library(snapshot)
+        val item = model.items.single { it.audioId == 274 }
+        assertEquals("Wir entdecken die Musik", item.title)
+        assertEquals(deMusic.filename, item.filename)
+        assertEquals(CoverArt.Remote("https://cdn.ravensburger.de/images/music-de.jpg"), item.cover)
+        assertEquals(LibraryStatus.ON_PEN, item.status)
+        assertTrue(item.hasBackup)
+        assertEquals(CatalogLanguage.FR, item.installedLanguage)
+        assertEquals(route(frMusic), item.route)
+        assertEquals(PrimaryTitleAction.INSTALLED, detail(item.route, snapshot).primaryAction)
+        for (query in listOf("entdecken", "musik", "découverte", "musique", "274", "Entdeckerreihe")) {
+            assertEquals(listOf(item), model.visible(LibraryBrowseState(query = query)))
+        }
+
+        val penHome = buildPenScreenModel(snapshot.profiles, snapshot.viewedProfileId, snapshot.viewed?.identity?.key,
+            null, emptyList(), emptySet(), Lookup(snapshot.cachedCatalog),
+            cachedCatalogsByLanguage = snapshot.cachedCatalogsByLanguage)
+        assertTrue(penHome.titles.single().matches("entdecken"))
+        assertEquals(route(frMusic), penHome.titles.single().route)
+    }
+
+    @Test fun displayVariantFollowsUiLanguageThenPenThenFeedOrder() {
+        val files = listOf(file(frMusic.filename, 274))
+        fun item(ui: String, pen: String?, active: Set<CatalogLanguage>): LibraryItem {
+            val snapshot = variantSnapshot(files, penLanguage = pen).copy(
+                catalog = allLanguages.filterValues { it in active }.keys.toList(),
+                catalogLanguages = active,
+                uiLanguageTag = ui,
+            )
+            return library(snapshot).items.single { it.audioId == 274 }
+        }
+
+        val both = setOf(CatalogLanguage.DE, CatalogLanguage.FR)
+        val french = item("fr-CA", "GERMAN", both)
+        assertEquals("À la découverte de la musique", french.title)
+        assertEquals(CatalogLanguage.FR, french.language)
+        assertEquals(CoverArt.Remote("https://cdn.ravensburger.de/images/music-fr.jpg"), french.cover)
+        assertEquals(listOf(french), filterLibraryItems(listOf(french), "", LibraryFilter.ALL, setOf(CatalogLanguage.DE)))
+        assertEquals(CatalogLanguage.NL, item("ru", "DUTCH", both + CatalogLanguage.NL).language)
+        assertEquals(CatalogLanguage.DE, item("en", null, both).language)
+        assertEquals(CatalogLanguage.FR, item("ru", null, setOf(CatalogLanguage.NL, CatalogLanguage.FR)).language)
+    }
+
+    @Test fun inactiveBookAppearsOnlyWithAnInstalledVariantOrBackup() {
+        val backup = backup(deMusic.filename, 274)
+        val snapshot = variantSnapshot(emptyList()).copy(catalog = emptyList(), catalogLanguages = setOf(CatalogLanguage.IT))
+        assertTrue(library(snapshot).items.isEmpty())
+        val backedUp = library(snapshot.copy(backups = listOf(backup))).visible(LibraryBrowseState()).single()
+        assertNull(backedUp.language)
+        assertEquals(LibraryStatus.BACKUP, backedUp.status)
+        assertEquals(route(deMusic), backedUp.route)
+
+        val french = file(frMusic.filename, 274)
+        val installed = library(snapshot.copy(profiles = listOf(snapshot.viewed!!.copy(files = listOf(french))),
+            backups = listOf(backup))).visible(LibraryBrowseState()).single()
+        assertNull(installed.language)
+        assertEquals(frMusic.filename, installed.filename)
+        assertEquals(route(frMusic), installed.route)
+        assertTrue(installed.hasBackup)
+    }
+
+    @Test fun singleQueuedVariantSuppliesTheRouteAndTransfersIncludeAllVariants() {
+        val snapshot = variantSnapshot(emptyList(), connected = false)
+        val profile = snapshot.viewed!!.copy(additions = listOf(frMusic))
+        val queued = library(snapshot.copy(profiles = listOf(profile))).items.single { it.audioId == 274 }
+        assertTrue(queued.queued)
+        assertEquals(route(frMusic), queued.route)
+        assertNull(queued.quickAction)
+        val active = transfer(1, nlMusic.filename, TransferState.RUNNING, entry = nlMusic)
+        val transferring = library(snapshot.copy(profiles = listOf(profile.copy(additions = listOf(deMusic, frMusic))),
+            transfers = TransferQueueSnapshot(active = active))).items.single { it.audioId == 274 }
+        assertTrue(transferring.transferring)
+        assertEquals(route(deMusic), transferring.route)
+        assertNull(transferring.quickAction)
+    }
+
+    @Test fun companionAndSupportFilesStaySeparateFromOtherFilesWithTheSameId() {
+        val otherSupport = entry("FrenchSupport.gme", 14999)
+        val snapshot = variantSnapshot(listOf(file(frFigure.filename, 53), file(otherSupport.filename, 14999))).copy(
+            catalog = listOf(deFigure1, deFigure2, support),
+            backups = listOf(backup("Private.gme", 274)),
+            cachedCatalogsByLanguage = mapOf(
+                CatalogLanguage.DE to listOf(deFigure1, deFigure2, support),
+                CatalogLanguage.FR to listOf(frFigure, otherSupport),
+            ),
+        )
+        val itemsById = library(snapshot).items.groupBy { it.audioId }
+        assertEquals(setOf(deFigure1.filename, deFigure2.filename, frFigure.filename), itemsById[53]?.map { it.filename }?.toSet())
+        assertEquals(setOf(support.filename, otherSupport.filename), itemsById[14999]?.map { it.filename }?.toSet())
+        assertEquals("Private.gme", itemsById[274]?.single()?.filename)
     }
 
     @Test fun libraryCardsHideQuickInstallBesideAnotherLanguageAndShowLanguageTags() {

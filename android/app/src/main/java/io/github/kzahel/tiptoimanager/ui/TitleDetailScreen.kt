@@ -1,6 +1,8 @@
 package io.github.kzahel.tiptoimanager.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -14,8 +16,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -23,6 +29,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,7 +44,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -54,6 +64,8 @@ import io.github.kzahel.tiptoimanager.PrimaryTitleAction
 import io.github.kzahel.tiptoimanager.R
 import io.github.kzahel.tiptoimanager.RemovalBackup
 import io.github.kzahel.tiptoimanager.taskText
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 /**
  * Title Details callbacks. Every write is the caller's to queue (with its usual destination and
@@ -121,6 +133,9 @@ fun TitleDetailScreen(
             action()
         }
     }
+    val variants = model.languageVariants
+    val pager = if (variants.size > 1) rememberLanguageCoverPager(variants, actions.onSelectLanguage) else null
+    val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
     Column(modifier.fillMaxSize().testTag(LibraryTags.TITLE_DETAIL)) {
         PenScreenHeader(title = model.kind.label(), onBack = actions.onBack) {
@@ -138,7 +153,11 @@ fun TitleDetailScreen(
         ) {
             // Hero: cover beside title, tags, editions and local photo actions.
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                BookCover(model.title, model.kind, model.coverSeed, model.cover, Modifier.width(132.dp))
+                if (pager != null) {
+                    LanguageCoverCarousel(variants, pager, model.coverSeed, Modifier.width(132.dp))
+                } else {
+                    BookCover(model.title, model.kind, model.coverSeed, model.cover, Modifier.width(132.dp))
+                }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         model.title,
@@ -176,7 +195,9 @@ fun TitleDetailScreen(
                 }
             }
 
-            if (model.languageVariants.size > 1) AudioLanguageSection(model, actions.onSelectLanguage)
+            if (pager != null) {
+                AudioLanguageSection(variants) { index -> scope.launch { pager.animateScrollToPage(index) } }
+            }
             PrimaryActionArea(model, actions, canWriteToPen, onRemove = { sheet = DetailSheet.REMOVE },
                 onSwitchLanguage = { sheet = DetailSheet.SWITCH_LANGUAGE })
             model.languageNote?.let { LanguageNoteCard(it) }
@@ -527,10 +548,74 @@ private fun PrimaryActionArea(
  * Per-book audio languages (1-to-1 books only): one chip per language, the shown one selected and
  * the installed one marked with a check. Tapping another chip shows that language's details.
  */
+@Composable
+private fun rememberLanguageCoverPager(
+    variants: List<TitleLanguageVariant>,
+    onSelect: (AppRoute.TitleDetail) -> Unit,
+): PagerState {
+    val currentPage = variants.indexOfFirst { it.current }.coerceAtLeast(0)
+    val pager = rememberPagerState(initialPage = currentPage) { variants.size }
+    val latestVariants by rememberUpdatedState(variants)
+    val select by rememberUpdatedState(onSelect)
+
+    LaunchedEffect(pager, currentPage) {
+        // A route change (including restored navigation) determines which cover is shown.
+        if (pager.settledPage != currentPage) pager.scrollToPage(currentPage)
+    }
+    LaunchedEffect(pager) {
+        // Both swipes and chip animations navigate once, after they reach the new cover.
+        snapshotFlow { pager.settledPage }.drop(1).collect { index ->
+            latestVariants.getOrNull(index)?.takeUnless { it.current }?.let { select(it.route) }
+        }
+    }
+    return pager
+}
+
+@Composable
+private fun LanguageCoverCarousel(
+    variants: List<TitleLanguageVariant>,
+    pager: PagerState,
+    coverSeed: Int,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val shown = variants.getOrNull(pager.currentPage) ?: variants.first()
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        HorizontalPager(
+            state = pager,
+            pageSpacing = 8.dp,
+            key = { variants[it].language },
+            modifier = Modifier.fillMaxWidth().testTag(LibraryTags.COVER_PAGER),
+        ) { index ->
+            val variant = variants[index]
+            BookCover(variant.title, variant.kind, coverSeed, variant.cover, Modifier.fillMaxWidth())
+        }
+        Surface(
+            color = colors.surfaceContainerHighest,
+            shape = MaterialTheme.shapes.small,
+        ) {
+            Text(
+                shown.language.name,
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    .semantics { contentDescription = LibraryCopy.languageName(shown.language) }
+                    .testTag(LibraryTags.COVER_LANGUAGE),
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            variants.indices.forEach { index ->
+                val color = if (index == pager.currentPage) colors.primary else colors.outline
+                Box(Modifier.size(6.dp).background(color, CircleShape))
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AudioLanguageSection(model: TitleDetailModel, onSelect: (AppRoute.TitleDetail) -> Unit) {
+private fun AudioLanguageSection(variants: List<TitleLanguageVariant>, onSelect: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
+    val status = LocalPenStatusColors.current
     Surface(
         shape = MaterialTheme.shapes.large,
         color = colors.surfaceContainerLow,
@@ -540,11 +625,24 @@ private fun AudioLanguageSection(model: TitleDetailModel, onSelect: (AppRoute.Ti
             Text(LibraryCopy.AUDIO_LANGUAGE, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
             Text(LibraryCopy.AUDIO_LANGUAGE_BODY, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                model.languageVariants.forEach { variant ->
+                variants.forEachIndexed { index, variant ->
                     val description = LibraryCopy.languageVariantDescription(variant)
                     FilterChip(
-                        selected = variant.current,
-                        onClick = { if (!variant.current) onSelect(variant.route) },
+                        selected = variant.onPen,
+                        onClick = { onSelect(index) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = status.successContainer,
+                            selectedLabelColor = status.onSuccessContainer,
+                            selectedLeadingIconColor = status.onSuccessContainer,
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = variant.onPen,
+                            borderColor = if (variant.current) colors.primary else colors.outline,
+                            borderWidth = if (variant.current) 2.dp else 1.dp,
+                            selectedBorderColor = colors.primary,
+                            selectedBorderWidth = if (variant.current) 2.dp else 0.dp,
+                        ),
                         label = { Text(variant.language.name, maxLines = 1) },
                         leadingIcon = if (variant.onPen) {
                             { Icon(PenIcons.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }

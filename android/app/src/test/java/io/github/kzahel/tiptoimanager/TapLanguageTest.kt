@@ -23,7 +23,7 @@ class TapLanguageTest {
 
     private fun library(active: Set<CatalogLanguage>): LibraryStore {
         val root = temporary.newFolder()
-        File(root, "catalog-v1-${de.code}.json").writeBytes(hosted(de, "Entdecke_die_Musik.gme"))
+        File(root, "catalog-v1-${de.code}.json").writeBytes(hosted(de, "Wir_entdecken_die_Musik.gme"))
         File(root, "catalog-v1-${fr.code}.json").writeBytes(hosted(fr, "A_la_decouverte_de_la_musique.gme"))
         File(root, "catalog-v1-${nl.code}.json").writeBytes(hosted(nl, "Ontdek_de_muziek.gme"))
         return LibraryStore(root, BookMetadataStore(File(root, "book-metadata"),
@@ -33,7 +33,7 @@ class TapLanguageTest {
     }
 
     private fun LibraryStore.resolve(penLanguage: String?, installed: List<SavedPenFile> = emptyList()) =
-        resolveTapRequests(listOf(274), catalog, installed, penLanguage, entryLanguages)
+        resolveTapRequests(listOf(274), catalog, installed, penLanguage, entryLanguages, cachedCatalogsByLanguage)
 
     @Test fun disabledCachedLocalesNeverCreateAmbiguousTapCards() {
         val library = library(setOf(de))
@@ -48,7 +48,7 @@ class TapLanguageTest {
         val library = library(setOf(de, fr, nl))
         val (german, french, dutch) = library.catalog
         assertEquals(listOf(german, french, dutch).map { it.filename },
-            listOf("Entdecke_die_Musik.gme", "A_la_decouverte_de_la_musique.gme", "Ontdek_de_muziek.gme"))
+            listOf("Wir_entdecken_die_Musik.gme", "A_la_decouverte_de_la_musique.gme", "Ontdek_de_muziek.gme"))
         assertEquals(listOf(ResolvedTapRequest.Ready(274, german)), library.resolve("GERMAN"))
         assertEquals(listOf(ResolvedTapRequest.Ready(274, dutch)), library.resolve("DUTCH"))
         assertEquals(listOf(ResolvedTapRequest.Ambiguous(274, listOf(german, french, dutch))), library.resolve(null))
@@ -82,15 +82,32 @@ class TapLanguageTest {
         // An unknown pen language cannot judge playability, so any file with the ID settles the request.
         assertTrue(library.resolve(null, foreign).isEmpty())
 
-        // Auto-load picks the German title next to the French file.
+        // The review stays visible, but automatic loading cannot install beside another variant.
         val pen = PenProfile("blue", PenIdentity("serial:blue", "1234", "7GE0026", "GERMAN", null), "Blue", 0, "fp", "tree",
             foreign, 500L * 1024 * 1024, autoInstallTapped = true)
-        assertEquals(listOf(AutoInstallPick(german, AutoInstallSource.TAPPED)), planAutoInstalls(pen, foreign, pen.free, null,
-            emptyList(), library.resolve("GERMAN", foreign), library.catalog, penLanguage = "GERMAN", entryLanguages = library.entryLanguages))
+        assertTrue(planAutoInstalls(pen, foreign, pen.free, null, emptyList(), library.resolve("GERMAN", foreign),
+            library.catalog, penLanguage = "GERMAN", entryLanguages = library.entryLanguages,
+            cachedCatalogsByLanguage = library.cachedCatalogsByLanguage).isEmpty())
 
         // The German filename already on the pen (with a foreign header) is never offered over itself.
         val collision = listOf(SavedPenFile(german.filename, 64, 274, null, null, language = "FRENCH"))
         assertTrue(library.resolve("GERMAN", collision).isEmpty())
+    }
+
+    @Test fun aSingleActiveCandidateIsSettledOnlyByAPlayableCatalogVariant() {
+        val library = library(setOf(de))
+        val german = library.catalog.single()
+        val french = SavedPenFile("A_la_decouverte_de_la_musique.gme", 64, 274, null, null)
+        assertTrue(library.resolve("GERMAN", listOf(french)).isEmpty())
+        assertTrue(library.resolve("GERMAN", listOf(french.copy(language = "GERMAN"))).isEmpty())
+        for (file in listOf(french.copy(language = "FRENCH"), french.copy(name = "MyBook.gme"), french.copy(id = 275))) {
+            assertEquals(listOf(ResolvedTapRequest.Ready(274, german)), library.resolve("GERMAN", listOf(file)))
+        }
+        val companion = german.copy(filename = "Companion.gme")
+        val withCompanions = library.cachedCatalogsByLanguage + (de to listOf(german, companion))
+        assertEquals(listOf(ResolvedTapRequest.Ready(274, german)), resolveTapRequests(
+            listOf(274), library.catalog, listOf(french), "GERMAN", library.entryLanguages, withCompanions,
+        ))
     }
 
     @Test fun autoLoadInstallsOnlyThePenLanguageMatch() {
@@ -100,7 +117,8 @@ class TapLanguageTest {
             emptyList(), 500L * 1024 * 1024, autoInstallTapped = true)
         val taps = library.resolve("GERMAN")
         val picks = planAutoInstalls(pen, emptyList(), pen.free, null, emptyList(), taps, library.catalog,
-            penLanguage = "GERMAN", entryLanguages = library.entryLanguages)
+            penLanguage = "GERMAN", entryLanguages = library.entryLanguages,
+            cachedCatalogsByLanguage = library.cachedCatalogsByLanguage)
         assertEquals(listOf(AutoInstallPick(german, AutoInstallSource.TAPPED)), picks)
         // Without the pen language, the planner's own re-check still refuses the multi-locale ID.
         assertTrue(planAutoInstalls(pen, emptyList(), pen.free, null, emptyList(), taps, library.catalog).isEmpty())

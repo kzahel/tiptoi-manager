@@ -68,6 +68,8 @@ object LibraryTags {
     const val LIBRARY = "library"
     const val LANGUAGE_NOTE = "title-language-note"
     const val AUDIO_LANGUAGE = "title-audio-language"
+    const val COVER_PAGER = "title-cover-pager"
+    const val COVER_LANGUAGE = "title-cover-language"
     fun languageVariant(lang: CatalogLanguage) = "title-audio-language-${lang.name.lowercase()}"
     const val SWITCH_LANGUAGE_CARD = "title-switch-language-card"
     const val SWITCH_LANGUAGE = "title-switch-language"
@@ -410,7 +412,7 @@ private fun LibraryGridCard(
     ) {
         Box {
             BookCover(item.title, item.kind, item.coverSeed, item.cover, Modifier.fillMaxWidth())
-            StatusBadge(item, Modifier.align(Alignment.TopStart).padding(6.dp))
+            StatusBadge(item, showLanguage, Modifier.align(Alignment.TopStart).padding(6.dp))
             item.quickAction?.let { action ->
                 QuickActionButton(item, action, Modifier.align(Alignment.BottomEnd).padding(6.dp), onQuickAction)
             }
@@ -457,7 +459,7 @@ private fun LibraryListRow(
         if (action != null && item.status != LibraryStatus.QUEUED) {
             QuickActionButton(item, action, Modifier, onQuickAction)
         } else {
-            StatusBadge(item)
+            StatusBadge(item, showLanguage)
         }
     }
 }
@@ -490,12 +492,15 @@ private fun LanguageTag(language: CatalogLanguage, key: String) {
 
 /** On pen / Queued / Backup (or Transferring), with a text label so color is never the only cue. */
 @Composable
-private fun StatusBadge(item: LibraryItem, modifier: Modifier = Modifier) {
+private fun StatusBadge(item: LibraryItem, showLanguage: Boolean, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     val status = LocalPenStatusColors.current
+    val installedLanguage = item.installedLanguage?.takeIf {
+        item.onPen && !item.transferring && (it != item.language || showLanguage)
+    }
     val (label, container, content) = when {
         item.transferring -> Triple(LibraryCopy.BADGE_TRANSFERRING, colors.primaryContainer, colors.onPrimaryContainer)
-        item.status == LibraryStatus.ON_PEN -> Triple(LibraryCopy.BADGE_ON_PEN, status.successContainer, status.onSuccessContainer)
+        item.status == LibraryStatus.ON_PEN -> Triple(LibraryCopy.onPenBadge(installedLanguage), status.successContainer, status.onSuccessContainer)
         item.status == LibraryStatus.QUEUED -> Triple(LibraryCopy.BADGE_QUEUED, colors.secondaryContainer, colors.onSecondaryContainer)
         item.status == LibraryStatus.BACKUP -> Triple(LibraryCopy.BADGE_BACKUP, colors.tertiaryContainer, colors.onTertiaryContainer)
         else -> return
@@ -505,14 +510,16 @@ private fun StatusBadge(item: LibraryItem, modifier: Modifier = Modifier) {
         color = container,
         contentColor = content,
         shadowElevation = 1.dp,
-        modifier = modifier.testTag(LibraryTags.badge(item.key)),
+        modifier = modifier.testTag(LibraryTags.badge(item.key)).semantics {
+            if (installedLanguage != null) contentDescription = LibraryCopy.installedLanguageDescription(installedLanguage)
+        },
     ) {
         Row(Modifier.padding(horizontal = 6.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
             if (item.status == LibraryStatus.ON_PEN && !item.transferring) {
                 Icon(PenIcons.Check, contentDescription = null, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(3.dp))
             }
-            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = if (installedLanguage == null) 1 else 2)
         }
     }
 }

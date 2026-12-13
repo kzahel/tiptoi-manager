@@ -27,6 +27,7 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -558,6 +559,29 @@ class ComposeLargeFontE2eTest(private val theme: ThemePreference, private val la
         reach(LibraryTags.FILE_DETAILS_BUTTON).assertReachable().performClick()
         compose.onNodeWithTag(LibraryTags.FILE_DETAILS_SHEET).assertIsDisplayed()
         compose.runOnIdle { assertEquals(1, puts) }
+    }
+
+    @Test fun languageCoversAndChipsFitWithLargeText() {
+        val german = Fixture.witch
+        val french = Fixture.entry("Le_concours_de_la_foret.gme", german.id)
+        val snapshot = Fixture.snapshot().copy(
+            catalog = listOf(german),
+            cachedCatalog = listOf(german, french),
+            cachedEntryLanguages = mapOf(german to CatalogLanguage.DE, french to CatalogLanguage.FR),
+            cachedCatalogsByLanguage = mapOf(CatalogLanguage.DE to listOf(german), CatalogLanguage.FR to listOf(french)),
+            profiles = listOf(Fixture.profile.copy(files = listOf(SavedPenFile(french.filename, french.size, french.id, null, null)))),
+        )
+        var route by mutableStateOf(AppRoute.TitleDetail(french.filename, french.id))
+        narrow {
+            TitleDetailScreen(buildTitleDetailModel(route, snapshot, Fixture.lookup),
+                TitleDetailActions(onSelectLanguage = { route = it }))
+        }
+        compose.onNodeWithTag(LibraryTags.COVER_PAGER).assertIsDisplayed()
+        compose.onNodeWithTag(LibraryTags.COVER_LANGUAGE).assert(hasText("FR"))
+        reach(LibraryTags.languageVariant(CatalogLanguage.DE)).assertReachable().assertIsNotSelected().performClick()
+        assertEquals(Fixture.witchRoute, compose.runOnIdle { route })
+        reach(LibraryTags.languageVariant(CatalogLanguage.FR)).assertReachable().assertIsSelected()
+        reach(LibraryTags.COVER_LANGUAGE).assert(hasText("DE")).assertIsDisplayed()
     }
 
     @Test fun moreSettingsFitAndWork() {

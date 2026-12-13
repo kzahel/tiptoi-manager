@@ -210,7 +210,9 @@ sealed interface ResolvedTapRequest {
  * adapted copies) or compatible with [penLanguage] ([GmeLanguage.isCompatible]). An unadapted
  * foreign file (for example a `FRENCH` header on a `GERMAN` pen) does not settle the request, so
  * the pen-language title is still offered; a narrowed entry whose own filename is already on the
- * pen is never offered, because installing it would collide with the existing file.
+ * pen is never offered, because installing it would collide with the existing file. With one
+ * active candidate, a different file settles the request only if it is a playable sibling from
+ * the cached one-to-one variants.
  */
 fun resolveTapRequests(
     audioIds: List<Int>,
@@ -218,12 +220,20 @@ fun resolveTapRequests(
     installedFiles: List<SavedPenFile>,
     penLanguage: String? = null,
     entryLanguages: Map<CatalogEntry, CatalogLanguage> = emptyMap(),
+    cachedCatalogsByLanguage: Map<CatalogLanguage, List<CatalogEntry>> = emptyMap(),
 ): List<ResolvedTapRequest> =
     audioIds.distinct().filter(::isTapAudioId).mapNotNull { id ->
         val candidates = catalog.filter { it.id == id && !supportFile(it.filename, it.id) }.distinct()
         val entry = candidates.singleOrNull()
         when {
-            entry != null -> if (installedFiles.any(entry::isInstalledOn)) null else ResolvedTapRequest.Ready(id, entry)
+            entry != null -> {
+                val variants = CatalogLanguageVariants.forAudioId(id, cachedCatalogsByLanguage)
+                val playableVariant = installedFiles.any { file ->
+                    file.id == id && GmeLanguage.isCompatible(file.language, penLanguage) &&
+                        variants.any { (_, variant) -> variant.matchesTitleFile(file.name, file.id) }
+                }
+                if (installedFiles.any(entry::isInstalledOn) || playableVariant) null else ResolvedTapRequest.Ready(id, entry)
+            }
             candidates.isEmpty() -> ResolvedTapRequest.Unknown(id)
             installedFiles.any { it.id == id && GmeLanguage.isCompatible(it.language, penLanguage) } -> null
             else -> when (val narrowed = narrowByPenLanguage(candidates, penLanguage, entryLanguages)) {
@@ -264,8 +274,7 @@ data class OtherLanguageOnPen(val file: SavedPenFile, val language: CatalogLangu
  * Per-book audio language variants discovered across **all** cached catalogs (including languages
  * not shown in Browse). Only 1-to-1 books qualify: every cached language lists at most one file
  * for the audio ID, so multi-file companion sets (figures, Wissen & Quizzen, Spielwelt bases)
- * never do — nothing is keyed on hardcoded IDs. Browse and `system/download.log` tap resolution
- * keep using the active catalog only.
+ * never qualify. Only the active catalog can supply a candidate for a tap request.
  */
 object CatalogLanguageVariants {
     /**
@@ -288,6 +297,20 @@ object CatalogLanguageVariants {
         val variants = CatalogLanguage.entries.mapNotNull { language -> byLanguage[language]?.single()?.let { language to it } }
         if (variants.map { it.second.filename.lowercase(java.util.Locale.ROOT) }.distinct().size != variants.size) return emptyList()
         return variants
+    }
+
+    /** A different variant is installed, regardless of its header language or removability. */
+    fun hasCollision(
+        filename: String,
+        audioId: Int?,
+        cachedByLanguage: Map<CatalogLanguage, List<CatalogEntry>>,
+        installedFiles: List<SavedPenFile>,
+    ): Boolean {
+        val variants = forAudioId(audioId, cachedByLanguage)
+        val own = variants.singleOrNull { (_, variant) -> variant.matchesTitleFile(filename, audioId) } ?: return false
+        return variants.any { variant ->
+            variant != own && installedFiles.any { variant.second.matchesTitleFile(it.name, it.id) }
+        }
     }
 
     /**
@@ -325,13 +348,15 @@ fun canAutoInstallEntry(
     freeBytes: Long?,
     autoEnabled: Boolean,
     safetyMarginBytes: Long = AUTO_INSTALL_RESERVE,
+    cachedCatalogsByLanguage: Map<CatalogLanguage, List<CatalogEntry>> = emptyMap(),
 ): Boolean {
     if (!autoEnabled || matchingCandidates.distinct().singleOrNull() != entry ||
         !BookActions.removable(entry.filename, entry.id) || entry.size <= 0 ||
         safetyMarginBytes < 0 || freeBytes == null || freeBytes < safetyMarginBytes ||
         freeBytes - safetyMarginBytes < entry.size) return false
 
-    return installedFiles.none { entry.occupiesDestination(it.name) }
+    return installedFiles.none { entry.occupiesDestination(it.name) } &&
+        !CatalogLanguageVariants.hasCollision(entry.filename, entry.id, cachedCatalogsByLanguage, installedFiles)
 }
 
 /** The guided connection flow: 1. Plug in, 2. Allow access, 3. Ready. */
@@ -384,6 +409,7 @@ fun planAutoInstalls(
     safetyMarginBytes: Long = AUTO_INSTALL_RESERVE,
     penLanguage: String? = null,
     entryLanguages: Map<CatalogEntry, CatalogLanguage> = emptyMap(),
+    cachedCatalogsByLanguage: Map<CatalogLanguage, List<CatalogEntry>> = emptyMap(),
 ): List<AutoInstallPick> {
     if (!profile.identity.hasSerial || freeBytes == null) return emptyList()
     val picks = mutableListOf<AutoInstallPick>()
@@ -391,7 +417,7 @@ fun planAutoInstalls(
     var free: Long = freeBytes
     fun consider(entry: CatalogEntry, candidates: List<CatalogEntry>, enabled: Boolean, source: AutoInstallSource) {
         if (picks.any { it.entry.occupiesDestination(entry.filename) }) return
-        if (!canAutoInstallEntry(entry, candidates, files, free, enabled, safetyMarginBytes)) return
+        if (!canAutoInstallEntry(entry, candidates, files, free, enabled, safetyMarginBytes, cachedCatalogsByLanguage)) return
         picks += AutoInstallPick(entry, source)
         files += SavedPenFile(entry.filename, entry.size, entry.id, null, null)
         free -= entry.size

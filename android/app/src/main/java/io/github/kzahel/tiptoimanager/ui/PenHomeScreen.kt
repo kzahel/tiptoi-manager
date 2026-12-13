@@ -209,11 +209,6 @@ fun PenHomeScreen(
     }
 }
 
-private fun PenTitle.matches(query: String): Boolean {
-    val q = query.trim()
-    return q.isEmpty() || title.contains(q, true) || filename.contains(q, true) || audioId?.toString() == q
-}
-
 @Composable
 private fun StatusDot(connected: Boolean, modifier: Modifier = Modifier) {
     val color = if (connected) LocalPenStatusColors.current.success else MaterialTheme.colorScheme.outline

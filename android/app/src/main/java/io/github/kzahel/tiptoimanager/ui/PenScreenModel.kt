@@ -3,6 +3,8 @@ package io.github.kzahel.tiptoimanager.ui
 import io.github.kzahel.tiptoimanager.BookActions
 import io.github.kzahel.tiptoimanager.BookInfo
 import io.github.kzahel.tiptoimanager.CatalogEntry
+import io.github.kzahel.tiptoimanager.CatalogLanguage
+import io.github.kzahel.tiptoimanager.CatalogLanguageVariants
 import io.github.kzahel.tiptoimanager.DemoLibrary
 import io.github.kzahel.tiptoimanager.ManagerApp
 import io.github.kzahel.tiptoimanager.MultiPenDisclosure
@@ -45,9 +47,16 @@ data class PenTitle(
     val removable: Boolean,
     /** Another installed file uses the same audio ID (companion content may depend on it). */
     val sharesAudioId: Boolean,
+    val variantSearchText: String = "",
 ) {
     val route: AppRoute.TitleDetail get() = AppRoute.TitleDetail(filename, audioId)
     val coverSeed: Int get() = audioId ?: filename.lowercase().hashCode()
+
+    fun matches(query: String): Boolean {
+        val q = query.trim()
+        return q.isEmpty() || title.contains(q, true) || filename.contains(q, true) ||
+            audioId?.toString() == q || variantSearchText.contains(q, true)
+    }
 }
 
 data class PenSummary(
@@ -130,6 +139,7 @@ fun buildPenScreenModel(
     dismissedTapIds: Set<Int>,
     lookup: TitleLookup,
     transfers: TransferQueueSnapshot = TransferQueueSnapshot(),
+    cachedCatalogsByLanguage: Map<CatalogLanguage, List<CatalogEntry>> = emptyMap(),
 ): PenScreenModel {
     fun summary(profile: PenProfile) = PenSummary(
         profile.id, profile.name, connectedIdentityKey != null && profile.identity.key == connectedIdentityKey,
@@ -145,6 +155,11 @@ fun buildPenScreenModel(
         // Observed headers win: an unreadable or conflicting file keeps a filename-derived title.
         val readable = file.problem == null
         val book = if (readable) lookup.book(file.name, file.id) else null
+        val variants = if (readable) {
+            CatalogLanguageVariants.forAudioId(file.id, cachedCatalogsByLanguage)
+                .takeIf { list -> list.any { (_, variant) -> variant.matchesTitleFile(file.name, file.id) } }
+                .orEmpty()
+        } else emptyList()
         PenTitle(
             filename = file.name,
             audioId = file.id,
@@ -155,6 +170,7 @@ fun buildPenScreenModel(
             cover = lookup.resolveCover(entry?.filename ?: file.name, if (readable) lookup.coverBook(file.name, file.id) else null),
             removable = BookActions.removable(file.name, file.id),
             sharesAudioId = file.id != null && profile.files.any { it.id == file.id && !it.name.equals(file.name, true) },
+            variantSearchText = variants.joinToString("\n") { (_, variant) -> catalogSearchText(variant, lookup) },
         )
     }
 

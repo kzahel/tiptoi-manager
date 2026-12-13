@@ -48,6 +48,8 @@ class PenSessionStore(
     @Synchronized
     internal fun load() {
         profiles.load()
+        tree = preferences.getString("tree", null)?.let(Uri::parse)
+        realSelection = preferences.getString("selectedProfile", null)
         if (profiles.all.none { it.id == realSelection }) realSelection = profiles.all.firstOrNull()?.id
         publish()
     }

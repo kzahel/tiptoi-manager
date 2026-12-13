@@ -1,5 +1,10 @@
 package io.github.kzahel.tiptoimanager
 
+import io.github.kzahel.tiptoimanager.ui.AppRoute
+import io.github.kzahel.tiptoimanager.ui.CoverArt
+import io.github.kzahel.tiptoimanager.ui.TitleLookup
+import io.github.kzahel.tiptoimanager.ui.LibrarySnapshot
+import io.github.kzahel.tiptoimanager.ui.buildLibraryScreenModel
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -117,6 +122,48 @@ class LanguageSwitchTest {
             R.string.msg_adapting_language, R.string.msg_copying_to_pen, R.string.msg_reading_back_from_pen)
             .map { stages.indexOf(t(it)) }
         assertTrue("stages $stages", order.all { it >= 0 } && order == order.sorted())
+    }
+
+    @Test fun replugAfterSwitchKeepsOneLibraryBookAndSettlesTheLoggedTap() {
+        val pen = attachGermanPen()
+        val germanEntry = CatalogEntry(ID, "1", "https://cdn.ravensburger.de/db/applications/$GERMAN", GERMAN, german.size.toLong())
+        val activeCatalog = listOf(germanEntry)
+        val feeds = mapOf(CatalogLanguage.DE to activeCatalog, CatalogLanguage.FR to listOf(frenchEntry))
+        val backup = switch()
+        volume.detach(TREE)
+        assertThrows(IOException::class.java) { volume.list(TREE) }
+        pen.systemFiles[PendingTapRequests.DOWNLOAD_LOG] = byteArrayOf(0x12, 0x01)
+        volume.attach(TREE, pen)
+
+        val live = core.scan(TREE)
+        assertEquals(listOf(ID), live.pendingTapAudioIds)
+        val files = live.files.map { SavedPenFile(it.name, it.size, it.id, it.problem, it.modifiedAt, it.language) }
+        assertNull(files.single { it.id == ID }.language)
+        val profile = PenProfile("virtual", live.identity, "Blue", 0, live.fingerprint, TREE, files, live.free,
+            autoInstallTapped = true)
+        val reloadedBackups = RemovalBackups(backupRoot).apply { load() }.all
+        assertEquals(backup.sha256, reloadedBackups.single().sha256)
+        val lookup = object : TitleLookup {
+            override fun catalogEntry(filename: String, id: Int?) =
+                listOf(germanEntry, frenchEntry).firstOrNull { it.matchesTitleFile(filename, id) }
+            override fun book(filename: String, id: Int?): BookInfo? = null
+            override fun coverBook(filename: String, id: Int?): BookInfo? = null
+            override fun cover(book: BookInfo): CoverArt? = null
+        }
+        val library = buildLibraryScreenModel(LibrarySnapshot(
+            catalog = activeCatalog, profiles = listOf(profile), viewedProfileId = profile.id, penConnected = true,
+            backups = reloadedBackups, cachedCatalogsByLanguage = feeds,
+        ), lookup)
+        val item = library.items.single { it.audioId == ID }
+        assertEquals("Wir entdecken die Musik", item.title)
+        assertTrue(item.onPen && item.hasBackup)
+        assertEquals(CatalogLanguage.FR, item.installedLanguage)
+        assertEquals(AppRoute.TitleDetail(FRENCH, ID), item.route)
+        val taps = resolveTapRequests(live.pendingTapAudioIds, activeCatalog, files, live.identity.language,
+            cachedCatalogsByLanguage = feeds)
+        assertTrue(taps.isEmpty())
+        assertTrue(planAutoInstalls(profile, files, live.free, null, emptyList(), taps, activeCatalog,
+            cachedCatalogsByLanguage = feeds).isEmpty())
     }
 
     @Test fun downloadOrVerificationFailureLeavesThePenUntouched() {

@@ -136,14 +136,19 @@ class ManagerApp : Application() {
      * languages only (never disabled cached locales), narrowed by the pen's own language.
      */
     val pendingTapRequests: List<ResolvedTapRequest>
-        get() = pendingTapRequests(catalog, library.entryLanguages)
+        get() = library.state.value.let {
+            pendingTapRequests(it.catalog, it.entryLanguages, it.cachedCatalogsByLanguage)
+        }
 
-    internal fun pendingTapRequests(entries: List<CatalogEntry>,
-                                    entryLanguages: Map<CatalogEntry, CatalogLanguage>): List<ResolvedTapRequest> {
+    internal fun pendingTapRequests(
+        entries: List<CatalogEntry>,
+        entryLanguages: Map<CatalogEntry, CatalogLanguage>,
+        cachedCatalogsByLanguage: Map<CatalogLanguage, List<CatalogEntry>>,
+    ): List<ResolvedTapRequest> {
         val connection = displayConnection ?: return emptyList()
         return resolveTapRequests(connection.pendingTapAudioIds, entries,
             connection.files.map { SavedPenFile(it.name, it.size, it.id, it.problem, it.modifiedAt, it.language) },
-            connection.identity.language, entryLanguages)
+            connection.identity.language, entryLanguages, cachedCatalogsByLanguage)
     }
 
     val downloads get() = phoneStorage.downloads
@@ -575,12 +580,14 @@ class ManagerApp : Application() {
         if (!autoInstallGuard.claim(key) || (!profile.autoInstallQueued && !profile.autoInstallTapped)) return
         val targets = targets(profile)
         val liveFiles = live.files.map { SavedPenFile(it.name, it.size, it.id, it.problem, it.modifiedAt, it.language) }
-        val entries = library.catalog
-        val entryLanguages = library.entryLanguages
+        val libraryState = library.state.value
+        val entries = libraryState.catalog
+        val entryLanguages = libraryState.entryLanguages
+        val cachedFeeds = libraryState.cachedCatalogsByLanguage
         val penLanguage = live.identity.language
-        val picks = planAutoInstalls(profile, liveFiles, live.free, PenPlan.create(profile, targets), targets,
-            resolveTapRequests(live.pendingTapAudioIds, entries, liveFiles, penLanguage, entryLanguages), entries,
-            penLanguage = penLanguage, entryLanguages = entryLanguages)
+        val requests = resolveTapRequests(live.pendingTapAudioIds, entries, liveFiles, penLanguage, entryLanguages, cachedFeeds)
+        val picks = planAutoInstalls(profile, liveFiles, live.free, PenPlan.create(profile, targets), targets, requests, entries,
+            penLanguage = penLanguage, entryLanguages = entryLanguages, cachedCatalogsByLanguage = cachedFeeds)
         picks.forEach { putOnPen(it.entry, profile.id, live, AUTO_INSTALL_RESERVE, automatic = true) }
     }
 

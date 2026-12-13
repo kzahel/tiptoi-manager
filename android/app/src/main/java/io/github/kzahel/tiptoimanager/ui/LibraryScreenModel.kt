@@ -1,5 +1,6 @@
 package io.github.kzahel.tiptoimanager.ui
 
+import io.github.kzahel.tiptoimanager.AppLocales
 import io.github.kzahel.tiptoimanager.AudioRetention
 import io.github.kzahel.tiptoimanager.BookActions
 import io.github.kzahel.tiptoimanager.BookInfo
@@ -61,7 +62,7 @@ data class LibraryItem(
     val sizeBytes: Long,
     val cover: CoverArt?,
     val entry: CatalogEntry?,
-    /** Feed this title came from; `null` for custom or unlisted files, which are always visible. */
+    /** Display feed; `null` for files shown independently of the active catalog languages. */
     val language: CatalogLanguage?,
     val onPen: Boolean,
     val queued: Boolean,
@@ -71,6 +72,9 @@ data class LibraryItem(
     val quickAction: QuickAction?,
     /** Lowercased title, series, edition titles, filename-derived title and filename. */
     val searchText: String,
+    val installedLanguage: CatalogLanguage? = null,
+    val representedLanguages: Set<CatalogLanguage> = setOfNotNull(language),
+    val route: AppRoute.TitleDetail = AppRoute.TitleDetail(filename, audioId),
 ) {
     val status: LibraryStatus
         get() = when {
@@ -79,7 +83,6 @@ data class LibraryItem(
             hasBackup -> LibraryStatus.BACKUP
             else -> LibraryStatus.NONE
         }
-    val route: AppRoute.TitleDetail get() = AppRoute.TitleDetail(filename, audioId)
     val coverSeed: Int get() = audioId ?: filename.lowercase().hashCode()
 }
 
@@ -115,7 +118,7 @@ fun filterLibraryItems(
 ): List<LibraryItem> {
     val tokens = query.trim().lowercase(Locale.ROOT).split(Regex("\\s+")).filter { it.isNotEmpty() }
     return items.filter { item ->
-        (item.language == null || item.language in languages) &&
+        (item.language == null || item.representedLanguages.any { it in languages }) &&
             when (filter) {
                 LibraryFilter.ALL -> true
                 LibraryFilter.ON_PEN -> item.onPen
@@ -162,6 +165,8 @@ data class LibrarySnapshot(
      */
     val cachedCatalogsByLanguage: Map<CatalogLanguage, List<CatalogEntry>> =
         cachedEntryLanguages.entries.groupBy({ it.value }, { it.key }),
+    /** App UI locale used to choose a display variant. */
+    val uiLanguageTag: String? = null,
 ) {
     val viewed: PenProfile? get() = profiles.find { it.id == viewedProfileId }
 
@@ -201,6 +206,13 @@ private fun searchText(vararg parts: String?, editions: List<BookInfo> = emptyLi
     (parts.toList() + editions.flatMap { listOf(it.title, it.series) }).filterNotNull().filter { it.isNotBlank() }
         .distinct().joinToString("\n").lowercase(Locale.ROOT)
 
+internal fun catalogSearchText(
+    entry: CatalogEntry,
+    lookup: TitleLookup,
+    book: BookInfo? = lookup.book(entry.filename, entry.id),
+): String = searchText(book?.title, book?.series, entry.title, filenameTitle(entry.filename), entry.filename,
+    editions = lookup.books(entry.filename, entry.id))
+
 fun buildLibraryScreenModel(snapshot: LibrarySnapshot, lookup: TitleLookup): LibraryScreenModel {
     val viewed = snapshot.viewed
     val files = viewed?.files.orEmpty()
@@ -215,18 +227,77 @@ fun buildLibraryScreenModel(snapshot: LibrarySnapshot, lookup: TitleLookup): Lib
     }
 
     val cacheKeyCounts = snapshot.catalog.groupingBy { it.cacheKey }.eachCount()
-    // Another language of the same 1-to-1 book on the pen: installing beside it would leave two files
-    // with one audio ID, so the card offers no quick action and Title Details offers a safe switch.
-    val variantsById = mutableMapOf<Int, List<Pair<CatalogLanguage, CatalogEntry>>>()
-    fun otherLanguageOnPen(entry: CatalogEntry): OtherLanguageOnPen? {
-        if (files.none { it.id == entry.id }) return null
-        val variants = variantsById.getOrPut(entry.id) { snapshot.languageVariants(entry.id) }
-        return CatalogLanguageVariants.otherLanguageOnPen(entry, variants, files)
+    val filesById = files.groupBy { it.id }
+    val backupsById = snapshot.backups.groupBy { it.audioId }
+    val catalogById = snapshot.catalog.groupBy { it.id }
+    val cachedFeeds = if (snapshot.demoMode) emptyMap() else snapshot.cachedCatalogsByLanguage
+    val cachedFeedsById = cachedFeeds.flatMap { (language, entries) -> entries.map { language to it } }
+        .groupBy { (_, entry) -> entry.id }
+    val uiLanguage = AppLocales.primary(snapshot.uiLanguageTag)
+    val penLanguage = CatalogLanguage.fromPenLanguage(viewed?.identity?.language)
+    val activeLanguages = snapshot.catalogLanguages.ifEmpty { CatalogLanguage.DEFAULT }
+
+    val unifiedVariants = mutableMapOf<Int, List<CatalogEntry>>()
+    val unifiedItems = (catalogById.keys + filesById.keys + backupsById.keys).mapNotNull { id ->
+        val feeds = cachedFeedsById[id]?.groupBy({ it.first }, { it.second }) ?: return@mapNotNull null
+        val variants = CatalogLanguageVariants.forAudioId(id, feeds)
+        if (variants.isEmpty()) return@mapNotNull null
+        val installed = variants.firstOrNull { (_, entry) ->
+            filesById[id].orEmpty().any { entry.matchesTitleFile(it.name, it.id) }
+        }
+        val backedUp = variants.firstOrNull { (_, entry) ->
+            snapshot.backup(entry.filename, entry.id, entry) != null
+        }
+        val browsed = variants.filter { (language, _) -> language in activeLanguages }
+        val inCatalog = variants.any { (_, variant) ->
+            catalogById[id].orEmpty().any { variant.matchesTitleFile(it.filename, it.id) }
+        }
+        if (!inCatalog && installed == null && backedUp == null) return@mapNotNull null
+
+        // forAudioId returns DE first, then the remaining feed order.
+        val (displayLanguage, display) = browsed.firstOrNull { (language, _) -> language.code.substringBefore('_') == uiLanguage }
+            ?: browsed.firstOrNull { (language, _) -> language == penLanguage }
+            ?: browsed.firstOrNull() ?: installed ?: backedUp ?: return@mapNotNull null
+        val entries = variants.map { it.second }
+        unifiedVariants[display.id] = entries
+        val queued = entries.filter { variant -> targets.any { sameSelection(it, variant) } }
+        val onPen = installed != null
+        val transferring = entries.any { snapshot.transfers.forTitle(it.filename, it.id, it) != null }
+        val nameInUse = files.any { display.occupiesDestination(it.name) }
+        val routeEntry = installed?.second ?: queued.singleOrNull() ?: display
+        val book = lookup.book(display.filename, display.id)
+        val coverBook = lookup.coverBook(display.filename, display.id)
+        LibraryItem(
+            key = "catalog:language-variants:${display.id}",
+            filename = display.filename,
+            audioId = display.id,
+            title = book?.title ?: display.title,
+            series = book?.series,
+            kind = classifyProductKind(book ?: coverBook, display.filename, display.id, inCatalog = true),
+            sizeBytes = display.size,
+            cover = lookup.resolveCover(display.filename, coverBook),
+            entry = display,
+            language = displayLanguage.takeIf { it in activeLanguages },
+            onPen = onPen,
+            queued = !onPen && queued.isNotEmpty(),
+            hasBackup = backedUp != null,
+            downloaded = snapshot.cached(display),
+            transferring = transferring,
+            quickAction = if (nameInUse) null else quick(display, onPen, queued.isNotEmpty(), transferring),
+            searchText = entries.joinToString("\n") { catalogSearchText(it, lookup) },
+            installedLanguage = installed?.first,
+            representedLanguages = variants.map { it.first }.toSet(),
+            route = AppRoute.TitleDetail(routeEntry.filename, routeEntry.id),
+        )
     }
-    val catalogItems = snapshot.catalog.map { entry ->
+
+    fun representedVariant(name: String, id: Int?) =
+        unifiedVariants[id].orEmpty().any { it.matchesTitleFile(name, id) }
+
+    val catalogItems = snapshot.catalog.filterNot { representedVariant(it.filename, it.id) }.map { entry ->
         val book = lookup.book(entry.filename, entry.id)
         val coverBook = lookup.coverBook(entry.filename, entry.id)
-        val onPen = files.any { entry.matchesTitleFile(it.name, it.id) }
+        val onPen = filesById[entry.id].orEmpty().any { entry.matchesTitleFile(it.name, it.id) }
         val nameInUse = files.any { entry.conflictsWithFile(it.name, it.id) }
         val queued = !onPen && targets.any { sameSelection(it, entry) }
         val transferring = snapshot.transfers.forTitle(entry.filename, entry.id, entry) != null
@@ -248,13 +319,13 @@ fun buildLibraryScreenModel(snapshot: LibrarySnapshot, lookup: TitleLookup): Lib
             hasBackup = snapshot.backup(entry.filename, entry.id, entry) != null,
             downloaded = snapshot.cached(entry),
             transferring = transferring,
-            quickAction = if (nameInUse || otherLanguageOnPen(entry) != null) null else quick(entry, onPen, queued, transferring),
-            searchText = searchText(book?.title, book?.series, entry.title, entry.filename,
-                editions = lookup.books(entry.filename, entry.id)),
+            quickAction = if (nameInUse) null else quick(entry, onPen, queued, transferring),
+            searchText = catalogSearchText(entry, lookup, book),
         )
     }
 
-    val unlisted = { name: String, id: Int? -> snapshot.catalog.none { it.matchesTitleFile(name, id) } }
+    fun unlisted(name: String, id: Int?) =
+        !representedVariant(name, id) && catalogById[id].orEmpty().none { it.matchesTitleFile(name, id) }
     val penItems = files.filter { unlisted(it.name, it.id) }.map { file ->
         val readable = file.problem == null
         val book = if (readable) lookup.book(file.name, file.id) else null
@@ -308,12 +379,12 @@ fun buildLibraryScreenModel(snapshot: LibrarySnapshot, lookup: TitleLookup): Lib
             )
         }
 
-    val items = (catalogItems + penItems + backupItems).sortedWith(compareBy({ it.title.lowercase(Locale.ROOT) }, { it.key }))
+    val items = (unifiedItems + catalogItems + penItems + backupItems).sortedWith(compareBy({ it.title.lowercase(Locale.ROOT) }, { it.key }))
     return LibraryScreenModel(
         items = items,
         catalogLoaded = snapshot.catalog.isNotEmpty(),
         refreshing = snapshot.refreshing,
-        catalogLanguages = snapshot.catalogLanguages.ifEmpty { CatalogLanguage.DEFAULT },
+        catalogLanguages = activeLanguages,
         penConnected = connected,
         penName = viewed?.name,
         unavailableCatalogs = if (snapshot.demoMode) emptySet() else snapshot.unavailableCatalogs.intersect(snapshot.catalogLanguages),
@@ -377,6 +448,9 @@ data class TitleLanguageVariant(
     val current: Boolean,
     /** This language's file is on the viewed pen (saved inventory). */
     val onPen: Boolean,
+    val title: String,
+    val cover: CoverArt?,
+    val kind: ProductKind,
 ) {
     val route: AppRoute.TitleDetail get() = AppRoute.TitleDetail(entry.filename, entry.id)
 }
@@ -547,7 +621,18 @@ fun buildTitleDetailModel(
     } else null
     val variants = entry?.let { current -> snapshot.languageVariants(current.id).takeIf { list -> list.any { it.second == current } } }.orEmpty()
     val languageVariants = variants.map { (language, variant) ->
-        TitleLanguageVariant(language, variant, current = variant == entry, onPen = files.any { variant.matchesTitleFile(it.name, it.id) })
+        val current = variant == entry
+        val variantBook = if (current) book else lookup.book(variant.filename, variant.id)
+        val variantCoverBook = if (current) coverBook else lookup.coverBook(variant.filename, variant.id)
+        TitleLanguageVariant(
+            language = language,
+            entry = variant,
+            current = current,
+            onPen = files.any { variant.matchesTitleFile(it.name, it.id) },
+            title = variantBook?.title?.takeUnless { current && disagree } ?: variant.title,
+            cover = if (current) localCover ?: publisherCover else lookup.resolveCover(variant.filename, variantCoverBook),
+            kind = classifyProductKind(variantBook ?: variantCoverBook, variant.filename, variant.id, inCatalog = true),
+        )
     }
     val otherLanguageOnPen = if (entry != null && !installed) CatalogLanguageVariants.otherLanguageOnPen(entry, variants, files) else null
     val languageSwitch = if (otherLanguageOnPen != null && entry != null && audioLanguage != null && connected &&

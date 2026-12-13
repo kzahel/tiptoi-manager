@@ -26,9 +26,11 @@ internal object LibraryCopy {
     val AUDIO_LANGUAGE get() = t(R.string.lib_audio_language)
     val AUDIO_LANGUAGE_BODY get() = t(R.string.lib_audio_language_body)
     /** Spoken chip label: the localized language name, plus "on the pen" for the installed one. */
-    fun languageVariantDescription(variant: TitleLanguageVariant) = catalogLanguageName(variant.language).let {
-        if (variant.onPen) t(R.string.lib_language_variant_on_pen_1_s, it) else it
-    }
+    fun languageVariantDescription(variant: TitleLanguageVariant) =
+        if (variant.onPen) installedLanguageDescription(variant.language) else catalogLanguageName(variant.language)
+
+    fun installedLanguageDescription(language: CatalogLanguage) =
+        t(R.string.lib_language_variant_on_pen_1_s, catalogLanguageName(language))
     fun switchNotice(offer: LanguageSwitchOffer, pen: String?): String {
         val notice = t(R.string.lib_switch_notice_1_s_2_s_3_s, catalogLanguageName(offer.from.language),
             pen ?: t(R.string.ui_selected_pen), catalogLanguageName(offer.to))
@@ -66,6 +68,8 @@ internal object LibraryCopy {
 
     // Status badges and card actions
     val BADGE_ON_PEN get() = t(R.string.lib_badge_on_pen)
+    fun onPenBadge(language: CatalogLanguage?) =
+        if (language == null) BADGE_ON_PEN else t(R.string.ui_dot_1_s_2_s, BADGE_ON_PEN, language.name)
     val BADGE_QUEUED get() = t(R.string.lib_badge_queued)
     val BADGE_BACKUP get() = t(R.string.lib_badge_backup)
     val BADGE_TRANSFERRING get() = t(R.string.lib_badge_transferring)
