@@ -85,20 +85,38 @@ public struct LibraryRowItem: Identifiable, Hashable, Sendable {
     public let isQueued: Bool
     public let isTransferring: Bool
     public let isProtected: Bool
+    /// Every language of a 1-to-1 book this single row stands for (empty for ordinary titles).
+    public var languageVariants: [CatalogEntry] = []
+    /// Language of the variant on the viewed pen, when this row is a 1-to-1 book.
+    public var installedLanguage: CatalogLanguage? = nil
+    /// Language whose title, cover, kind and size this row shows, when it is a 1-to-1 book.
+    public var displayLanguage: CatalogLanguage? = nil
+    /// A language other than the shown one is queued, so the language must be picked in Book details.
+    public var needsLanguageChoice: Bool = false
+    var variantRoute: TitleRoute? = nil
 
     public enum ID: Hashable, Sendable {
         case catalog(CatalogEntry)
         case file(filename: String, audioId: Int?)
+        case languageVariants(audioId: Int)
     }
 
     public var id: ID {
+        if !languageVariants.isEmpty, let audioId { return .languageVariants(audioId: audioId) }
         if let catalogEntry { return .catalog(catalogEntry) }
         return .file(filename: filename.lowercased(), audioId: audioId)
     }
 
+    /// For a 1-to-1 book: the language on the pen, else a single queued language, else the shown one.
     public var route: TitleRoute {
-        TitleRoute(filename: filename, audioId: audioId, catalogEntry: catalogEntry)
+        variantRoute ?? TitleRoute(filename: filename, audioId: audioId, catalogEntry: catalogEntry)
     }
+}
+
+/// Case- and diacritic-insensitive search, so "decouverte" and "découverte" find the same title.
+func searchMatches(_ text: String?, _ query: String) -> Bool {
+    guard let text, !query.isEmpty else { return false }
+    return text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
 }
 
 /// Captured target pen snapshot & connection epoch bound when a confirmation sheet or
@@ -1765,6 +1783,14 @@ public final class AppModel {
         return item.audioId == audioId
     }
 
+    /// The Library card's `+`/queue quick action opens Book details instead of acting, because
+    /// another language is on the pen or queued and the user must pick the language explicitly.
+    func libraryQuickActionNeedsReview(_ item: LibraryRowItem) -> Bool {
+        if item.needsLanguageChoice { return true }
+        guard let entry = item.catalogEntry else { return false }
+        return needsLanguageSwitchReview(for: entry)
+    }
+
     func needsLanguageSwitchReview(for entry: CatalogEntry) -> Bool {
         let state = sessionState
         guard !state.demoMode else { return false }
@@ -1868,12 +1894,38 @@ public final class AppModel {
 
         var items: [LibraryRowItem] = []
         var coveredKeys = Set<String>()
+        var variantIndex = languageVariantIndex()
+        // Several languages of one book side by side on the pen (copied by hand): keep every
+        // installed file visible as its own row instead of hiding all but one.
+        for (audioId, variants) in variantIndex {
+            let installed = Set(penFiles.compactMap {
+                CatalogLanguageVariants.matching(variants, name: $0.name, audioId: $0.id)?.language
+            })
+            if installed.count > 1 { variantIndex[audioId] = nil }
+        }
+        var emittedVariantIds = Set<Int>()
 
         func makeKey(_ filename: String, _ id: Int?) -> String {
             "\(filename.lowercased())|\(id.map(String.init) ?? "none")"
         }
 
+        /// One row per 1-to-1 book: the first time any of its languages appears (active catalog,
+        /// viewed pen, or phone backup) emits the unified row; later appearances are covered by it.
+        /// Returns `true` when `filename` + `audioId` belongs to such a book.
+        func coverLanguageVariant(filename: String, audioId: Int?) -> Bool {
+            guard let audioId, let variants = variantIndex[audioId],
+                  CatalogLanguageVariants.matching(variants, name: filename, audioId: audioId) != nil
+            else { return false }
+            if emittedVariantIds.insert(audioId).inserted {
+                items.append(languageVariantRow(
+                    audioId: audioId, variants: variants, penFiles: penFiles, profile: profile, targets: targets
+                ))
+            }
+            return true
+        }
+
         for entry in libraryState.catalog {
+            if coverLanguageVariant(filename: entry.filename, audioId: entry.id) { continue }
             let matchedPenFile = penFiles.first { $0.id == entry.id && entry.matchesFile(name: $0.name, audioId: $0.id) }
             let backup = phone.backup(filename: entry.filename, audioId: entry.id, entry: entry, profile: profile, demoMode: sessionState.demoMode)
             let book = displayBook(filename: entry.filename, audioId: entry.id)
@@ -1907,6 +1959,7 @@ public final class AppModel {
         for file in penFiles {
             let key = makeKey(file.name, file.id)
             if coveredKeys.contains(key) { continue }
+            if coverLanguageVariant(filename: file.name, audioId: file.id) { continue }
             let entry = library.catalogEntry(filename: file.name, id: file.id)
             let book = displayBook(filename: file.name, audioId: file.id)
             let cover = displayCoverBook(filename: file.name, audioId: file.id)
@@ -1936,6 +1989,9 @@ public final class AppModel {
             for backup in phone.backups.latestCopies() {
                 let key = makeKey(backup.filename, backup.audioId)
                 if coveredKeys.contains(key) { continue }
+                if !backup.isCustomImport && coverLanguageVariant(filename: backup.filename, audioId: backup.audioId) {
+                    continue
+                }
                 let entry = library.catalogEntry(filename: backup.filename, id: backup.audioId)
                 let book = displayBook(filename: backup.filename, audioId: backup.audioId)
                 let cover = displayCoverBook(filename: backup.filename, audioId: backup.audioId)
@@ -1974,23 +2030,133 @@ public final class AppModel {
             }
         }
 
-        let q = libraryQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let q = libraryQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let searched: [LibraryRowItem]
         if q.isEmpty {
             searched = filteredByChip
         } else {
             searched = filteredByChip.filter { item in
-                if item.title.lowercased().contains(q) { return true }
-                if let s = item.series, s.lowercased().contains(q) { return true }
-                if item.filename.lowercased().contains(q) { return true }
+                if searchMatches(item.title, q) || searchMatches(item.series, q) || searchMatches(item.filename, q) {
+                    return true
+                }
                 if let id = item.audioId, String(id) == q { return true }
-                if let entry = item.catalogEntry, entry.title.lowercased().contains(q) { return true }
-                let editions = displayBooks(filename: item.filename, audioId: item.audioId)
-                return editions.contains { $0.title.lowercased().contains(q) || ($0.series?.lowercased().contains(q) ?? false) }
+                if let entry = item.catalogEntry, searchMatches(entry.title, q) { return true }
+                if editionsMatch(filename: item.filename, audioId: item.audioId, query: q) { return true }
+                // A 1-to-1 book is found by the title of any of its languages.
+                return item.languageVariants.contains { variant in
+                    variant.filename != item.filename && variantMatches(variant, query: q)
+                }
             }
         }
 
         return (searched, queuedCount, backupsCount)
+    }
+
+    /// Cached 1-to-1 language variants per audio ID (never in Demo mode).
+    func languageVariantIndex() -> [Int: [CatalogLanguageVariants.Variant]] {
+        guard !sessionState.demoMode else { return [:] }
+        return CatalogLanguageVariants.variantsByAudioId(cachedEntriesByLanguage: libraryState.cachedEntriesByLanguage)
+    }
+
+    private func editionsMatch(filename: String, audioId: Int?, query: String) -> Bool {
+        displayBooks(filename: filename, audioId: audioId).contains {
+            searchMatches($0.title, query) || searchMatches($0.series, query)
+        }
+    }
+
+    private func variantMatches(_ entry: CatalogEntry, query: String) -> Bool {
+        searchMatches(entry.filename, query) || searchMatches(entry.title, query) ||
+            editionsMatch(filename: entry.filename, audioId: entry.id, query: query)
+    }
+
+    private func titleSearchMatches(filename: String, audioId: Int?, query: String) -> Bool {
+        if searchMatches(filename, query) { return true }
+        let entry = library.catalogEntry(filename: filename, id: audioId)
+        if searchMatches(displayTitle(filename: filename, audioId: audioId, entry: entry), query) { return true }
+        return editionsMatch(filename: filename, audioId: audioId, query: query)
+    }
+
+    /// Pen Home search: title, filename and audio ID of the file, plus the titles of the other
+    /// languages of a 1-to-1 book, so a book switched to French is still found by its German title.
+    public func penFileMatchesSearch(
+        _ file: SavedPenFile, query: String, variantIndex: [Int: [CatalogLanguageVariants.Variant]]? = nil
+    ) -> Bool {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if q.isEmpty { return true }
+        if titleSearchMatches(filename: file.name, audioId: file.id, query: q) { return true }
+        if let id = file.id, String(id) == q { return true }
+        guard let id = file.id, let variants = (variantIndex ?? languageVariantIndex())[id],
+              CatalogLanguageVariants.matching(variants, name: file.name, audioId: id) != nil
+        else { return false }
+        return variants.contains { variantMatches($0.entry, query: q) }
+    }
+
+    /// Display-language preference for 1-to-1 books: the resolved app UI language, when it is a catalog language.
+    var uiCatalogLanguage: CatalogLanguage? {
+        CatalogLanguage(rawValue: l10n.languageCode.prefix(2).uppercased())
+    }
+
+    /// A single Library row for a 1-to-1 book: shown in the preferred language, opened in the
+    /// language that is on the pen, and covering every language's pen file and phone backup.
+    private func languageVariantRow(
+        audioId: Int,
+        variants: [CatalogLanguageVariants.Variant],
+        penFiles: [SavedPenFile],
+        profile: PenProfile?,
+        targets: [CatalogEntry]
+    ) -> LibraryRowItem {
+        let demo = sessionState.demoMode
+        let penLanguage = sessionState.viewedPen?.identity.language ?? profile?.identity.language
+        let onPen = penFiles.compactMap { file in
+            CatalogLanguageVariants.matching(variants, name: file.name, audioId: file.id).map { (variant: $0, file: file) }
+        }
+        // `buildLibraryRows` never unifies a book with more than one language on the pen.
+        let installed = onPen.first
+        let backups: [(language: CatalogLanguage, backup: RemovalBackup)] = variants.compactMap { variant in
+            phone.backup(
+                filename: variant.entry.filename, audioId: audioId, entry: variant.entry, profile: profile, demoMode: demo
+            ).map { (variant.language, $0) }
+        }
+        let display = CatalogLanguageVariants.displayVariant(
+            variants,
+            activeLanguages: libraryState.activeLanguages,
+            uiLanguage: uiCatalogLanguage,
+            penLanguage: penLanguage,
+            installed: installed?.variant.language,
+            backedUp: backups.first?.language
+        ) ?? variants[0]
+        let backup = backups.first { $0.language == display.language }?.backup
+            ?? backups.first { $0.language == installed?.variant.language }?.backup
+            ?? backups.first?.backup
+        let queued = variants.filter { variant in targets.contains { sameSelection($0, variant.entry) } }
+        let routeVariant = installed?.variant ?? (queued.count == 1 ? queued[0] : display)
+        // The card shows `display`; a quick action on it must never queue or install another
+        // language silently, so a queued language other than the shown one needs Book details.
+        let queuedOtherLanguage = installed == nil && queued.contains { $0.language != display.language }
+        let entry = display.entry
+        let book = displayBook(filename: entry.filename, audioId: audioId)
+        let cover = displayCoverBook(filename: entry.filename, audioId: audioId)
+        return LibraryRowItem(
+            filename: entry.filename,
+            audioId: audioId,
+            title: book?.title ?? entry.title,
+            series: book?.series,
+            size: entry.size,
+            productKind: classifyProductKind(book: book ?? cover, filename: entry.filename, audioId: audioId, inCatalog: true),
+            catalogEntry: entry,
+            penFile: installed?.file,
+            backup: backup,
+            coverBook: cover,
+            isOnPen: installed != nil,
+            isQueued: installed == nil && !queued.isEmpty,
+            isTransferring: variants.contains { activeTransfer(filename: $0.entry.filename, audioId: audioId) != nil },
+            isProtected: !BookActions.removable(filename: entry.filename, id: audioId),
+            languageVariants: variants.map(\.entry),
+            installedLanguage: installed?.variant.language,
+            displayLanguage: display.language,
+            needsLanguageChoice: queuedOtherLanguage,
+            variantRoute: TitleRoute(filename: routeVariant.entry.filename, audioId: audioId, catalogEntry: routeVariant.entry)
+        )
     }
 
     // MARK: - Plan & Tap Helpers
@@ -2004,7 +2170,10 @@ public final class AppModel {
 
     public func resolvedTapRequests() -> [ResolvedTapRequest] {
         let current = libraryState
-        return session.resolvedTapRequests(catalog: current.catalog, entryLanguages: current.entryLanguages)
+        return session.resolvedTapRequests(
+            catalog: current.catalog, entryLanguages: current.entryLanguages,
+            cachedEntriesByLanguage: current.cachedEntriesByLanguage
+        )
     }
 
     // MARK: - Notices

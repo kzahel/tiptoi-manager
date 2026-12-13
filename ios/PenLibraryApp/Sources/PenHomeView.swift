@@ -588,19 +588,13 @@ public struct PenHomeView: View {
     }
 
     private func filteredAndSorted(files: [SavedPenFile]) -> [SavedPenFile] {
-        let q = model.penSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let q = model.penSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let filtered: [SavedPenFile]
         if q.isEmpty {
             filtered = files
         } else {
-            filtered = files.filter { file in
-                let entry = model.library.catalogEntry(filename: file.name, id: file.id)
-                let title = model.displayTitle(filename: file.name, audioId: file.id, entry: entry)
-                if title.lowercased().contains(q) { return true }
-                if file.name.lowercased().contains(q) { return true }
-                if let id = file.id, String(id) == q { return true }
-                return false
-            }
+            let variantIndex = model.languageVariantIndex()
+            filtered = files.filter { model.penFileMatchesSearch($0, query: q, variantIndex: variantIndex) }
         }
         return model.penSort.order(
             filtered,
