@@ -392,20 +392,28 @@ async function setupDistribution(api, app) {
     }, [{ ...manualPrice, relationships: { appPricePoint: link(free) } }]);
   }
 
+  const excludedTerritories = new Set(["CHN"]); // China mainland requires an ICP filing.
   const availability = await api.optional(`${appPath(app)}/appAvailabilityV2`);
   if (!availability) {
     const territories = await api.list("/v1/territories", { limit: 200 });
     if (!territories.length) throw new Error("App Store Connect returned no territories");
     const records = territories.map(territory => ({
-      type: "territoryAvailabilities", id: `\${${territory.id}}`, attributes: { available: true },
+      type: "territoryAvailabilities", id: `\${${territory.id}}`,
+      attributes: { available: !excludedTerritories.has(territory.id) },
       relationships: { territory: link(territory) },
     }));
-    await api.create("/v2/appAvailabilities", "appAvailabilities", { availableInNewTerritories: true },
+    await api.create("/v2/appAvailabilities", "appAvailabilities", { availableInNewTerritories: false },
       { app: link(app), territoryAvailabilities: { data: records.map(ref) } }, records);
   } else {
-    const records = await api.list(`/v2/appAvailabilities/${availability.id}/territoryAvailabilities`, { limit: 200 });
-    for (const record of records.filter(row => row.attributes.available === false)) {
-      await api.update(`/v1/territoryAvailabilities/${record.id}`, record, { available: true });
+    const records = await api.list(`/v2/appAvailabilities/${availability.id}/territoryAvailabilities`, {
+      include: "territory", limit: 200,
+    });
+    for (const record of records) {
+      const territoryId = record.relationships?.territory?.data?.id;
+      const desired = territoryId ? !excludedTerritories.has(territoryId) : true;
+      if (record.attributes.available !== desired) {
+        await api.update(`/v1/territoryAvailabilities/${record.id}`, record, { available: desired });
+      }
     }
   }
 }
