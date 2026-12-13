@@ -181,8 +181,10 @@ jobs:
           info_plist = app_dir / 'Info.plist'
           with info_plist.open('rb') as f:
               info = plistlib.load(f)
+          project_yml = Path('ios/project.yml').read_text(encoding='utf-8')
+          expected_version = re.search(r'MARKETING_VERSION:\s*"([^"]+)"', project_yml).group(1)
           short_version = info.get('CFBundleShortVersionString')
-          assert short_version == '0.4.0', f'Expected CFBundleShortVersionString == 0.4.0, got {short_version!r}'
+          assert short_version == expected_version, f'Expected CFBundleShortVersionString == {expected_version}, got {short_version!r}'
 
           binary = app_dir / 'PenLibraryApp'
           assert binary.is_file(), f'Missing app binary: {binary}'
