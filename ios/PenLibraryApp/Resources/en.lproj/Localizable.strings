@@ -149,6 +149,7 @@
 "ios_audio_language" = "Audio language";
 "ios_audio_language_collision" = "A file with this audio ID is already on this pen. Review the files on the pen before installing this language.";
 "ios_audio_language_on_pen" = "On pen";
+"ios_audio_language_switch_interrupted_after_removal" = "The language switch stopped. The previous audio was removed from the pen. Its verified backup is in Phone storage on this phone.";
 "ios_audio_language_switched" = "Audio language switched and verified. A backup is saved on this phone.";
 "ios_audio_retention" = "Audio retention";
 "ios_backup_restore_confirm_title_1_s" = "Restore to %1$@?";
@@ -206,6 +207,7 @@
 "ios_more_app_language" = "App language";
 "ios_more_manage_storage" = "Manage phone storage & backups";
 "ios_msg_adapting_language" = "Adapting for the pen’s language";
+"ios_other_audio_language_on_pen" = "Another audio language for this title is already on the pen. Use Switch audio language in the title details.";
 "ios_pen_hero_subtitle_demo" = "Sample pen · read-only";
 "ios_pen_language_1_s" = "Pen language: %1$@";
 "ios_pen_language_en" = "English";
@@ -226,6 +228,7 @@
 "ios_switch_audio_language" = "Switch audio language";
 "ios_switch_language_body_1_s_2_s_3_s" = "%2$@ currently has the %1$@ audio. Switching saves a verified backup on this phone, removes that audio from the pen, then installs the %3$@ audio.";
 "ios_switch_to_language_1_s" = "Switch to %1$@";
+"ios_sync_audio_language_conflict" = "Another audio language for this title is selected or already on the pen. Review your selection and the audio on the pen.";
 "ios_sync_review_title" = "Sync review";
 "ios_transfers_active" = "Active transfer";
 "ios_transfers_empty" = "No transfers yet.";

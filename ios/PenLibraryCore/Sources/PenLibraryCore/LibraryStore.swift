@@ -18,8 +18,10 @@ public struct LibraryState: Equatable, Sendable {
     public internal(set) var demoMode: Bool
     public internal(set) var activeLanguages: Set<CatalogLanguage>
     public internal(set) var entryLanguages: [CatalogEntry: CatalogLanguage]
-    /// Language attribution for every cached entry, including inactive feeds.
+    /// Display language for cached entries, including inactive feeds.
     public internal(set) var cachedEntryLanguages: [CatalogEntry: CatalogLanguage]
+    /// Cached feed entries before deduplication, including inactive feeds.
+    public internal(set) var cachedEntriesByLanguage: [CatalogLanguage: [CatalogEntry]]
     /// All known files, including inactive languages, for pen matching and title details.
     public internal(set) var cachedCatalog: [CatalogEntry]
 
@@ -31,7 +33,8 @@ public struct LibraryState: Equatable, Sendable {
         activeLanguages: Set<CatalogLanguage> = CatalogLanguage.defaultSet,
         entryLanguages: [CatalogEntry: CatalogLanguage] = [:],
         cachedCatalog: [CatalogEntry] = [],
-        cachedEntryLanguages: [CatalogEntry: CatalogLanguage] = [:]
+        cachedEntryLanguages: [CatalogEntry: CatalogLanguage] = [:],
+        cachedEntriesByLanguage: [CatalogLanguage: [CatalogEntry]] = [:]
     ) {
         self.catalog = catalog
         self.unavailableCatalogs = unavailableCatalogs
@@ -41,6 +44,7 @@ public struct LibraryState: Equatable, Sendable {
         self.entryLanguages = entryLanguages
         self.cachedCatalog = cachedCatalog
         self.cachedEntryLanguages = cachedEntryLanguages
+        self.cachedEntriesByLanguage = cachedEntriesByLanguage
     }
 }
 
@@ -122,7 +126,7 @@ public final class LibraryStore: @unchecked Sendable {
         for language in CatalogLanguage.allCases {
             guard let bytes = readCache(hostedFile(language), limit: BookMetadataStore.catalogLimit),
                   let payload = try? BookMetadataParser.parseCatalogV1(
-                    String(decoding: bytes, as: UTF8.self), expectedLocale: language.code
+                    String(decoding: bytes, as: UTF8.self), expectedLocale: language.code, deduplicate: false
                   )
             else { continue }
             let hash = GmeFormat.sha256Hex(bytes)
@@ -137,7 +141,7 @@ public final class LibraryStore: @unchecked Sendable {
             metadata.publish(language: language, parsed: books[language] ?? [])
         }
         if !hasHostedGerman, let bytes = readCache(catalogFile, limit: Self.csvLimit),
-           let entries = try? Catalog.parse(bytes), !entries.isEmpty {
+           let entries = try? Catalog.parse(bytes, deduplicate: false), !entries.isEmpty {
             let hash = GmeFormat.sha256Hex(bytes)
             let validator = readValidator(.de, url: Catalog.url, hash: hash)
             loaded[.de] = CachedCatalog(entries: entries, sha256: hash, checkedAtMs: validator?.checkedAtMs)
@@ -296,7 +300,7 @@ public final class LibraryStore: @unchecked Sendable {
 
         guard response.body.count <= BookMetadataStore.catalogLimit else { throw BookMetadataError.responseTooLarge }
         let payload = try BookMetadataParser.parseCatalogV1(
-            String(decoding: response.body, as: UTF8.self), expectedLocale: language.code
+            String(decoding: response.body, as: UTF8.self), expectedLocale: language.code, deduplicate: false
         )
         try cancel.checkCancelled()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -320,7 +324,7 @@ public final class LibraryStore: @unchecked Sendable {
         )
         try cancel.checkCancelled()
         guard let bytes = readCache(partial, limit: Self.csvLimit) else { throw LibraryStoreError.emptyCatalog }
-        let entries = try Catalog.parse(bytes)
+        let entries = try Catalog.parse(bytes, deduplicate: false)
         guard !entries.isEmpty else { throw LibraryStoreError.emptyCatalog }
         let books = try metadata.refreshGerman(cancel: cancel)
 
@@ -389,6 +393,7 @@ public final class LibraryStore: @unchecked Sendable {
         var seen = Set<CatalogFileKey>()
         state.cachedCatalog = []
         state.cachedEntryLanguages = [:]
+        state.cachedEntriesByLanguage = cachedByLanguage.mapValues(\.entries)
         for language in CatalogLanguage.allCases {
             for entry in cachedByLanguage[language]?.entries ?? [] {
                 if seen.insert(entry.fileKey).inserted { state.cachedCatalog.append(entry) }

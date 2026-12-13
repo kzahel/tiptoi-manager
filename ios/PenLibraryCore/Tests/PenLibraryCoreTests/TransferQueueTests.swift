@@ -486,6 +486,7 @@ struct TransferQueueTests {
         }
         try fixture.switchLanguage()
         #expect(stack.queue.state.value.recent.first?.state == .failed)
+        #expect(stack.queue.state.value.recent.first?.stageInfo?.code != .languageSwitchInterruptedAfterRemoval)
         #expect(stack.transport.state.withLock { $0.downloadRequests } == [fixture.newEntry.url])
         #expect(stack.pen.bytes(named: fixture.oldFile.name) == fixture.oldBytes)
         #expect(stack.volume.deleteRequests.isEmpty)
@@ -579,26 +580,126 @@ struct TransferQueueTests {
         }
     }
 
-    @Test func switchLanguagePreservesBackupWhenAdaptedReadBackFails() throws {
+    @Test(arguments: [false, true])
+    func switchLanguageReportsTheBackupAfterFailureOrCancellation(cancel: Bool) throws {
         let fixture = try makeLanguageSwitch()
         let stack = fixture.stack
         defer { stack.cleanup() }
         stack.transport.setPayload(fixture.newBytes, for: fixture.newEntry.url)
-        stack.volume.afterWrite = { bytes in
-            var corrupt = bytes
-            corrupt[corrupt.count - 1] ^= 0xff
-            return corrupt
+        if cancel {
+            let queue = stack.queue
+            stack.volume.afterWriteChunk = { _ in queue.cancelAll() }
+        } else {
+            stack.volume.afterWrite = { bytes in
+                var corrupt = bytes
+                corrupt[corrupt.count - 1] ^= 0xff
+                return corrupt
+            }
         }
 
         try fixture.switchLanguage()
-        #expect(stack.queue.state.value.recent.first?.state == .failed)
-        #expect(stack.volume.readBackNoCacheCalls == 2)
+        let outcome = try #require(stack.queue.state.value.recent.first)
+        #expect(outcome.state == (cancel ? .canceled : .failed))
+        #expect(outcome.stageInfo?.code == .languageSwitchInterruptedAfterRemoval)
+        #expect(outcome.errorCode == (cancel ? nil : .readBackHashMismatch))
+        #expect(stack.volume.readBackNoCacheCalls == (cancel ? 1 : 2))
         #expect(stack.volume.renameRequests.isEmpty)
         #expect(stack.pen.bytes(named: fixture.newEntry.filename) == nil)
         #expect(stack.session.state.value.viewedPen?.files.isEmpty == true)
         let backup = try #require(stack.phone.backups.all.first)
         #expect(try Data(contentsOf: backup.file) == fixture.oldBytes)
         #expect(try stack.phone.phoneAudio.usage().temporary == 0)
+    }
+
+    @Test func plainRestoreRefusesThePreviousLanguageAfterSwitching() throws {
+        let fixture = try makeLanguageSwitch()
+        let stack = fixture.stack
+        defer { stack.cleanup() }
+        stack.transport.setPayload(fixture.newBytes, for: fixture.newEntry.url)
+        try fixture.switchLanguage()
+
+        let backup = try #require(stack.phone.backups.all.first)
+        let snapshot = try #require(stack.session.state.value.writablePen)
+        let feeds = stack.library.state.value.cachedEntriesByLanguage
+        let writes = stack.volume.created.count
+        #expect(throws: PenStorageError.audioLanguageCollision) {
+            try stack.storage.restoreFromBackup(snapshot: snapshot, backup: backup, cachedEntriesByLanguage: feeds)
+        }
+        try stack.waitUntilIdle {
+            _ = try stack.coordinator.enqueueRestore(backup: backup)
+        }
+        #expect(stack.queue.state.value.recent.first?.state == .failed)
+        #expect(stack.queue.state.value.recent.first?.errorCode == .audioLanguageCollision)
+        #expect(stack.volume.created.count == writes)
+        #expect(stack.pen.bytes(named: fixture.oldFile.name) == nil)
+        #expect(stack.pen.bytes(named: fixture.newEntry.filename) != nil)
+        #expect(try Data(contentsOf: backup.file) == fixture.oldBytes)
+    }
+
+    @Test func autoInstallAndSyncRefuseAnotherLanguageOnThePen() throws {
+        let fixture = try makeLanguageSwitch()
+        let stack = fixture.stack
+        defer { stack.cleanup() }
+        let entry = fixture.newEntry
+        let feeds = stack.library.state.value.cachedEntriesByLanguage
+        try stack.session.editProfiles { store in
+            try store.setAllPensSelection(entry: entry, selected: true)
+            try store.setAutoInstallQueued(id: fixture.profileId, enabled: true)
+            try store.setAutoInstallTapped(id: fixture.profileId, enabled: true)
+        }
+        let profile = try #require(stack.session.state.value.viewedProfile)
+        let targets = stack.session.targets(for: profile)
+        let unguardedPlan = PenPlan.create(profile: profile, targets: targets)
+        #expect(unguardedPlan.additions == [entry])
+        let guardedPlan = PenPlan.create(profile: profile, targets: targets, cachedEntriesByLanguage: feeds)
+        #expect(guardedPlan.items == [PlanItem(entry: entry, state: .conflict, languageConflict: true)])
+        #expect(planAutoInstalls(
+            profile: profile, liveFiles: profile.files, freeBytes: fixture.approved.free,
+            plan: unguardedPlan, targets: targets, tapRequests: [.ready(audioId: entry.id, entry: entry)],
+            catalog: [entry], cachedEntriesByLanguage: feeds
+        ).isEmpty)
+        #expect(!canAutoInstallEntry(
+            entry: entry, matchingCandidates: [entry], installedFiles: profile.files, freeBytes: fixture.approved.free,
+            autoEnabled: true, cachedEntriesByLanguage: feeds
+        ))
+
+        try stack.waitUntilIdle {
+            _ = try stack.coordinator.enqueueApplySelection(plan: unguardedPlan)
+        }
+        #expect(stack.queue.state.value.recent.first?.errorCode == .planChangedReviewAgain)
+        try fixture.newBytes.write(to: stack.phone.cacheURL(for: entry))
+        try stack.waitUntilIdle {
+            _ = try stack.coordinator.enqueuePutOnPen(entry: entry, requiredReserve: autoInstallReserve, automatic: true)
+        }
+        #expect(stack.queue.state.value.recent.first?.errorCode == .audioLanguageCollision)
+        #expect(stack.transport.state.withLock { $0.downloadRequests.isEmpty })
+        #expect(stack.volume.created.isEmpty)
+        #expect(stack.pen.bytes(named: fixture.oldFile.name) == fixture.oldBytes)
+        #expect(stack.pen.bytes(named: entry.filename) == nil)
+    }
+
+    @Test func queuedInstallRechecksForAnotherLanguageBeforeRename() throws {
+        let fixture = try makeLanguageSwitch()
+        let stack = fixture.stack
+        defer { stack.cleanup() }
+        let entry = fixture.newEntry
+        let pen = stack.pen
+        let oldFile = fixture.oldFile
+        let oldBytes = fixture.oldBytes
+        _ = try stack.storage.removeFileWithVerifiedBackup(
+            snapshot: fixture.approved, selected: oldFile, backupRoot: stack.phone.backups.directory
+        )
+        try fixture.newBytes.write(to: stack.phone.cacheURL(for: entry))
+        stack.volume.afterWriteChunk = { _ in pen.put(name: oldFile.name, bytes: oldBytes) }
+
+        try stack.waitUntilIdle {
+            _ = try stack.coordinator.enqueuePutOnPen(entry: entry)
+        }
+        #expect(stack.queue.state.value.recent.first?.errorCode == .audioLanguageCollision)
+        #expect(stack.volume.renameRequests.isEmpty)
+        #expect(pen.bytes(named: oldFile.name) == oldBytes)
+        #expect(pen.bytes(named: entry.filename) == nil)
+        #expect(try stack.volume.list(treeId: "tree").allSatisfy { !$0.name.hasSuffix(".part") })
     }
 
     @Test(arguments: [true, false])
@@ -1188,6 +1289,30 @@ struct TransferQueueTests {
           ]
         }
         """.utf8)
+    }
+
+    @Test(arguments: ["Fig_FR.gme", "Shared.gme"])
+    func languageVariantsCountEveryCachedFeedBeforeMerging(secondFrenchFile: String) throws {
+        let stack = try AppStack()
+        defer { stack.cleanup() }
+        let de = hostedCatalog(.de, filename: "Shared.gme")
+        var fr = try #require(JSONSerialization.jsonObject(with: hostedCatalog(.fr, filename: "Shared.gme")) as? [String: Any])
+        let companion = try #require(JSONSerialization.jsonObject(with: hostedCatalog(.fr, filename: secondFrenchFile)) as? [String: Any])
+        fr["files"] = try #require(fr["files"] as? [Any]) + #require(companion["files"] as? [Any])
+        stack.transport.setPayload(de, for: PublisherUrls.catalogIndexUrl(for: .de))
+        stack.transport.setPayload(try JSONSerialization.data(withJSONObject: fr), for: PublisherUrls.catalogIndexUrl(for: .fr))
+        _ = try stack.library.refresh()
+
+        func checkCachedFeeds() {
+            let feeds = stack.library.state.value.cachedEntriesByLanguage
+            #expect(feeds[.de]?.map(\.filename) == ["Shared.gme"])
+            #expect(feeds[.fr]?.map(\.filename).sorted() == ["Shared.gme", secondFrenchFile].sorted())
+            #expect(stack.library.cachedCatalog.map(\.filename) == (secondFrenchFile == "Shared.gme" ? ["Shared.gme"] : ["Shared.gme", secondFrenchFile]))
+            #expect(CatalogLanguageVariants.variants(audioId: 248, cachedEntriesByLanguage: feeds).isEmpty)
+        }
+        checkCachedFeeds()
+        stack.library.load(languages: [.de])
+        checkCachedFeeds()
     }
 
     @Test func hostedCatalogCachesOfflineAndRevalidatesAtTwentyFourHours() throws {

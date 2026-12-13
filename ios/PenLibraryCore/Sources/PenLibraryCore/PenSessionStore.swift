@@ -492,7 +492,8 @@ public final class PenSessionStore: PenCommitGate, @unchecked Sendable {
     /// for this `connectionId`, or when both opt-in toggles are off.
     public func claimAutoInstallsIfReady(
         catalog: [CatalogEntry],
-        entryLanguages: [CatalogEntry: CatalogLanguage] = [:]
+        entryLanguages: [CatalogEntry: CatalogLanguage] = [:],
+        cachedEntriesByLanguage: [CatalogLanguage: [CatalogEntry]] = [:]
     ) -> [AutoInstallPick] {
         let current = state.value
         guard !current.demoMode,
@@ -521,12 +522,13 @@ public final class PenSessionStore: PenCommitGate, @unchecked Sendable {
             profile: profile,
             liveFiles: liveFiles,
             freeBytes: live.free,
-            plan: PenPlan.create(profile: profile, targets: targetList),
+            plan: PenPlan.create(profile: profile, targets: targetList, cachedEntriesByLanguage: cachedEntriesByLanguage),
             targets: targetList,
             tapRequests: taps,
             catalog: catalog,
             penLanguage: live.identity.language,
-            entryLanguages: entryLanguages
+            entryLanguages: entryLanguages,
+            cachedEntriesByLanguage: cachedEntriesByLanguage
         )
     }
 

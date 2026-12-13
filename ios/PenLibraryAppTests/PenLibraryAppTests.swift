@@ -631,11 +631,36 @@ final class PenLibraryAppTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: newURL), InMemoryPenVolume.gme(productId: 274, size: 128, payload: 7))
         let backup = try XCTUnwrap(model.phoneState.backups.first)
         XCTAssertEqual(try Data(contentsOf: backup.file), oldBytes)
+        XCTAssertTrue(model.backupHasLanguageCollision(backup))
+        XCTAssertFalse(model.restoreBackup(backup, target: try XCTUnwrap(model.capturePenTarget())))
+        XCTAssertEqual(model.transferSnapshot.recent.map(\.actionKind), [.switchLanguage])
         XCTAssertEqual(try Data(contentsOf: pen.appendingPathComponent(".tiptoi.log")), metadata)
         let installed = model.resolveTitleDetail(for: frenchRoute)
         XCTAssertEqual(installed.installedLanguages, [.fr])
         XCTAssertNotNil(installed.matchedPenFile)
         XCTAssertNil(installed.languageSwitch)
+    }
+
+    func testLanguageSwitchInterruptionShowsBackupLocationInEveryLocale() {
+        let locales: [(AppLanguage, String)] = [
+            (.en, "Phone storage"), (.de, "Smartphone-Speicher"),
+            (.fr, "Stockage du téléphone"), (.it, "Spazio sul telefono"),
+        ]
+        var messages = Set<String>()
+        for (language, storageLabel) in locales {
+            let l10n = L10n(language: language, mainBundle: Bundle(for: AppModel.self))
+            for state: TransferState in [.failed, .canceled] {
+                let item = TransferItem(
+                    id: 1, action: "Switch audio language", actionKind: .switchLanguage,
+                    filename: "Book.gme", title: "Book", state: state, stage: "Copying to pen",
+                    stageInfo: TransferStageInfo(code: .languageSwitchInterruptedAfterRemoval), errorCode: .readBackHashMismatch
+                )
+                let message = l10n.transferRecentSubtitle(item)
+                XCTAssertTrue(message.contains(storageLabel))
+                messages.insert(message)
+            }
+        }
+        XCTAssertEqual(messages.count, locales.count)
     }
 
     func testTitleDetailResolutionSeparatesConflictingAudioIdsAndCompanions() throws {

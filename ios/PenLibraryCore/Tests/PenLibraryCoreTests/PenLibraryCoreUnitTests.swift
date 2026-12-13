@@ -575,16 +575,16 @@ struct PenLibraryCoreUnitTests {
         let french = entry("Foret.gme")
         let dutch = entry("Bos.gme")
         let germanFile = saved("WALD.GME") // A universal/adapted header still resolves by filename and ID.
-        let catalogs: [CatalogEntry: CatalogLanguage] = [dutch: .nl, french: .fr, german: .de, entry("Autre.gme", id: 52): .fr]
-        let variants = CatalogLanguageVariants.variants(audioId: 53, cachedEntryLanguages: catalogs)
+        let catalogs: [CatalogLanguage: [CatalogEntry]] = [.nl: [dutch], .fr: [french, entry("Autre.gme", id: 52)], .de: [german]]
+        let variants = CatalogLanguageVariants.variants(audioId: 53, cachedEntriesByLanguage: catalogs)
         #expect(variants.map(\.language) == [.de, .fr, .nl])
         #expect(variants.map(\.entry) == [german, french, dutch])
-        #expect(CatalogLanguageVariants.variants(audioId: nil, cachedEntryLanguages: catalogs).isEmpty)
-        #expect(CatalogLanguageVariants.variants(audioId: 52, cachedEntryLanguages: catalogs).isEmpty)
+        #expect(CatalogLanguageVariants.variants(audioId: nil, cachedEntriesByLanguage: catalogs).isEmpty)
+        #expect(CatalogLanguageVariants.variants(audioId: 52, cachedEntriesByLanguage: catalogs).isEmpty)
 
-        func other(_ penFiles: [SavedPenFile], using map: [CatalogEntry: CatalogLanguage]? = nil)
+        func other(_ penFiles: [SavedPenFile], using map: [CatalogLanguage: [CatalogEntry]]? = nil)
             -> (language: CatalogLanguage?, file: SavedPenFile)? {
-            CatalogLanguageVariants.otherLanguageOnPen(viewing: french, cachedEntryLanguages: map ?? catalogs, penFiles: penFiles)
+            CatalogLanguageVariants.otherLanguageOnPen(viewing: french, cachedEntriesByLanguage: map ?? catalogs, penFiles: penFiles)
         }
         #expect(other([germanFile])?.language == .de)
         #expect(other([germanFile])?.file == germanFile)
@@ -595,9 +595,12 @@ struct PenLibraryCoreUnitTests {
         #expect(other([germanFile, saved("Custom.gme")]) == nil)
 
         var withCompanion = catalogs
-        withCompanion[entry("Wald-Figur.gme")] = .de
-        #expect(CatalogLanguageVariants.variants(audioId: 53, cachedEntryLanguages: withCompanion).isEmpty)
+        withCompanion[.de]?.append(entry("Wald-Figur.gme"))
+        #expect(CatalogLanguageVariants.variants(audioId: 53, cachedEntriesByLanguage: withCompanion).isEmpty)
         #expect(other([germanFile], using: withCompanion) == nil)
+        var withSharedFilename = catalogs
+        withSharedFilename[.fr] = [entry("WALD.GME")]
+        #expect(CatalogLanguageVariants.variants(audioId: 53, cachedEntriesByLanguage: withSharedFilename).isEmpty)
     }
 
     @Test func uiDecisionsPreferencesClassificationStorageMultiPenAndAutoInstall() {

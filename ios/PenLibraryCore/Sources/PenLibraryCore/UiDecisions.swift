@@ -77,27 +77,48 @@ public enum CatalogLanguageVariants {
     public typealias Variant = (language: CatalogLanguage, entry: CatalogEntry)
 
     public static func variants(
-        audioId: Int?, cachedEntryLanguages: [CatalogEntry: CatalogLanguage]
+        audioId: Int?, cachedEntriesByLanguage: [CatalogLanguage: [CatalogEntry]]
     ) -> [Variant] {
         guard let audioId else { return [] }
-        var entries: [CatalogLanguage: CatalogEntry] = [:]
-        for (entry, language) in cachedEntryLanguages where entry.id == audioId {
-            guard entries.updateValue(entry, forKey: language) == nil else { return [] }
+        var variants: [Variant] = []
+        for language in CatalogLanguage.allCases {
+            let matches = (cachedEntriesByLanguage[language] ?? []).filter { $0.id == audioId }
+            guard matches.count <= 1 else { return [] }
+            guard let entry = matches.first else { continue }
+            guard !variants.contains(where: {
+                $0.entry.occupiesDestination(name: entry.filename) || entry.occupiesDestination(name: $0.entry.filename)
+            }) else { return [] }
+            variants.append((language, entry))
         }
-        let live = CatalogLanguage.allCases.filter { $0.liveSupported }.compactMap { language in
-            entries[language].map { (language: language, entry: $0) }
-        }
+        let live = variants.filter { $0.language.liveSupported }
         return live.count >= 2 ? live : []
+    }
+
+    static func otherVariants(
+        filename: String, audioId: Int?, cachedEntriesByLanguage: [CatalogLanguage: [CatalogEntry]]
+    ) -> [Variant] {
+        let variants = variants(audioId: audioId, cachedEntriesByLanguage: cachedEntriesByLanguage)
+        let matches = variants.filter { $0.entry.matchesTitleFile(name: filename, audioId: audioId) }
+        guard matches.count == 1, let match = matches.first else { return [] }
+        return variants.filter { $0.language != match.language }
+    }
+
+    public static func hasCollision(
+        filename: String, audioId: Int?, cachedEntriesByLanguage: [CatalogLanguage: [CatalogEntry]], penFiles: [SavedPenFile]
+    ) -> Bool {
+        otherVariants(filename: filename, audioId: audioId, cachedEntriesByLanguage: cachedEntriesByLanguage).contains { variant in
+            penFiles.contains { variant.entry.matchesTitleFile(name: $0.name, audioId: $0.id) }
+        }
     }
 
     /// Match catalog filenames as well as the header ID. An adapted file has no header language,
     /// and an unrelated local file with the same ID must never become a removal candidate.
     public static func otherLanguageOnPen(
         viewing entry: CatalogEntry,
-        cachedEntryLanguages: [CatalogEntry: CatalogLanguage],
+        cachedEntriesByLanguage: [CatalogLanguage: [CatalogEntry]],
         penFiles: [SavedPenFile]
     ) -> (language: CatalogLanguage?, file: SavedPenFile)? {
-        let variants = variants(audioId: entry.id, cachedEntryLanguages: cachedEntryLanguages)
+        let variants = variants(audioId: entry.id, cachedEntriesByLanguage: cachedEntriesByLanguage)
         let files = penFiles.filter { $0.id == entry.id }
         guard variants.contains(where: { $0.entry == entry }),
               files.count == 1, let file = files.first,
@@ -411,6 +432,7 @@ public func canAutoInstallEntry(
     installedFiles: [SavedPenFile],
     freeBytes: Int64?,
     autoEnabled: Bool,
+    cachedEntriesByLanguage: [CatalogLanguage: [CatalogEntry]] = [:],
     safetyMarginBytes: Int64 = autoInstallReserve
 ) -> Bool {
     guard autoEnabled else { return false }
@@ -428,7 +450,11 @@ public func canAutoInstallEntry(
           freeBytes - safetyMarginBytes >= entry.size
     else { return false }
 
-    return !installedFiles.contains { entry.occupiesDestination(name: $0.name) }
+    return !installedFiles.contains { entry.occupiesDestination(name: $0.name) } &&
+        !CatalogLanguageVariants.hasCollision(
+            filename: entry.filename, audioId: entry.id,
+            cachedEntriesByLanguage: cachedEntriesByLanguage, penFiles: installedFiles
+        )
 }
 
 /// The guided connection flow: 1. Plug in, 2. Allow access, 3. Ready.
@@ -496,6 +522,7 @@ public func planAutoInstalls(
     catalog: [CatalogEntry],
     penLanguage: String? = nil,
     entryLanguages: [CatalogEntry: CatalogLanguage] = [:],
+    cachedEntriesByLanguage: [CatalogLanguage: [CatalogEntry]] = [:],
     safetyMarginBytes: Int64 = autoInstallReserve
 ) -> [AutoInstallPick] {
     guard profile.identity.hasSerial, let initialFree = freeBytes else { return [] }
@@ -511,6 +538,7 @@ public func planAutoInstalls(
             installedFiles: files,
             freeBytes: free,
             autoEnabled: enabled,
+            cachedEntriesByLanguage: cachedEntriesByLanguage,
             safetyMarginBytes: safetyMarginBytes
         ) else { return }
         picks.append(AutoInstallPick(entry: entry, source: source))

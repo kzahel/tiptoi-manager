@@ -179,7 +179,9 @@ public enum PublisherUrls {
 }
 
 public enum BookMetadataParser {
-    public static func parseCatalogV1(_ json: String, expectedLocale: String? = nil) throws -> CatalogV1Payload {
+    public static func parseCatalogV1(
+        _ json: String, expectedLocale: String? = nil, deduplicate: Bool = true
+    ) throws -> CatalogV1Payload {
         guard let root = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
               strictJsonInt(root["schemaVersion"]) == 1,
               let locale = root["locale"] as? String, !locale.unicodeScalars.allSatisfy(isKotlinWhitespace),
@@ -195,7 +197,7 @@ public enum BookMetadataParser {
 
         var seen = Set<CatalogFileKey>()
         let entries = files.compactMap { ($0 as? [String: Any]).flatMap(parseV1File) }
-            .filter { seen.insert($0.fileKey).inserted }
+            .filter { !deduplicate || seen.insert($0.fileKey).inserted }
             .map { (entry: $0, title: $0.title.rootLowercased(), filename: $0.filename.rootLowercased()) }
             .sorted { lhs, rhs in
                 for (a, b) in [(lhs.title, rhs.title), (lhs.filename, rhs.filename), (lhs.entry.filename, rhs.entry.filename)] {

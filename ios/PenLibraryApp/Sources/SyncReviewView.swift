@@ -128,7 +128,7 @@ public struct SyncReviewView: View {
                                     Text(model.displayTitle(filename: item.entry.filename, audioId: item.entry.id, entry: item.entry))
                                         .font(.subheadline.weight(.semibold))
                                         .foregroundStyle(palette.onErrorContainer)
-                                    Text(l10n.s("sync_conflict_filename"))
+                                    Text(l10n.s(item.languageConflict ? "ios_sync_audio_language_conflict" : "sync_conflict_filename"))
                                         .font(.caption)
                                         .foregroundStyle(palette.onErrorContainer)
                                 }

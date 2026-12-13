@@ -149,6 +149,7 @@
 "ios_audio_language" = "Audiosprache";
 "ios_audio_language_collision" = "Auf diesem Stift gibt es bereits eine Datei mit dieser Audio-ID. Prüfe die Dateien auf dem Stift, bevor du diese Sprache installierst.";
 "ios_audio_language_on_pen" = "Auf dem Stift";
+"ios_audio_language_switch_interrupted_after_removal" = "Der Sprachwechsel wurde unterbrochen. Die bisherige Audiodatei wurde vom Stift entfernt. Die geprüfte Sicherung findest du auf diesem Smartphone unter Smartphone-Speicher.";
 "ios_audio_language_switched" = "Die Audiosprache wurde gewechselt und geprüft. Auf diesem Smartphone ist eine Sicherung gespeichert.";
 "ios_audio_retention" = "Audiospeicherung";
 "ios_backup_restore_confirm_title_1_s" = "Auf %1$@ wiederherstellen?";
@@ -206,6 +207,7 @@
 "ios_more_app_language" = "App-Sprache";
 "ios_more_manage_storage" = "Handyspeicher & Sicherungen verwalten";
 "ios_msg_adapting_language" = "Wird an die Stiftsprache angepasst";
+"ios_other_audio_language_on_pen" = "Für diesen Titel ist bereits eine andere Audiosprache auf dem Stift. Wähle in den Titeldetails „Audiosprache wechseln“.";
 "ios_pen_hero_subtitle_demo" = "Beispielstift · schreibgeschützt";
 "ios_pen_language_1_s" = "Stiftsprache: %1$@";
 "ios_pen_language_en" = "Englisch";
@@ -226,6 +228,7 @@
 "ios_switch_audio_language" = "Audiosprache wechseln";
 "ios_switch_language_body_1_s_2_s_3_s" = "Auf %2$@ ist derzeit die Audiosprache %1$@ installiert. Beim Wechsel wird eine geprüfte Sicherung auf diesem Smartphone gespeichert, die alte Audiodatei vom Stift entfernt und die Audiosprache %3$@ installiert.";
 "ios_switch_to_language_1_s" = "Zu %1$@ wechseln";
+"ios_sync_audio_language_conflict" = "Für diesen Titel ist eine andere Audiosprache ausgewählt oder bereits auf dem Stift. Prüfe deine Auswahl und die Audiodateien auf dem Stift.";
 "ios_sync_review_title" = "Sync-Übersicht";
 "ios_transfers_active" = "Aktive Übertragung";
 "ios_transfers_empty" = "Noch keine Übertragungen.";

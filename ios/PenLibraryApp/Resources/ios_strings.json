@@ -43,6 +43,24 @@
       "fr": "La nouvelle langue audio a été installée et vérifiée. Une sauvegarde est enregistrée sur ce téléphone.",
       "it": "La nuova lingua dell’audio è stata installata e verificata. Una copia di sicurezza è salvata su questo telefono."
     },
+    "ios_audio_language_switch_interrupted_after_removal": {
+      "en": "The language switch stopped. The previous audio was removed from the pen. Its verified backup is in Phone storage on this phone.",
+      "de": "Der Sprachwechsel wurde unterbrochen. Die bisherige Audiodatei wurde vom Stift entfernt. Die geprüfte Sicherung findest du auf diesem Smartphone unter Smartphone-Speicher.",
+      "fr": "Le changement de langue a été interrompu. L’ancien fichier audio a été retiré du stylet. Sa sauvegarde vérifiée se trouve dans Stockage du téléphone.",
+      "it": "Il cambio di lingua si è interrotto. Il file audio precedente è stato rimosso dalla penna. La copia di sicurezza verificata è nella sezione Spazio sul telefono."
+    },
+    "ios_other_audio_language_on_pen": {
+      "en": "Another audio language for this title is already on the pen. Use Switch audio language in the title details.",
+      "de": "Für diesen Titel ist bereits eine andere Audiosprache auf dem Stift. Wähle in den Titeldetails „Audiosprache wechseln“.",
+      "fr": "Ce titre est déjà sur le stylet dans une autre langue. Utilisez « Changer la langue audio » dans la fiche du titre.",
+      "it": "Sulla penna c’è già un’altra lingua dell’audio per questo titolo. Usa «Cambia la lingua dell’audio» nei dettagli del titolo."
+    },
+    "ios_sync_audio_language_conflict": {
+      "en": "Another audio language for this title is selected or already on the pen. Review your selection and the audio on the pen.",
+      "de": "Für diesen Titel ist eine andere Audiosprache ausgewählt oder bereits auf dem Stift. Prüfe deine Auswahl und die Audiodateien auf dem Stift.",
+      "fr": "Une autre langue audio est sélectionnée pour ce titre ou se trouve déjà sur le stylet. Vérifiez votre sélection et l’audio sur le stylet.",
+      "it": "Per questo titolo è selezionata un’altra lingua dell’audio o è già presente sulla penna. Controlla la selezione e l’audio sulla penna."
+    },
     "ios_more_adapt_language": {
       "en": "Play books in any language",
       "de": "Bücher in jeder Sprache abspielen",
