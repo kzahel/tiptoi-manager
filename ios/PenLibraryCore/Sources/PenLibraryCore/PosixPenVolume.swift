@@ -526,6 +526,19 @@ public final class PosixPenVolume: PenVolume, @unchecked Sendable {
         return entries
     }
 
+    public func containsDestination(treeId: String, entry: CatalogEntry) throws -> Bool {
+        let (_, _, dir) = try resolveMount(treeId: treeId)
+        // FAT filesystems may resolve aliases that are absent from directory listings.
+        for name in [entry.filename, entry.legacyFilename].compactMap({ $0 }) {
+            try validatePlainFilename(name, operation: "checkDestination")
+            var info = stat()
+            if fstatat(dir.fd, name, &info, AT_SYMLINK_NOFOLLOW) == 0 { return true }
+            if errno != ENOENT { throw posixFailure("fstatat(checkDestination)", code: errno) }
+        }
+        let names = try readDirectoryNames(dirfd: dir.fd)
+        return names.contains { entry.occupiesDestination(name: $0) }
+    }
+
     public func openRead(docId: String, bypassCache: Bool) throws -> (any PenVolumeReader)? {
         guard let (record, dir) = resolveDoc(docId: docId, operation: "openRead") else { return nil }
         let fd = openAtRetryingEINTR(dir.fd, record.name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)

@@ -146,6 +146,10 @@
 "help_privacy_body" = "Nessun account né analisi dell’utilizzo. Nomi delle penne, elenchi, selezioni, download e copie di backup sono salvati solo su questo telefono. L’app scarica il catalogo pubblico da tiptoi.graehlarts.com. Copertine e file audio provengono direttamente da Ravensburger.";
 "help_privacy_title" = "I tuoi dati restano su questo telefono";
 "help_setup_title" = "Configurazione";
+"ios_audio_language" = "Lingua dell’audio";
+"ios_audio_language_collision" = "Sulla penna c’è già un file con questo ID audio. Controlla i file sulla penna prima di installare questa lingua.";
+"ios_audio_language_on_pen" = "Sulla penna";
+"ios_audio_language_switched" = "La nuova lingua dell’audio è stata installata e verificata. Una copia di sicurezza è salvata su questo telefono.";
 "ios_audio_retention" = "Conservazione audio";
 "ios_backup_restore_confirm_title_1_s" = "Ripristinare su %1$@?";
 "ios_cancel_transfer" = "Annulla";
@@ -219,6 +223,9 @@
 "ios_sort" = "Ordina";
 "ios_storage_cache_cleared" = "Cache delle copertine svuotata.";
 "ios_storage_clear_cache" = "Svuota cache copertine";
+"ios_switch_audio_language" = "Cambia la lingua dell’audio";
+"ios_switch_language_body_1_s_2_s_3_s" = "La lingua dell’audio su %2$@ è %1$@. Il cambio salva una copia di sicurezza verificata su questo telefono, rimuove il file audio dalla penna e installa l’audio nella lingua %3$@.";
+"ios_switch_to_language_1_s" = "Passa a %1$@";
 "ios_sync_review_title" = "Verifica sincronizzazione";
 "ios_transfers_active" = "Trasferimento attivo";
 "ios_transfers_empty" = "Nessun trasferimento al momento.";

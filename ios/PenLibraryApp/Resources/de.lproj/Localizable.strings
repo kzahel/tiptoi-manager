@@ -146,6 +146,10 @@
 "help_privacy_body" = "Kein Konto und keine Nutzungsanalyse. Stiftnamen, Inventare, Auswahlen, Downloads und Sicherungen werden nur auf diesem Smartphone gespeichert. Die App lädt den öffentlichen Katalog von tiptoi.graehlarts.com. Cover und Audiodateien kommen direkt von Ravensburger.";
 "help_privacy_title" = "Deine Daten bleiben auf diesem Smartphone";
 "help_setup_title" = "Einrichtung";
+"ios_audio_language" = "Audiosprache";
+"ios_audio_language_collision" = "Auf diesem Stift gibt es bereits eine Datei mit dieser Audio-ID. Prüfe die Dateien auf dem Stift, bevor du diese Sprache installierst.";
+"ios_audio_language_on_pen" = "Auf dem Stift";
+"ios_audio_language_switched" = "Die Audiosprache wurde gewechselt und geprüft. Auf diesem Smartphone ist eine Sicherung gespeichert.";
 "ios_audio_retention" = "Audiospeicherung";
 "ios_backup_restore_confirm_title_1_s" = "Auf %1$@ wiederherstellen?";
 "ios_cancel_transfer" = "Abbrechen";
@@ -219,6 +223,9 @@
 "ios_sort" = "Sortieren";
 "ios_storage_cache_cleared" = "Cover-Cache geleert.";
 "ios_storage_clear_cache" = "Cover-Cache leeren";
+"ios_switch_audio_language" = "Audiosprache wechseln";
+"ios_switch_language_body_1_s_2_s_3_s" = "Auf %2$@ ist derzeit die Audiosprache %1$@ installiert. Beim Wechsel wird eine geprüfte Sicherung auf diesem Smartphone gespeichert, die alte Audiodatei vom Stift entfernt und die Audiosprache %3$@ installiert.";
+"ios_switch_to_language_1_s" = "Zu %1$@ wechseln";
 "ios_sync_review_title" = "Sync-Übersicht";
 "ios_transfers_active" = "Aktive Übertragung";
 "ios_transfers_empty" = "Noch keine Übertragungen.";

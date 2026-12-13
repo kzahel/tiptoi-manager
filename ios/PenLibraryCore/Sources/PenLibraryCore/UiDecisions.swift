@@ -35,6 +35,20 @@ public enum CatalogLanguage: String, CaseIterable, Equatable, Hashable, Codable,
 
     public static let defaultSet: Set<CatalogLanguage> = [.de]
 
+    public static func defaultForLocale(_ languageTag: String?) -> Set<CatalogLanguage> {
+        let prefix = languageTag?.trimmingCharacters(in: .whitespacesAndNewlines)
+            .prefix { $0 != "-" && $0 != "_" }
+        guard let prefix, let language = CatalogLanguage(rawValue: prefix.uppercased()), language.liveSupported else {
+            return defaultSet
+        }
+        return [language]
+    }
+
+    public static func fromPenLanguage(_ penLanguage: String?) -> CatalogLanguage? {
+        guard let code = GmeLanguage.canonicalCode(penLanguage) else { return nil }
+        return CatalogLanguage(rawValue: code.uppercased())
+    }
+
     /// Accepts codes or enum names, comma separated. Never returns an empty set.
     public static func parseSet(_ raw: String?) -> Set<CatalogLanguage> {
         let tokens = (raw ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -56,6 +70,42 @@ public enum CatalogLanguage: String, CaseIterable, Equatable, Hashable, Codable,
     public static func onlySelectable(_ languages: Set<CatalogLanguage>) -> Set<CatalogLanguage> {
         let live = languages.filter(\.liveSupported)
         return live.isEmpty ? defaultSet : live
+    }
+}
+
+public enum CatalogLanguageVariants {
+    public typealias Variant = (language: CatalogLanguage, entry: CatalogEntry)
+
+    public static func variants(
+        audioId: Int?, cachedEntryLanguages: [CatalogEntry: CatalogLanguage]
+    ) -> [Variant] {
+        guard let audioId else { return [] }
+        var entries: [CatalogLanguage: CatalogEntry] = [:]
+        for (entry, language) in cachedEntryLanguages where entry.id == audioId {
+            guard entries.updateValue(entry, forKey: language) == nil else { return [] }
+        }
+        let live = CatalogLanguage.allCases.filter { $0.liveSupported }.compactMap { language in
+            entries[language].map { (language: language, entry: $0) }
+        }
+        return live.count >= 2 ? live : []
+    }
+
+    /// Match catalog filenames as well as the header ID. An adapted file has no header language,
+    /// and an unrelated local file with the same ID must never become a removal candidate.
+    public static func otherLanguageOnPen(
+        viewing entry: CatalogEntry,
+        cachedEntryLanguages: [CatalogEntry: CatalogLanguage],
+        penFiles: [SavedPenFile]
+    ) -> (language: CatalogLanguage?, file: SavedPenFile)? {
+        let variants = variants(audioId: entry.id, cachedEntryLanguages: cachedEntryLanguages)
+        let files = penFiles.filter { $0.id == entry.id }
+        guard variants.contains(where: { $0.entry == entry }),
+              files.count == 1, let file = files.first,
+              !entry.matchesTitleFile(name: file.name, audioId: file.id)
+        else { return nil }
+        let matches = variants.filter { $0.entry.matchesTitleFile(name: file.name, audioId: file.id) }
+        guard matches.count == 1, let match = matches.first else { return nil }
+        return (match.language, file)
     }
 }
 

@@ -146,6 +146,10 @@
 "help_privacy_body" = "Pas de compte ni de statistiques d’utilisation. Les noms des stylets, inventaires, sélections, téléchargements et sauvegardes sont stockés uniquement sur ce téléphone. L’application charge le catalogue public depuis tiptoi.graehlarts.com. Les couvertures et les fichiers audio proviennent directement de Ravensburger.";
 "help_privacy_title" = "Vos données restent sur ce téléphone";
 "help_setup_title" = "Configuration";
+"ios_audio_language" = "Langue audio";
+"ios_audio_language_collision" = "Ce stylet contient déjà un fichier portant cet identifiant audio. Vérifiez les fichiers du stylet avant d’installer cette langue.";
+"ios_audio_language_on_pen" = "Sur le stylet";
+"ios_audio_language_switched" = "La nouvelle langue audio a été installée et vérifiée. Une sauvegarde est enregistrée sur ce téléphone.";
 "ios_audio_retention" = "Conservation audio";
 "ios_backup_restore_confirm_title_1_s" = "Restaurer sur %1$@ ?";
 "ios_cancel_transfer" = "Annuler";
@@ -219,6 +223,9 @@
 "ios_sort" = "Trier";
 "ios_storage_cache_cleared" = "Cache des couvertures vidé.";
 "ios_storage_clear_cache" = "Vider le cache des couvertures";
+"ios_switch_audio_language" = "Changer la langue audio";
+"ios_switch_language_body_1_s_2_s_3_s" = "La langue audio actuelle sur %2$@ est %1$@. Le changement enregistre une sauvegarde vérifiée sur ce téléphone, retire l’ancien fichier du stylet, puis installe l’audio « %3$@ ».";
+"ios_switch_to_language_1_s" = "Passer à l’audio « %1$@ »";
 "ios_sync_review_title" = "Vérification de synchro";
 "ios_transfers_active" = "Transfert en cours";
 "ios_transfers_empty" = "Aucun transfert pour le moment.";

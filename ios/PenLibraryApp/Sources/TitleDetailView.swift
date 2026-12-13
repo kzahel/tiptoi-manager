@@ -4,6 +4,7 @@ import SwiftUI
 
 func titleDetailTransferHeading(action: TransferActionKind?, penName: String, l10n: L10n) -> String {
     switch action {
+    case .switchLanguage: return l10n.s("ios_switch_audio_language")
     case .remove: return l10n.f("ios_lib_removing_from_1_s", penName)
     case .restore: return l10n.f("ios_lib_restoring_to_1_s", penName)
     case .download: return l10n.s("ios_lib_downloading")
@@ -41,12 +42,21 @@ public struct TitleDetailView: View {
         let isDemo: Bool
     }
 
+    private struct PendingLanguageSwitch: Identifiable {
+        let id = UUID()
+        let option: TitleLanguageSwitch
+        let target: PenConfirmationTarget
+        let message: String
+    }
+
+    @State private var selectedVariant: TitleRoute?
     @State private var selectedEdition: BookInfo?
     @State private var showEditionsSheet = false
     @State private var showCoverPhotoSheet = false
     @State private var showFileDetailsSheet = false
     @State private var showPhoneCopiesSheet = false
     @State private var pendingRemoval: PendingTitleRemoval?
+    @State private var pendingSwitch: PendingLanguageSwitch?
 
     public init(route: TitleRoute) {
         self.route = route
@@ -61,7 +71,7 @@ public struct TitleDetailView: View {
         let palette = PenPalette.forScheme(colorScheme)
         let state = model.sessionState
         let livePen = state.viewedPen
-        let resolved = model.resolveTitleDetail(for: route)
+        let resolved = model.resolveTitleDetail(for: selectedVariant ?? route)
         let entry = resolved.entry
         let adaptLanguage = model.phoneState.adaptForeignLanguageAudio
         let canonicalFilename = resolved.canonicalFilename
@@ -94,6 +104,13 @@ public struct TitleDetailView: View {
             isTransferring: activeXfer != nil,
             penConnected: livePen != nil,
             hasOfflineBackup: backup != nil
+        )
+
+        let languageNote = titleDetailLanguageNote(
+            catalogLanguage: resolved.catalogLanguage,
+            penLanguage: livePen?.identity.language,
+            adaptForeignLanguageAudio: adaptLanguage,
+            l10n: l10n
         )
 
         ScrollView {
@@ -165,12 +182,11 @@ public struct TitleDetailView: View {
                     }
                 }
 
-                if let note = titleDetailLanguageNote(
-                    catalogLanguage: entry.flatMap { model.libraryState.entryLanguages[$0] },
-                    penLanguage: livePen?.identity.language,
-                    adaptForeignLanguageAudio: adaptLanguage,
-                    l10n: l10n
-                ) {
+                if resolved.languageVariants.count >= 2 {
+                    audioLanguagePicker(resolved, palette: palette)
+                }
+
+                if let note = languageNote {
                     Label(note, systemImage: adaptLanguage ? "info.circle" : "exclamationmark.triangle")
                         .font(.subheadline)
                         .foregroundStyle(adaptLanguage ? palette.onTertiaryContainer : palette.onSecondaryContainer)
@@ -183,23 +199,32 @@ public struct TitleDetailView: View {
                         .accessibilityIdentifier("titleDetail.languageNote")
                 }
 
-                // Primary Action Card (inline progress, install, queue, restore, or remove)
-                primaryActionSection(
-                    action: primaryAction,
-                    title: title,
-                    activeTransfer: activeXfer,
-                    entry: entry,
-                    livePen: livePen,
-                    livePenFile: livePenFile,
-                    backup: backup,
-                    isDownloaded: isDownloaded,
-                    removable: removable,
-                    fileSize: fileSize,
-                    palette: palette
-                )
+                if primaryAction != .transferring, let option = resolved.languageSwitch {
+                    switchLanguageCard(option, languageNote: languageNote, palette: palette)
+                } else if primaryAction != .transferring, resolved.hasLanguageCollision {
+                    Label(l10n.s("ios_audio_language_collision"), systemImage: "exclamationmark.triangle")
+                        .font(.subheadline)
+                        .foregroundStyle(palette.onSecondaryContainer)
+                        .padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(palette.secondaryContainer, in: RoundedRectangle(cornerRadius: 12))
+                } else {
+                    primaryActionSection(
+                        action: primaryAction,
+                        title: title,
+                        activeTransfer: activeXfer,
+                        entry: entry,
+                        livePen: livePen,
+                        livePenFile: livePenFile,
+                        backup: backup,
+                        isDownloaded: isDownloaded,
+                        removable: removable,
+                        fileSize: fileSize,
+                        palette: palette
+                    )
+                }
 
-                // Progressive Multi-Pen checkboxes (ONLY with 2+ known pens and catalog entry)
-                if showMultiPen, let entry {
+                if showMultiPen, let entry, !resolved.hasLanguageCollision {
                     multiPenSection(entry: entry, state: state, palette: palette)
                 }
 
@@ -249,7 +274,7 @@ public struct TitleDetailView: View {
         .background(palette.background)
         .navigationTitle(l10n.s("label_book_details"))
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
+        .task(id: canonicalFilename) {
             model.fetchPublisherDetailsIfNeeded(for: editions)
         }
         .sheet(isPresented: $showEditionsSheet) {
@@ -282,7 +307,8 @@ public struct TitleDetailView: View {
                 title: title,
                 entry: entry,
                 backup: backup,
-                isDownloaded: isDownloaded
+                isDownloaded: isDownloaded,
+                canRestoreToPen: !resolved.hasLanguageCollision
             )
         }
         .sheet(item: $pendingRemoval) { pending in
@@ -299,21 +325,102 @@ public struct TitleDetailView: View {
                 }
             }
         }
-        .onChange(of: model.sessionState.connectionEpoch) { _, _ in
-            if let pending = pendingRemoval, let target = pending.target, !model.isConfirmationTargetValid(target) {
-                pendingRemoval = nil
+        .sheet(item: $pendingSwitch) { pending in
+            let label = switchLanguageLabel(pending.option.newLanguage)
+            DestructiveConfirmSheet(
+                title: label,
+                message: pending.message,
+                confirmLabel: label,
+                confirmIdentifier: "titleDetail.confirmLanguageSwitch"
+            ) {
+                model.switchBookLanguage(pending.option, target: pending.target)
             }
         }
-        .onChange(of: model.sessionState.selectedProfileId) { _, _ in
-            if let pending = pendingRemoval, let target = pending.target, !model.isConfirmationTargetValid(target) {
-                pendingRemoval = nil
-            }
+        .onChange(of: model.sessionState.connectionEpoch) { _, _ in invalidatePenConfirmations() }
+        .onChange(of: model.sessionState.selectedProfileId) { _, _ in invalidatePenConfirmations() }
+        .onChange(of: model.sessionState.demoMode) { _, _ in invalidatePenConfirmations() }
+    }
+
+    private func invalidatePenConfirmations() {
+        if let target = pendingRemoval?.target, !model.isConfirmationTargetValid(target) {
+            pendingRemoval = nil
         }
-        .onChange(of: model.sessionState.demoMode) { _, _ in
-            if let pending = pendingRemoval, let target = pending.target, !model.isConfirmationTargetValid(target) {
-                pendingRemoval = nil
-            }
+        if let target = pendingSwitch?.target, !model.isConfirmationTargetValid(target) {
+            pendingSwitch = nil
         }
+    }
+
+    private func audioLanguagePicker(_ resolved: TitleDetailResolution, palette: PenPalette) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(l10n.s("ios_audio_language"))
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(palette.onSurface)
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(resolved.languageVariants, id: \.language) { variant in
+                        let selected = resolved.entry == variant.entry
+                        let installed = resolved.installedLanguages.contains(variant.language)
+                        Button {
+                            guard !selected else { return }
+                            selectedEdition = nil
+                            selectedVariant = TitleRoute(
+                                filename: variant.entry.filename, audioId: variant.entry.id, catalogEntry: variant.entry
+                            )
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text(variant.language.rawValue)
+                                if installed { Image(systemName: "checkmark") }
+                            }
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(selected ? palette.onPrimaryContainer : palette.onSurfaceVariant)
+                            .padding(.horizontal, 10)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .background(selected ? palette.primaryContainer : palette.surfaceContainerLow, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(l10n.catalogLanguageName(variant.language))
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .accessibilityValue(installed ? l10n.s("ios_audio_language_on_pen") : "")
+                        .accessibilityIdentifier("titleDetail.audioLanguage.\(variant.language.rawValue)")
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    private func switchLanguageLabel(_ language: CatalogLanguage) -> String {
+        l10n.f("ios_switch_to_language_1_s", l10n.catalogLanguageName(language))
+    }
+
+    private func switchLanguageCard(_ option: TitleLanguageSwitch, languageNote: String?, palette: PenPalette) -> some View {
+        let key = "ios_switch_language_body_1_s_2_s_3_s"
+        let oldLanguage = l10n.catalogLanguageName(option.oldLanguage)
+        let newLanguage = l10n.catalogLanguageName(option.newLanguage)
+        let penName = model.displayName(for: model.sessionState.viewedProfile)
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(l10n.f(key, oldLanguage, penName, newLanguage))
+                .font(.subheadline)
+                .foregroundStyle(palette.onSurfaceVariant)
+            Button {
+                guard let target = model.capturePenTarget() else { return }
+                let body = l10n.f(key, oldLanguage, target.profileDisplayName, newLanguage)
+                let message = [body, languageNote].compactMap { $0 }.joined(separator: "\n\n")
+                pendingSwitch = PendingLanguageSwitch(option: option, target: target, message: message)
+            } label: {
+                Label(switchLanguageLabel(option.newLanguage), systemImage: "arrow.left.arrow.right")
+                    .fontWeight(.semibold)
+                    .foregroundStyle(palette.onPrimary)
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(palette.primary)
+            .controlSize(.large)
+            .accessibilityIdentifier("titleDetail.switchLanguageButton")
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(palette.surfaceContainerLow, in: RoundedRectangle(cornerRadius: 14))
     }
 
     // MARK: - Primary Action Section
@@ -815,6 +922,7 @@ private struct PhoneCopiesSheet: View {
     let entry: CatalogEntry?
     let backup: RemovalBackup?
     let isDownloaded: Bool
+    let canRestoreToPen: Bool
 
     @State private var confirmDeleteDownload = false
     @State private var confirmDeleteBackups = false
@@ -842,7 +950,7 @@ private struct PhoneCopiesSheet: View {
                     Section(l10n.s("lib_backup_copy")) {
                         Text(l10n.f("lib_backup_saved_1_s_2_s", l10n.formatDate(backup.savedAt), l10n.formatBytes(backup.size)))
                             .font(.subheadline)
-                        if model.sessionState.writablePen != nil {
+                        if canRestoreToPen, model.sessionState.writablePen != nil {
                             Button(l10n.s("lib_restore_offline")) {
                                 if let target = model.capturePenTarget() {
                                     model.restoreBackup(backup, target: target)

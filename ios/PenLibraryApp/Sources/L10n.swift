@@ -212,6 +212,7 @@ public struct L10n: @unchecked Sendable {
         switch kind {
         case .download: return s("task_download")
         case .install: return s("task_install")
+        case .switchLanguage: return s("ios_switch_audio_language")
         case .sync: return s("task_sync")
         case .remove: return s("task_remove")
         case .restore: return s("task_restore")
@@ -357,6 +358,8 @@ public struct L10n: @unchecked Sendable {
             return s("msg_removing_from_pen")
         case .savedOffline:
             return f("msg_saved_offline_1_s_size_product_id_and_checksum_verified", info.detail ?? "")
+        case .switchedLanguage:
+            return s("ios_audio_language_switched")
         case .installedVerified:
             return f("msg_installed_and_read_back_verified_1_s_unplug_and_tap_the_book_to_chec", info.detail ?? "")
         case .installedTemporaryDeleted:

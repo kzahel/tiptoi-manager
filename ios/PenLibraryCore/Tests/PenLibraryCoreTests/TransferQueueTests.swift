@@ -430,6 +430,177 @@ struct TransferQueueTests {
         }
     }
 
+    private struct LanguageSwitchFixture {
+        let stack: AppStack
+        let oldBytes: Data
+        let newBytes: Data
+        let oldFile: PenVolumeFile
+        let newEntry: CatalogEntry
+        let approved: PenVolumeSnapshot
+        let profileId: String
+        let connectionEpoch: UInt64
+
+        func switchLanguage() throws {
+            try stack.waitUntilIdle {
+                _ = try stack.coordinator.switchBookLanguage(
+                    oldFile: oldFile, newEntry: newEntry, expectedProfileId: profileId,
+                    approved: approved, expectedConnectionEpoch: connectionEpoch
+                )
+            }
+        }
+    }
+
+    private func makeLanguageSwitch(retention: AudioRetention = .transferOnly) throws -> LanguageSwitchFixture {
+        let stack = try AppStack(retention: retention)
+        let oldBytes = InMemoryPenVolume.gme(productId: 248, size: 100_000, payload: 21, language: "GERMAN")
+        let newBytes = InMemoryPenVolume.gme(productId: 248, size: 70_000, payload: 42, language: "FRENCH")
+        stack.transport.setPayload(
+            hostedCatalog(.de, filename: "Jahreszeiten.gme", size: oldBytes.count), for: PublisherUrls.catalogIndexUrl(for: .de)
+        )
+        stack.transport.setPayload(
+            hostedCatalog(.fr, filename: "Saisons.gme", size: newBytes.count), for: PublisherUrls.catalogIndexUrl(for: .fr)
+        )
+        _ = try stack.library.refresh()
+        let newEntry = try #require(stack.library.cachedCatalog.first { $0.filename == "Saisons.gme" })
+        stack.pen.put(name: "Jahreszeiten.gme", bytes: oldBytes)
+        try stack.session.record(snapshot: stack.storage.scanPen(treeId: "tree"), select: true)
+        let state = stack.session.state.value
+        let approved = try #require(state.writablePen)
+        return try LanguageSwitchFixture(
+            stack: stack, oldBytes: oldBytes, newBytes: newBytes, oldFile: #require(approved.files.first),
+            newEntry: newEntry, approved: approved, profileId: #require(state.selectedProfileId),
+            connectionEpoch: state.connectionEpoch
+        )
+    }
+
+    @Test(arguments: [false, true])
+    func switchLanguageDoesNotTouchPenWhenDownloadOrVerificationFails(corrupt: Bool) throws {
+        let fixture = try makeLanguageSwitch()
+        let stack = fixture.stack
+        defer { stack.cleanup() }
+
+        if corrupt {
+            var invalid = fixture.newBytes
+            invalid[invalid.count - 1] ^= 0xff
+            stack.transport.setPayload(invalid, for: fixture.newEntry.url)
+        }
+        try fixture.switchLanguage()
+        #expect(stack.queue.state.value.recent.first?.state == .failed)
+        #expect(stack.transport.state.withLock { $0.downloadRequests } == [fixture.newEntry.url])
+        #expect(stack.pen.bytes(named: fixture.oldFile.name) == fixture.oldBytes)
+        #expect(stack.volume.deleteRequests.isEmpty)
+        #expect(stack.volume.created.isEmpty)
+        #expect(stack.phone.backups.all.isEmpty)
+        #expect(try stack.phone.phoneAudio.usage().temporary == 0)
+    }
+
+    @Test(arguments: [false, true])
+    func switchLanguageChecksSpaceAndAnUnrelatedDestinationAgainAfterDownload(collision: Bool) throws {
+        let fixture = try makeLanguageSwitch()
+        let stack = fixture.stack
+        defer { stack.cleanup() }
+        stack.transport.setPayload(fixture.newBytes, for: fixture.newEntry.url)
+        let unrelated = InMemoryPenVolume.gme(productId: 701, size: 128)
+        let destination = fixture.newEntry.filename.uppercased()
+        let insufficientFree = BookActions.defaultSpaceMargin + fixture.newEntry.size - fixture.oldFile.size - 1
+        let pen = stack.pen
+        stack.transport.state.withLock { state in
+            state.chunkHook = { _ in
+                if collision {
+                    pen.put(name: destination, bytes: unrelated)
+                } else {
+                    pen.freeBytes = insufficientFree
+                }
+            }
+        }
+        try fixture.switchLanguage()
+        #expect(stack.queue.state.value.recent.first?.state == .failed)
+        #expect(stack.pen.bytes(named: fixture.oldFile.name) == fixture.oldBytes)
+        #expect(stack.pen.bytes(named: destination) == (collision ? unrelated : nil))
+        #expect(stack.volume.deleteRequests.isEmpty)
+        #expect(stack.volume.created.isEmpty)
+        #expect(stack.phone.backups.all.isEmpty)
+        #expect(try stack.phone.phoneAudio.usage().temporary == 0)
+    }
+
+    @Test(arguments: [AudioRetention.transferOnly, .keep])
+    func switchLanguageBacksUpBeforeDeletionAndReadBackVerifiesAdaptedInstall(retention: AudioRetention) throws {
+        let fixture = try makeLanguageSwitch(retention: retention)
+        let stack = fixture.stack
+        defer { stack.cleanup() }
+        if retention == .keep {
+            try fixture.newBytes.write(to: stack.phone.cacheURL(for: fixture.newEntry))
+        } else {
+            stack.transport.setPayload(fixture.newBytes, for: fixture.newEntry.url)
+        }
+        let backupRoot = stack.phone.backups.directory
+        let oldHash = GmeFormat.sha256Hex(fixture.oldBytes)
+        let oldDocId = fixture.oldFile.docId
+        let volume = stack.volume
+        let pen = stack.pen
+        let reserve = BookActions.defaultSpaceMargin
+        let newSize = fixture.newEntry.size
+        let freeBeforeRemoval = reserve - 1
+        // The new file only fits once the old file has been removed.
+        pen.freeBytes = freeBeforeRemoval
+        volume.beforeDelete = { [weak volume] id in
+            #expect(id == oldDocId)
+            #expect(volume?.created.isEmpty == true)
+            #expect(volume?.readBackNoCacheCalls == 1)
+            let backups = RemovalBackups(directory: backupRoot)
+            backups.load()
+            let backup = try #require(backups.all.first)
+            #expect(backup.sha256 == oldHash)
+            #expect(try GmeFormat.sha256Hex(Data(contentsOf: backup.file)) == oldHash)
+        }
+        let oldSize = fixture.oldFile.size
+        volume.afterDelete = { _ in pen.freeBytes = freeBeforeRemoval + oldSize }
+
+        try fixture.switchLanguage()
+        #expect(stack.queue.state.value.recent.first?.state == .completed)
+        #expect(stack.queue.state.value.recent.first?.stageInfo?.code == .switchedLanguage)
+        #expect(volume.created.count == 1)
+        #expect(volume.created.first?.name.hasPrefix(".tiptoi-manager-") == true)
+        #expect(volume.readBackNoCacheCalls == 2)
+        #expect(volume.renameRequests == [fixture.newEntry.filename])
+        #expect(pen.bytes(named: fixture.oldFile.name) == nil)
+        let installed = try #require(pen.bytes(named: fixture.newEntry.filename))
+        #expect(installed == InMemoryPenVolume.gme(productId: 248, size: Int(newSize), payload: 42))
+        let scanned = try #require(stack.session.state.value.viewedPen?.files.first)
+        #expect(scanned.name == fixture.newEntry.filename)
+        #expect(scanned.language == nil)
+        #expect(stack.phone.backups.all.first?.sha256 == oldHash)
+        #expect(try stack.phone.phoneAudio.usage().temporary == 0)
+        if retention == .keep {
+            #expect(stack.transport.state.withLock { $0.downloadRequests.isEmpty })
+            #expect(try Data(contentsOf: stack.phone.cacheURL(for: fixture.newEntry)) == fixture.newBytes)
+        } else {
+            #expect(!stack.phone.isCached(fixture.newEntry))
+        }
+    }
+
+    @Test func switchLanguagePreservesBackupWhenAdaptedReadBackFails() throws {
+        let fixture = try makeLanguageSwitch()
+        let stack = fixture.stack
+        defer { stack.cleanup() }
+        stack.transport.setPayload(fixture.newBytes, for: fixture.newEntry.url)
+        stack.volume.afterWrite = { bytes in
+            var corrupt = bytes
+            corrupt[corrupt.count - 1] ^= 0xff
+            return corrupt
+        }
+
+        try fixture.switchLanguage()
+        #expect(stack.queue.state.value.recent.first?.state == .failed)
+        #expect(stack.volume.readBackNoCacheCalls == 2)
+        #expect(stack.volume.renameRequests.isEmpty)
+        #expect(stack.pen.bytes(named: fixture.newEntry.filename) == nil)
+        #expect(stack.session.state.value.viewedPen?.files.isEmpty == true)
+        let backup = try #require(stack.phone.backups.all.first)
+        #expect(try Data(contentsOf: backup.file) == fixture.oldBytes)
+        #expect(try stack.phone.phoneAudio.usage().temporary == 0)
+    }
+
     @Test(arguments: [true, false])
     func installsCachedForeignAudioAccordingToAdaptationPreference(enabled: Bool) throws {
         let stack = try AppStack(retention: .keep)
@@ -1004,13 +1175,13 @@ struct TransferQueueTests {
         #expect(!overrides.hasOverride(for: "my_custom.gme"))
     }
 
-    private func hostedCatalog(_ language: CatalogLanguage, filename: String) -> Data {
+    private func hostedCatalog(_ language: CatalogLanguage, filename: String, size: Int = 64) -> Data {
         Data("""
         {
           "schemaVersion": 1, "locale": "\(language.code)",
           "files": [
             {"audioId": 248, "filename": "\(filename)", "version": "1",
-              "url": "https://files.tiptoi.ravensburger.cloud/applications/\(filename)", "sizeBytes": 64}
+              "url": "https://files.tiptoi.ravensburger.cloud/applications/\(filename)", "sizeBytes": \(size)}
           ],
           "products": [
             {"article": "49230", "title": "\(language.code)", "files": [{"filename": "\(filename)"}]}
@@ -1033,6 +1204,9 @@ struct TransferQueueTests {
         let validatorFile = root.appendingPathComponent("catalog-v1-meta-fr_FR.json")
 
         try MockURLProtocol.withMockHandler({ request in
+            guard request.url?.absoluteString == url else {
+                return (HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!, Data())
+            }
             let unchanged = request.value(forHTTPHeaderField: "If-None-Match") == etag
             let headers = unchanged ? [:] : ["ETag": etag, "Last-Modified": lastModified]
             let response = HTTPURLResponse(
@@ -1040,6 +1214,9 @@ struct TransferQueueTests {
             )!
             return (response, unchanged ? Data() : bytes)
         }) { config in
+            func frenchRequests() -> [URLRequest] {
+                MockURLProtocol.observedRequests.filter { $0.url?.absoluteString == url }
+            }
             let transport: any HttpTransport = SecureHttpTransport(configuration: config)
             func makeLibrary() -> LibraryStore {
                 LibraryStore(
@@ -1068,30 +1245,30 @@ struct TransferQueueTests {
             #expect(saved["lastModified"] as? String == lastModified)
             #expect(saved["sha256"] as? String == GmeFormat.sha256Hex(bytes))
             #expect(saved["checkedAtMs"] as? Int64 == initialTime)
-            #expect(MockURLProtocol.observedRequests.count == 1)
-            #expect(MockURLProtocol.observedRequests[0].value(forHTTPHeaderField: "If-None-Match") == nil)
+            #expect(frenchRequests().count == 1)
+            #expect(frenchRequests()[0].value(forHTTPHeaderField: "If-None-Match") == nil)
 
             let restarted = makeLibrary()
             restarted.load(languages: [.fr])
             #expect(restarted.catalog == [initial])
             #expect(restarted.book(filename: initial.filename, id: initial.id)?.title == "fr_FR")
-            #expect(MockURLProtocol.observedRequests.count == 1)
+            #expect(frenchRequests().count == 1)
 
             now.withLock { $0 = initialTime + ttl - 1 }
             #expect(try restarted.refreshIfStale().unavailable.isEmpty)
-            #expect(MockURLProtocol.observedRequests.count == 1)
+            #expect(frenchRequests().count == 1)
             now.withLock { $0 = initialTime + ttl + 1 }
             #expect(try restarted.refreshIfStale().unavailable.isEmpty)
-            #expect(MockURLProtocol.observedRequests.count == 2)
+            #expect(frenchRequests().count == 2)
             #expect(try validator()["checkedAtMs"] as? Int64 == initialTime + ttl + 1)
             #expect(try Data(contentsOf: file) == bytes)
 
             now.withLock { $0 = initialTime + ttl + 2 }
             #expect(try restarted.refresh(languages: [.fr], force: true).unavailable.isEmpty)
-            #expect(MockURLProtocol.observedRequests.count == 3)
+            #expect(frenchRequests().count == 3)
             #expect(try validator()["checkedAtMs"] as? Int64 == initialTime + ttl + 2)
             #expect(try Data(contentsOf: file) == bytes)
-            for request in MockURLProtocol.observedRequests.dropFirst() {
+            for request in frenchRequests().dropFirst() {
                 #expect(request.url?.absoluteString == url)
                 #expect(request.value(forHTTPHeaderField: "If-None-Match") == etag)
                 #expect(request.value(forHTTPHeaderField: "If-Modified-Since") == lastModified)
@@ -1100,9 +1277,9 @@ struct TransferQueueTests {
             // A changed payload on disk invalidates both validators for a forced request.
             try Data("changed bytes".utf8).write(to: file)
             #expect(try restarted.refresh(force: true).unavailable.isEmpty)
-            #expect(MockURLProtocol.observedRequests.count == 4)
-            #expect(MockURLProtocol.observedRequests.last?.value(forHTTPHeaderField: "If-None-Match") == nil)
-            #expect(MockURLProtocol.observedRequests.last?.value(forHTTPHeaderField: "If-Modified-Since") == nil)
+            #expect(frenchRequests().count == 4)
+            #expect(frenchRequests().last?.value(forHTTPHeaderField: "If-None-Match") == nil)
+            #expect(frenchRequests().last?.value(forHTTPHeaderField: "If-Modified-Since") == nil)
             #expect(try Data(contentsOf: file) == bytes)
         }
     }
@@ -1170,7 +1347,8 @@ struct TransferQueueTests {
         #expect(try Data(contentsOf: root.appendingPathComponent("catalog.csv")) == csv)
         #expect(try Data(contentsOf: metadataDirectory.appendingPathComponent("catalog.json")) == direct)
         #expect(transport.state.withLock { $0.downloadRequests } == [Catalog.url, Catalog.url])
-        #expect(transport.state.withLock { $0.conditionalRequests.map(\.url) } ==
+        #expect(transport.state.withLock { $0.conditionalRequests.map(\.url) }
+            .filter { $0 == hostedUrl || $0 == PublisherUrls.catalog } ==
             [hostedUrl, hostedUrl, PublisherUrls.catalog, hostedUrl, PublisherUrls.catalog])
 
         let offline = StubHttpTransport()
@@ -1182,10 +1360,10 @@ struct TransferQueueTests {
         #expect(restarted.catalog == library.catalog)
         #expect(restarted.book(filename: "Seasons.gme", id: 248)?.title == "Jahreszeiten")
         #expect(try restarted.refreshIfStale().unavailable.isEmpty)
-        #expect(offline.state.withLock { $0.conditionalRequests.isEmpty && $0.downloadRequests.isEmpty })
+        #expect(offline.state.withLock { $0.conditionalRequests.allSatisfy { $0.url != hostedUrl } && $0.downloadRequests.isEmpty })
     }
 
-    @Test func backgroundChecksStaySilentAndUseOnlyTheirStillActiveLanguages() throws {
+    @Test func backgroundChecksStaySilentAndSkipUnrequestedActiveLanguages() throws {
         let root = try makeTempDir("hosted-catalog-silent")
         defer { try? FileManager.default.removeItem(at: root) }
         let french = PublisherUrls.catalogIndexUrl(for: .fr)
@@ -1209,12 +1387,15 @@ struct TransferQueueTests {
         #expect(try library.refreshIfStale(languages: [.fr]) == CatalogRefresh(refreshed: [], unavailable: []))
         library.setDemo(true)
         #expect(try library.refreshIfStale() == CatalogRefresh(refreshed: [], unavailable: []))
-        #expect(transport.state.withLock { $0.conditionalRequests.map(\.url) } == [french])
+        let requests = transport.state.withLock { $0.conditionalRequests.map(\.url) }
+        #expect(requests == [french, PublisherUrls.catalogIndexUrl(for: .de),
+                             PublisherUrls.catalogIndexUrl(for: .nl), PublisherUrls.catalogIndexUrl(for: .ru)] +
+                CatalogLanguage.allCases.filter { $0 != .it }.map(PublisherUrls.catalogIndexUrl(for:)))
 
         library.setDemo(false)
         #expect(try library.refresh(force: true).unavailable == [.it])
         #expect(library.state.value.unavailableCatalogs == [.it])
-        #expect(transport.state.withLock { $0.conditionalRequests.map(\.url) } == [french, italian])
+        #expect(transport.state.withLock { $0.conditionalRequests.map(\.url) }.dropFirst(requests.count).first == italian)
     }
 
     @Test func hostedCatalogRejectsRedirectToAnotherLocale() throws {
@@ -1223,8 +1404,10 @@ struct TransferQueueTests {
         let french = PublisherUrls.catalogIndexUrl(for: .fr)
         let dutch = PublisherUrls.catalogIndexUrl(for: .nl)
         try MockURLProtocol.withMockHandler({ request in
+            let isFrench = request.url?.absoluteString == french
             let response = HTTPURLResponse(
-                url: request.url!, statusCode: 302, httpVersion: "HTTP/1.1", headerFields: ["Location": dutch]
+                url: request.url!, statusCode: isFrench ? 302 : 404, httpVersion: "HTTP/1.1",
+                headerFields: isFrench ? ["Location": dutch] : nil
             )!
             return (response, Data())
         }) { config in
@@ -1237,37 +1420,76 @@ struct TransferQueueTests {
             let unavailable = try library.refresh(languages: [.fr]).unavailable
             #expect(unavailable == [.fr])
             #expect(library.catalog.isEmpty)
-            #expect(MockURLProtocol.observedRequests.compactMap { $0.url?.absoluteString } == [french])
+            let requests = MockURLProtocol.observedRequests.compactMap { $0.url?.absoluteString }
+            #expect(requests == [french] + CatalogLanguage.allCases.filter { $0 != .fr }.map(PublisherUrls.catalogIndexUrl(for:)))
         }
     }
 
-    @Test func inactiveLocaleSupportsPenMatchingWhileActiveCatalogResolvesTaps() throws {
+    @Test func inactiveCatalogWarmsAndRevalidatesWithoutChangingBrowsingOrTapResolution() throws {
         let root = try makeTempDir("hosted-catalog-cross-locale")
         defer { try? FileManager.default.removeItem(at: root) }
-        let transport = StubHttpTransport()
-        transport.setPayload(hostedCatalog(.fr, filename: "Saisons.gme"), for: PublisherUrls.catalogIndexUrl(for: .fr))
-        transport.setPayload(hostedCatalog(.nl, filename: "Seizoenen.gme"), for: PublisherUrls.catalogIndexUrl(for: .nl))
-        let library = LibraryStore(
-            directory: root, metadata: BookMetadataStore(directory: root.appendingPathComponent("book-metadata"), transport: transport),
-            transport: transport
-        )
+        let french = PublisherUrls.catalogIndexUrl(for: .fr)
+        let dutch = PublisherUrls.catalogIndexUrl(for: .nl)
+        let frenchBytes = hostedCatalog(.fr, filename: "Saisons.gme")
+        let dutchBytes = hostedCatalog(.nl, filename: "Seizoenen.gme")
+        let etag = #"W/"french""#
+        let now = LockedBox<Int64>(1_700_000_000_000)
+        try MockURLProtocol.withMockHandler({ request in
+            let url = request.url!
+            let status: Int
+            let data: Data
+            let headers: [String: String]
+            switch url.absoluteString {
+            case french:
+                let revalidating = request.value(forHTTPHeaderField: "If-None-Match") == etag
+                status = revalidating ? 304 : 200
+                data = revalidating ? Data() : frenchBytes
+                headers = ["ETag": etag]
+            case dutch:
+                status = 200
+                data = dutchBytes
+                headers = [:]
+            default:
+                status = 503
+                data = Data()
+                headers = [:]
+            }
+            return (HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: headers)!, data)
+        }) { config in
+            let transport = SecureHttpTransport(configuration: config)
+            let library = LibraryStore(
+                directory: root,
+                metadata: BookMetadataStore(directory: root.appendingPathComponent("book-metadata"), transport: transport),
+                transport: transport, nowMs: { now.withLock { $0 } }
+            )
+            library.load(languages: [.nl])
+            #expect(try library.refresh() == CatalogRefresh(refreshed: [.nl], unavailable: []))
+            #expect(library.state.value.activeLanguages == [.nl])
+            #expect(library.state.value.unavailableCatalogs.isEmpty)
+            let active = try #require(library.catalog.first)
+            let inactive = try #require(library.catalogEntry(filename: "SAISONS.GME", id: 248))
+            #expect(library.catalog == [active])
+            #expect(library.state.value.entryLanguages == [active: .nl])
+            #expect(library.state.value.cachedEntryLanguages == [active: .nl, inactive: .fr])
+            #expect(library.cachedCatalog == [inactive, active])
+            #expect(library.book(filename: inactive.filename, id: 248)?.title == "fr_FR")
+            #expect(resolveTapRequests(audioIds: [248], catalog: library.catalog, installedFiles: []) ==
+                [.ready(audioId: 248, entry: active)])
+            let requestOrder = MockURLProtocol.observedRequests.compactMap { $0.url?.absoluteString }
+            #expect(requestOrder == [dutch] + CatalogLanguage.allCases.filter { $0 != .nl }.map(PublisherUrls.catalogIndexUrl(for:)))
 
-        library.setActiveLanguages([.fr, .nl])
-        #expect(try library.refreshIfStale(languages: [.fr, .nl]).unavailable.isEmpty)
-        #expect(library.catalog.map(\.filename) == ["Saisons.gme", "Seizoenen.gme"])
-        #expect(library.catalog.compactMap(library.entryLanguage) == [.fr, .nl])
-        library.setActiveLanguages([.nl])
-        #expect(library.state.value.activeLanguages == [.nl])
-        let dutch = try #require(library.catalog.first)
-        #expect(library.catalog == [dutch])
-        #expect(library.entryLanguage(dutch) == .nl)
-        let french = try #require(library.catalogEntry(filename: "SAISONS.GME", id: 248))
-        #expect(library.catalogEntry(filename: french.filename, id: 249) == nil)
-        #expect(library.book(filename: french.filename, id: 248)?.title == "fr_FR")
-        #expect(resolveTapRequests(audioIds: [248], catalog: library.catalog, installedFiles: []) ==
-            [.ready(audioId: 248, entry: dutch)])
-        #expect(try library.refreshIfStale().unavailable.isEmpty)
-        #expect(transport.state.withLock { $0.conditionalRequests.count } == 2)
+            library.load(languages: [.nl])
+            #expect(library.state.value.cachedEntryLanguages == [active: .nl, inactive: .fr])
+            #expect(try library.refreshIfStale().unavailable.isEmpty)
+            #expect(MockURLProtocol.observedRequests.filter { $0.url?.absoluteString == french }.count == 1)
+            now.withLock { $0 += LibraryStore.catalogTTL }
+            #expect(try library.refreshIfStale() == CatalogRefresh(refreshed: [.nl], unavailable: []))
+            let frenchRequests = MockURLProtocol.observedRequests.filter { $0.url?.absoluteString == french }
+            #expect(frenchRequests.count == 2)
+            #expect(frenchRequests.last?.value(forHTTPHeaderField: "If-None-Match") == etag)
+            #expect(library.state.value.unavailableCatalogs.isEmpty)
+            #expect(library.state.value.cachedEntryLanguages == [active: .nl, inactive: .fr])
+        }
     }
 
     @Test func libraryStoreRefreshesCsvAndCatalogAndEnforcesPageFreshness() throws {
