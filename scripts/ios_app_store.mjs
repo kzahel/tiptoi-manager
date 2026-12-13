@@ -14,7 +14,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
 }
 const requestSignal = milliseconds => AbortSignal.any([cancellation.signal, AbortSignal.timeout(milliseconds)]);
 const pause = milliseconds => delay(milliseconds, undefined, { signal: cancellation.signal });
-const BUNDLE_ID = "io.github.kzahel.tiptoimanager";
+const BUNDLE_ID = "com.graehlarts.penlibrary";
 const APP_NAME = "Pen Library for tiptoi";
 const ASC = "https://api.appstoreconnect.apple.com";
 const LOCALES = ["en-US", "de-DE", "fr-FR", "it", "nl-NL", "ru"];

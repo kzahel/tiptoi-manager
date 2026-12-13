@@ -231,7 +231,9 @@ read-only with hashed serial profiles only.
 
 ## App Store distribution
 
-The public iOS release version and build are set in
+The public iOS release uses the explicit Universal bundle ID
+`com.graehlarts.penlibrary`. Android uses `io.github.kzahel.tiptoimanager`.
+The iOS identifier, release version, and build are set in
 [`ios/project.yml`](../../ios/project.yml). XcodeGen includes
 [`PrivacyInfo.xcprivacy`](../../ios/PenLibraryApp/Resources/PrivacyInfo.xcprivacy)
 as an app resource. It declares no tracking or data collection and lists the
@@ -241,7 +243,7 @@ Help & about links to the privacy policy, setup guide, and source code.
 [`store/ios/`](../../store/ios/README.md) contains the six localized listings,
 App Review walkthrough, and release notes. Use
 [`scripts/check_ios_store.py`](../../scripts/check_ios_store.py) to validate
-metadata, the manifest, icon, and screenshot formats offline.
+the bundle IDs, metadata, manifest, app icon, and screenshot formats offline.
 [`scripts/ios_screenshots.py`](../../scripts/ios_screenshots.py) captures the
 USB-C setup guide and the read-only demo on disposable 6.9-inch iPhone and
 13-inch iPad simulators. Generated screenshots use the sample library’s

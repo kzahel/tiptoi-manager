@@ -5,6 +5,7 @@ import argparse
 import json
 from pathlib import Path
 import plistlib
+import re
 import struct
 import sys
 from urllib.parse import urlsplit
@@ -12,6 +13,8 @@ from xml.parsers.expat import ExpatError
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
+BUNDLE_ID = "com.graehlarts.penlibrary"
+PROJECT_SPEC = Path("ios/project.yml")
 LOCALES = ("en-US", "de-DE", "fr-FR", "it", "nl-NL", "ru")
 LIMITS = {
     "name": 30, "subtitle": 30, "promotionalText": 170,
@@ -41,6 +44,16 @@ def https_url(value):
         return url.scheme == "https" and bool(url.hostname) and url.username is None
     except ValueError:
         return False
+
+
+def validate_project_bundle_ids(path):
+    spec = path.read_text(encoding="utf-8")
+    # The project declares these as literal settings for the app and its two test targets.
+    identifiers = re.findall(r"^[ \t]+PRODUCT_BUNDLE_IDENTIFIER:[ \t]*([^#\r\n]+)", spec, re.MULTILINE)
+    actual = sorted(value.strip(" \t\"'") for value in identifiers)
+    expected = [BUNDLE_ID, f"{BUNDLE_ID}.tests", f"{BUNDLE_ID}.uitests"]
+    if actual != expected:
+        raise ValueError(f"expected bundle identifiers {', '.join(expected)}")
 
 
 def validate_listing(path, locale):
@@ -136,6 +149,7 @@ def check_store(root, *, require_screenshots=False):
         raise ValueError(f"unexpected locale files: {', '.join(sorted(extras))}")
     checks = [(store / f"{locale}.json", validate_listing, locale) for locale in LOCALES]
     checks += [
+        (root / PROJECT_SPEC, validate_project_bundle_ids),
         (store / "app-review-notes.txt", validate_review_notes),
         (root / PRIVACY, validate_privacy),
         (root / ICON, validate_png, {(1024, 1024)}),
@@ -175,7 +189,7 @@ def main():
     except ValueError as exc:
         print(f"iOS store validation failed: {exc}", file=sys.stderr)
         return 1
-    print(f"iOS store OK: {len(LOCALES)} locales, review notes, privacy manifest, app icon, {count} screenshots")
+    print(f"iOS store OK: {BUNDLE_ID}, {len(LOCALES)} locales, review notes, privacy manifest, app icon, {count} screenshots")
     return 0
 
 

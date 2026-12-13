@@ -68,7 +68,7 @@ jobs:
               info = plistlib.load(file)
           with (app / "PrivacyInfo.xcprivacy").open("rb") as file:
               privacy = plistlib.load(file)
-          assert info["CFBundleIdentifier"] == "io.github.kzahel.tiptoimanager"
+          assert info["CFBundleIdentifier"] == "com.graehlarts.penlibrary"
           assert info["ITSAppUsesNonExemptEncryption"] is False
           assert privacy["NSPrivacyTracking"] is False
           assert privacy["NSPrivacyCollectedDataTypes"] == []

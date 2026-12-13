@@ -9,8 +9,8 @@ import unittest
 import zlib
 
 from check_ios_store import (
-    DISPLAY_SIZES, ICON, LIMITS, LOCALES, PNG_SIGNATURE, PRIVACY, ROOT,
-    check_store, validate_listing, validate_png, validate_privacy, validate_review_notes,
+    BUNDLE_ID, DISPLAY_SIZES, ICON, LIMITS, LOCALES, PNG_SIGNATURE, PRIVACY, PROJECT_SPEC, ROOT,
+    check_store, validate_listing, validate_png, validate_privacy, validate_project_bundle_ids, validate_review_notes,
 )
 
 
@@ -131,13 +131,25 @@ class IOSStoreValidationTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     validate_png(self.path, {size})
 
+    def test_project_rejects_incorrect_app_and_test_bundle_ids(self):
+        spec = (ROOT / PROJECT_SPEC).read_text(encoding="utf-8")
+        for suffix in ("", ".tests", ".uitests"):
+            with self.subTest(suffix=suffix):
+                changed = spec.replace(
+                    f"PRODUCT_BUNDLE_IDENTIFIER: {BUNDLE_ID}{suffix}\n",
+                    f"PRODUCT_BUNDLE_IDENTIFIER: com.example.other{suffix}\n",
+                )
+                self.path.write_text(changed, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "bundle identifiers"):
+                    validate_project_bundle_ids(self.path)
+
     def test_repository_and_screenshot_tree(self):
         self.assertGreaterEqual(check_store(ROOT), 0)
         store = self.root / "store/ios"
         store.mkdir(parents=True)
         for name in ("app-review-notes.txt", *(f"{locale}.json" for locale in LOCALES)):
             shutil.copy(ROOT / "store/ios" / name, store)
-        for path in (PRIVACY, ICON):
+        for path in (PROJECT_SPEC, PRIVACY, ICON):
             (self.root / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / path, self.root / path)
         self.assertEqual(check_store(self.root), 0)

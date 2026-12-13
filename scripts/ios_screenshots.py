@@ -14,7 +14,7 @@ import subprocess
 import sys
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
-from check_ios_store import DISPLAY_SIZES, LOCALES, ROOT, check_store, validate_png
+from check_ios_store import BUNDLE_ID, DISPLAY_SIZES, LOCALES, ROOT, check_store, validate_png
 
 PROJECT = ROOT / "ios/PenLibraryApp.xcodeproj"
 DEVICES = {
@@ -86,7 +86,12 @@ def simulator(display, runtime):
 def build_tests(derived, udid):
     run("xcodebuild", "-quiet", "-project", PROJECT, "-scheme", "PenLibraryApp",
         "-destination", f"id={udid}", "-derivedDataPath", derived, "build-for-testing")
-    configs = list((derived / "Build/Products").glob("*.xctestrun"))
+    products = derived / "Build/Products"
+    info = products / "Debug-iphonesimulator/PenLibraryApp.app/Info.plist"
+    bundle_id = plistlib.loads(info.read_bytes()).get("CFBundleIdentifier")
+    if bundle_id != BUNDLE_ID:
+        raise ValueError(f"Expected screenshot app {BUNDLE_ID}, got {bundle_id!r}")
+    configs = list(products.glob("*.xctestrun"))
     if len(configs) != 1:
         raise ValueError("Expected exactly one generated .xctestrun file")
     return configs[0]

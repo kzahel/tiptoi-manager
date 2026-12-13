@@ -35,8 +35,10 @@ cloud-managed distribution signing. Supply `ASC_API_KEY_ID`,
 `ASC_API_KEY_P8_BASE64` in the environment. The upload also needs `IOS_TEAM_ID`.
 Supply the numeric `IOS_ASC_APP_ID` for commands that operate on an app.
 
-Run `register-bundle-id` if needed, then create the iOS app record in App Store
-Connect using that identifier. Complete the app privacy questionnaire, account
+The iOS App Store record uses the explicit Universal bundle ID
+`com.graehlarts.penlibrary`. Run `register-bundle-id` to look up that identifier
+or register it for a new team if needed. Android uses
+`io.github.kzahel.tiptoimanager`. Complete the app privacy questionnaire, account
 agreements, and applicable territory compliance details there. The bundled
 privacy manifest records the app’s declarations separately from that questionnaire.
 
