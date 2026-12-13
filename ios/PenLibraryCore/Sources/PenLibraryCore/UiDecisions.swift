@@ -79,7 +79,7 @@ public enum CatalogLanguageVariants {
     public static func variants(
         audioId: Int?, cachedEntriesByLanguage: [CatalogLanguage: [CatalogEntry]]
     ) -> [Variant] {
-        guard let audioId else { return [] }
+        guard let audioId, audioId != supportAudioId else { return [] }
         var variants: [Variant] = []
         for language in CatalogLanguage.allCases {
             let matches = (cachedEntriesByLanguage[language] ?? []).filter { $0.id == audioId }
@@ -92,6 +92,55 @@ public enum CatalogLanguageVariants {
         }
         let live = variants.filter { $0.language.liveSupported }
         return live.count >= 2 ? live : []
+    }
+
+    /// `variants(audioId:)` for every 1-to-1 audio ID in one pass over the cached feeds, so list
+    /// screens don't rescan every feed per row. IDs that don't qualify are absent.
+    public static func variantsByAudioId(
+        cachedEntriesByLanguage: [CatalogLanguage: [CatalogEntry]]
+    ) -> [Int: [Variant]] {
+        var grouped: [Int: [CatalogLanguage: [CatalogEntry]]] = [:]
+        for (language, entries) in cachedEntriesByLanguage {
+            for entry in entries {
+                grouped[entry.id, default: [:]][language, default: []].append(entry)
+            }
+        }
+        var result: [Int: [Variant]] = [:]
+        for (id, feeds) in grouped where feeds.count >= 2 {
+            let found = variants(audioId: id, cachedEntriesByLanguage: feeds)
+            if !found.isEmpty { result[id] = found }
+        }
+        return result
+    }
+
+    /// The variant whose catalog file is `name` with header ID `audioId`, matched by filename (or
+    /// legacy spelling) and ID. A renamed or unlisted file with the same ID never matches.
+    public static func matching(_ variants: [Variant], name: String, audioId: Int?) -> Variant? {
+        let matches = variants.filter { $0.entry.matchesTitleFile(name: name, audioId: audioId) }
+        return matches.count == 1 ? matches.first : nil
+    }
+
+    /// Which language represents a 1-to-1 book on a single Library card. Active catalog languages
+    /// win, in order: the app UI language, the pen's firmware language, German, then catalog order.
+    /// When no variant is active, the copy on the pen, then a phone backup, represents the book.
+    public static func displayVariant(
+        _ variants: [Variant],
+        activeLanguages: Set<CatalogLanguage>,
+        uiLanguage: CatalogLanguage?,
+        penLanguage: String?,
+        installed: CatalogLanguage? = nil,
+        backedUp: CatalogLanguage? = nil
+    ) -> Variant? {
+        let active = variants.filter { activeLanguages.contains($0.language) }
+        let preferred = [uiLanguage, CatalogLanguage.fromPenLanguage(penLanguage), .de]
+        for language in preferred.compactMap({ $0 }) {
+            if let match = active.first(where: { $0.language == language }) { return match }
+        }
+        if let first = active.first { return first }
+        for language in [installed, backedUp].compactMap({ $0 }) {
+            if let match = variants.first(where: { $0.language == language }) { return match }
+        }
+        return variants.first
     }
 
     static func otherVariants(
@@ -377,12 +426,16 @@ public enum ResolvedTapRequest: Equatable, Hashable, Sendable {
 
 /// Resolves read-only tap requests against the active catalog. A pen's known language can
 /// narrow several candidates to one, and a compatible installed file settles an ambiguous request.
+/// A single active candidate is also settled when the pen already holds a playable copy of another
+/// language of the same 1-to-1 book (`cachedEntriesByLanguage`, including inactive feeds), matched
+/// by catalog filename, so a stale `download.log` ID never offers a second language beside it.
 public func resolveTapRequests(
     audioIds: [Int],
     catalog: [CatalogEntry],
     installedFiles: [SavedPenFile],
     penLanguage: String? = nil,
-    entryLanguages: [CatalogEntry: CatalogLanguage] = [:]
+    entryLanguages: [CatalogEntry: CatalogLanguage] = [:],
+    cachedEntriesByLanguage: [CatalogLanguage: [CatalogEntry]] = [:]
 ) -> [ResolvedTapRequest] {
     var seenIds = Set<Int>()
     return audioIds.compactMap { id in
@@ -390,7 +443,13 @@ public func resolveTapRequests(
         let candidates = tapCandidates(audioId: id, catalog: catalog)
         guard let first = candidates.first else { return .unknown(audioId: id) }
         if candidates.count == 1 {
-            return installedFiles.contains(where: first.isInstalledOn) ? nil : .ready(audioId: id, entry: first)
+            if installedFiles.contains(where: first.isInstalledOn) { return nil }
+            let variants = CatalogLanguageVariants.variants(audioId: id, cachedEntriesByLanguage: cachedEntriesByLanguage)
+            let playableVariantOnPen = !variants.isEmpty && installedFiles.contains { file in
+                GmeLanguage.isCompatible(gmeLanguage: file.language, penLanguage: penLanguage) &&
+                    CatalogLanguageVariants.matching(variants, name: file.name, audioId: file.id) != nil
+            }
+            return playableVariantOnPen ? nil : .ready(audioId: id, entry: first)
         }
         if installedFiles.contains(where: {
             $0.id == id && GmeLanguage.isCompatible(gmeLanguage: $0.language, penLanguage: penLanguage)

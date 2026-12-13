@@ -473,6 +473,7 @@ public final class PenSessionStore: PenCommitGate, @unchecked Sendable {
     public func resolvedTapRequests(
         catalog: [CatalogEntry],
         entryLanguages: [CatalogEntry: CatalogLanguage] = [:],
+        cachedEntriesByLanguage: [CatalogLanguage: [CatalogEntry]] = [:],
         includeDismissed: Bool = false
     ) -> [ResolvedTapRequest] {
         let current = state.value
@@ -483,7 +484,8 @@ public final class PenSessionStore: PenCommitGate, @unchecked Sendable {
             catalog: catalog,
             installedFiles: connection.files.map { $0.toSavedPenFile() },
             penLanguage: connection.identity.language,
-            entryLanguages: entryLanguages
+            entryLanguages: entryLanguages,
+            cachedEntriesByLanguage: current.demoMode ? [:] : cachedEntriesByLanguage
         )
     }
 
@@ -516,7 +518,8 @@ public final class PenSessionStore: PenCommitGate, @unchecked Sendable {
             catalog: catalog,
             installedFiles: liveFiles,
             penLanguage: live.identity.language,
-            entryLanguages: entryLanguages
+            entryLanguages: entryLanguages,
+            cachedEntriesByLanguage: cachedEntriesByLanguage
         )
         return planAutoInstalls(
             profile: profile,

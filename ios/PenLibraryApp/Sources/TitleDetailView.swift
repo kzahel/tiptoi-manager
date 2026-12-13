@@ -117,14 +117,22 @@ public struct TitleDetailView: View {
             VStack(alignment: .leading, spacing: 18) {
                 // Hero Cover & Title Header
                 HStack(alignment: .top, spacing: 16) {
-                    BookCoverView(
-                        filename: canonicalFilename,
-                        title: title,
-                        productKind: kind,
-                        coverBook: coverBook,
-                        cornerRadius: 14
-                    )
-                    .frame(width: 116, height: 148)
+                    if resolved.languageVariants.count >= 2 {
+                        languageCoverCarousel(
+                            resolved,
+                            current: (title: title, kind: kind, coverBook: coverBook),
+                            palette: palette
+                        )
+                    } else {
+                        BookCoverView(
+                            filename: canonicalFilename,
+                            title: title,
+                            productKind: kind,
+                            coverBook: coverBook,
+                            cornerRadius: 14
+                        )
+                        .frame(width: 116, height: 148)
+                    }
 
                     VStack(alignment: .leading, spacing: 6) {
                         Text(title)
@@ -336,6 +344,11 @@ public struct TitleDetailView: View {
                 model.switchBookLanguage(pending.option, target: pending.target)
             }
         }
+        .onChange(of: route) { _, _ in
+            // A new route always lands on its own language; never carry a previewed variant over.
+            selectedVariant = nil
+            selectedEdition = nil
+        }
         .onChange(of: model.sessionState.connectionEpoch) { _, _ in invalidatePenConfirmations() }
         .onChange(of: model.sessionState.selectedProfileId) { _, _ in invalidatePenConfirmations() }
         .onChange(of: model.sessionState.demoMode) { _, _ in invalidatePenConfirmations() }
@@ -350,6 +363,81 @@ public struct TitleDetailView: View {
         }
     }
 
+    /// The language variant whose details are shown: the previewed one, else the route's own.
+    private func viewedLanguage(_ resolved: TitleDetailResolution) -> CatalogLanguage? {
+        resolved.languageVariants.first { $0.entry == resolved.entry }?.language
+    }
+
+    private func selectLanguageVariant(_ variant: CatalogLanguageVariants.Variant, resolved: TitleDetailResolution) {
+        guard resolved.entry != variant.entry else { return }
+        selectedEdition = nil
+        selectedVariant = TitleRoute(filename: variant.entry.filename, audioId: variant.entry.id, catalogEntry: variant.entry)
+    }
+
+    /// Swipeable covers, one per language of a 1-to-1 book, kept in step with the language chips.
+    private func languageCoverCarousel(
+        _ resolved: TitleDetailResolution,
+        current: (title: String, kind: ProductKind, coverBook: BookInfo?),
+        palette: PenPalette
+    ) -> some View {
+        let variants = resolved.languageVariants
+        let viewed = viewedLanguage(resolved) ?? variants[0].language
+        let selection = Binding<CatalogLanguage>(
+            get: { viewed },
+            set: { language in
+                guard let variant = variants.first(where: { $0.language == language }) else { return }
+                selectLanguageVariant(variant, resolved: resolved)
+            }
+        )
+        return VStack(spacing: 6) {
+            TabView(selection: selection) {
+                ForEach(variants, id: \.language) { variant in
+                    let filename = variant.entry.filename
+                    let isViewed = variant.language == viewed
+                    let cover = isViewed ? current.coverBook : model.displayCoverBook(filename: filename, audioId: variant.entry.id)
+                    let pageTitle = isViewed ? current.title : model.displayTitle(
+                        filename: filename, audioId: variant.entry.id, entry: variant.entry
+                    )
+                    BookCoverView(
+                        filename: filename,
+                        title: pageTitle,
+                        productKind: isViewed ? current.kind : classifyProductKind(
+                            book: cover, filename: filename, audioId: variant.entry.id, inCatalog: true
+                        ),
+                        coverBook: cover,
+                        cornerRadius: 14
+                    )
+                    .tag(variant.language)
+                    .accessibilityLabel(l10n.f("ui_dot_1_s_2_s", pageTitle, l10n.catalogLanguageName(variant.language)))
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .frame(width: 116, height: 148)
+            .accessibilityIdentifier("titleDetail.coverCarousel")
+
+            HStack(spacing: 5) {
+                Text(viewed.rawValue)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(
+                        resolved.installedLanguages.contains(viewed) ? palette.onSuccessContainer : palette.onSurfaceVariant
+                    )
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(
+                        resolved.installedLanguages.contains(viewed) ? palette.successContainer : palette.surfaceContainerHigh,
+                        in: Capsule()
+                    )
+                ForEach(variants, id: \.language) { variant in
+                    Circle()
+                        .fill(variant.language == viewed ? palette.primary : palette.outlineVariant)
+                        .frame(width: 6, height: 6)
+                }
+            }
+            .accessibilityHidden(true)
+        }
+        .frame(width: 116)
+    }
+
     private func audioLanguagePicker(_ resolved: TitleDetailResolution, palette: PenPalette) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(l10n.s("ios_audio_language"))
@@ -360,22 +448,32 @@ public struct TitleDetailView: View {
                     ForEach(resolved.languageVariants, id: \.language) { variant in
                         let selected = resolved.entry == variant.entry
                         let installed = resolved.installedLanguages.contains(variant.language)
+                        // On pen: green with a check. Previewed but not on the pen: outlined, never
+                        // filled, so it can't be mistaken for the installed language.
+                        let foreground = installed ? palette.onSuccessContainer
+                            : (selected ? palette.primary : palette.onSurfaceVariant)
+                        let background = installed ? palette.successContainer
+                            : (selected ? palette.surfaceContainerHigh : palette.surfaceContainerLow)
+                        let stroke = selected ? (installed ? palette.success : palette.primary) : Color.clear
                         Button {
-                            guard !selected else { return }
-                            selectedEdition = nil
-                            selectedVariant = TitleRoute(
-                                filename: variant.entry.filename, audioId: variant.entry.id, catalogEntry: variant.entry
-                            )
+                            withAnimation(.easeInOut(duration: 0.25)) {
+                                selectLanguageVariant(variant, resolved: resolved)
+                            }
                         } label: {
                             HStack(spacing: 4) {
+                                if installed {
+                                    Image(systemName: "checkmark.circle.fill")
+                                } else if selected {
+                                    Image(systemName: "eye")
+                                }
                                 Text(variant.language.rawValue)
-                                if installed { Image(systemName: "checkmark") }
                             }
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(selected ? palette.onPrimaryContainer : palette.onSurfaceVariant)
+                            .foregroundStyle(foreground)
                             .padding(.horizontal, 10)
                             .frame(minWidth: 44, minHeight: 44)
-                            .background(selected ? palette.primaryContainer : palette.surfaceContainerLow, in: Capsule())
+                            .background(background, in: Capsule())
+                            .overlay(Capsule().strokeBorder(stroke, lineWidth: 2))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(l10n.catalogLanguageName(variant.language))

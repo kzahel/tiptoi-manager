@@ -308,11 +308,20 @@ public struct LibraryView: View {
 
     private func catalogRowLabel(for item: LibraryRowItem) -> String {
         var parts = [l10n.productKindLabel(item.productKind), l10n.formatBytes(item.size)]
-        if model.catalogLanguages.count > 1, let entry = item.catalogEntry,
-           let language = model.libraryState.entryLanguages[entry] {
+        if model.catalogLanguages.count > 1,
+           let language = item.displayLanguage ?? item.catalogEntry.flatMap({ model.libraryState.entryLanguages[$0] }) {
             parts.insert(language.rawValue, at: 0)
         }
         return parts.joined(separator: " · ")
+    }
+
+    /// "On pen", or "On pen · FR" when a 1-to-1 book's language on the pen isn't the one shown.
+    private func onPenBadgeLabel(for item: LibraryRowItem) -> String {
+        let onPen = l10n.s("lib_badge_on_pen")
+        guard let installed = item.installedLanguage,
+              installed != item.displayLanguage || model.catalogLanguages.count > 1
+        else { return onPen }
+        return l10n.f("ui_dot_1_s_2_s", onPen, installed.rawValue)
     }
 
     @ViewBuilder
@@ -320,7 +329,12 @@ public struct LibraryView: View {
         if item.isTransferring {
             StatusBadge(l10n.s("lib_badge_transferring"), systemImage: "arrow.down.circle.fill", tone: .primary)
         } else if item.isOnPen {
-            StatusBadge(l10n.s("lib_badge_on_pen"), systemImage: "checkmark.circle.fill", tone: .success)
+            StatusBadge(onPenBadgeLabel(for: item), systemImage: "checkmark.circle.fill", tone: .success)
+                .accessibilityLabel(
+                    item.installedLanguage.map {
+                        l10n.f("ui_dot_1_s_2_s", l10n.s("lib_badge_on_pen"), l10n.catalogLanguageName($0))
+                    } ?? l10n.s("lib_badge_on_pen")
+                )
         } else if item.isQueued {
             StatusBadge(l10n.s("lib_badge_queued"), systemImage: "clock.fill", tone: .secondary)
         } else if item.backup != nil {

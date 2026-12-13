@@ -603,6 +603,108 @@ struct PenLibraryCoreUnitTests {
         #expect(CatalogLanguageVariants.variants(audioId: 53, cachedEntriesByLanguage: withSharedFilename).isEmpty)
     }
 
+    @Test func languageVariantIndexMatchesPerIdVariantsAndSkipsCompanionsAndSupport() {
+        func entry(_ name: String, id: Int) -> CatalogEntry {
+            CatalogEntry(id: id, version: "1", url: "https://cdn.ravensburger.de/db/applications/\(name)", filename: name, size: 128)
+        }
+        let support = entry("WissenManage.gme", id: 14999)
+        let catalogs: [CatalogLanguage: [CatalogEntry]] = [
+            .de: [entry("Musik.gme", id: 274), entry("CompA.gme", id: 200), entry("CompB.gme", id: 200), support,
+                  entry("OnlyGerman.gme", id: 300)],
+            .fr: [entry("Musique.gme", id: 274), entry("CompFr.gme", id: 200), entry("Wissen_FR.gme", id: 14999)],
+            .nl: [entry("Muziek.gme", id: 274)],
+        ]
+        let index = CatalogLanguageVariants.variantsByAudioId(cachedEntriesByLanguage: catalogs)
+        #expect(Set(index.keys) == [274])
+        #expect(index[274]?.map(\.language) == [.de, .fr, .nl])
+        #expect(index[274]?.map(\.entry) == CatalogLanguageVariants.variants(audioId: 274, cachedEntriesByLanguage: catalogs).map(\.entry))
+        // The shared support ID never qualifies, even with distinct filenames per feed.
+        #expect(CatalogLanguageVariants.variants(audioId: 14999, cachedEntriesByLanguage: catalogs).isEmpty)
+
+        let variants = index[274] ?? []
+        #expect(CatalogLanguageVariants.matching(variants, name: "MUSIQUE.GME", audioId: 274)?.language == .fr)
+        #expect(CatalogLanguageVariants.matching(variants, name: "Musique.gme", audioId: 275) == nil)
+        #expect(CatalogLanguageVariants.matching(variants, name: "MyBook.gme", audioId: 274) == nil)
+    }
+
+    @Test func languageVariantDisplayPriority() {
+        func entry(_ name: String) -> CatalogEntry {
+            CatalogEntry(id: 274, version: "1", url: "https://cdn.ravensburger.de/db/applications/\(name)", filename: name, size: 128)
+        }
+        let catalogs: [CatalogLanguage: [CatalogEntry]] = [
+            .de: [entry("Musik.gme")], .fr: [entry("Musique.gme")], .nl: [entry("Muziek.gme")],
+        ]
+        let variants = CatalogLanguageVariants.variants(audioId: 274, cachedEntriesByLanguage: catalogs)
+        func display(
+            active: Set<CatalogLanguage>, ui: CatalogLanguage?, pen: String? = nil,
+            installed: CatalogLanguage? = nil, backedUp: CatalogLanguage? = nil
+        ) -> CatalogLanguage? {
+            CatalogLanguageVariants.displayVariant(
+                variants, activeLanguages: active, uiLanguage: ui, penLanguage: pen, installed: installed, backedUp: backedUp
+            )?.language
+        }
+        // 1. UI language among the active catalogs.
+        #expect(display(active: [.de, .fr], ui: .fr, pen: "GERMAN") == .fr)
+        // 2. Pen firmware language when the UI language isn't an active variant (English/Russian UI).
+        #expect(display(active: [.de, .fr, .nl], ui: nil, pen: "DUTCH") == .nl)
+        #expect(display(active: [.de, .fr, .nl, .ru], ui: .ru, pen: "FRENCH") == .fr)
+        // 3. German, 4. catalog order.
+        #expect(display(active: [.fr, .de, .nl], ui: .it, pen: "ITALIA") == .de)
+        #expect(display(active: [.nl, .fr], ui: nil) == .fr)
+        // The active catalog wins over the language on the pen.
+        #expect(display(active: [.de], ui: .fr, pen: "GERMAN", installed: .fr) == .de)
+        // 5. No active variant: the installed one, else the backed-up one.
+        #expect(display(active: [.it], ui: .it, installed: .nl, backedUp: .fr) == .nl)
+        #expect(display(active: [.it], ui: .it, backedUp: .fr) == .fr)
+        #expect(display(active: [.ru], ui: nil) == .de)
+        #expect(CatalogLanguageVariants.displayVariant([], activeLanguages: [.de], uiLanguage: .de, penLanguage: nil) == nil)
+    }
+
+    @Test func tapRequestSettledByPlayableLanguageVariantOnPen() {
+        func entry(_ name: String, id: Int = 274) -> CatalogEntry {
+            CatalogEntry(id: id, version: "1", url: "https://cdn.ravensburger.de/db/applications/\(name)", filename: name, size: 128)
+        }
+        func saved(_ name: String, id: Int? = 274, language: String? = nil) -> SavedPenFile {
+            SavedPenFile(name: name, size: 128, id: id, problem: nil, modifiedAt: nil, language: language)
+        }
+        let german = entry("Wir_entdecken_die_Musik.gme")
+        let french = entry("A_la_decouverte_de_la_musique.gme")
+        let dutch = entry("Wij_ontdekken_de_muziek.gme")
+        let cached: [CatalogLanguage: [CatalogEntry]] = [.de: [german], .fr: [french], .nl: [dutch]]
+        func resolve(_ files: [SavedPenFile], cache: [CatalogLanguage: [CatalogEntry]]? = nil, pen: String? = "GERMAN")
+            -> [ResolvedTapRequest] {
+            resolveTapRequests(
+                audioIds: [274], catalog: [german], installedFiles: files, penLanguage: pen,
+                entryLanguages: [german: .de], cachedEntriesByLanguage: cache ?? cached
+            )
+        }
+        // DE-only active catalog, adapted (universal) French on the German pen: settled.
+        #expect(resolve([saved(french.filename)]).isEmpty)
+        #expect(resolve([saved(french.filename.uppercased(), language: "GERMAN")]).isEmpty)
+        #expect(resolve([saved(french.filename, language: "FRENCH")], pen: nil).isEmpty)
+        // An unadapted FRENCH header on a German pen is ignored by the pen, so German is still offered.
+        #expect(resolve([saved(french.filename, language: "FRENCH")]) == [.ready(audioId: 274, entry: german)])
+        // Without the cached feeds (or with a companion set) nothing qualifies as a variant.
+        #expect(resolve([saved(french.filename)], cache: [:]) == [.ready(audioId: 274, entry: german)])
+        var companions = cached
+        companions[.fr]?.append(entry("Musique-Figur.gme"))
+        #expect(resolve([saved(french.filename)], cache: companions) == [.ready(audioId: 274, entry: german)])
+        // An unlisted file reusing the ID never settles it, nor does the right name with another ID.
+        #expect(resolve([saved("MyBook.gme")]) == [.ready(audioId: 274, entry: german)])
+        #expect(resolve([saved(french.filename, id: 275)]) == [.ready(audioId: 274, entry: german)])
+        // The exact file still settles it as before.
+        #expect(resolve([saved(german.filename, language: "GERMAN")]).isEmpty)
+
+        // A companion sharing the audio ID does not block a distinct catalog filename.
+        let compA = entry("CompA.gme", id: 200)
+        let compB = entry("CompB.gme", id: 200)
+        let companionCache: [CatalogLanguage: [CatalogEntry]] = [.de: [compA, compB], .fr: [entry("CompFr.gme", id: 200)]]
+        #expect(resolveTapRequests(
+            audioIds: [200], catalog: [compA], installedFiles: [saved("CompB.gme", id: 200)], penLanguage: "GERMAN",
+            cachedEntriesByLanguage: companionCache
+        ) == [.ready(audioId: 200, entry: compA)])
+    }
+
     @Test func uiDecisionsPreferencesClassificationStorageMultiPenAndAutoInstall() {
         #expect(ThemePreference.parse(" dark ") == .dark)
         #expect(ThemePreference.parse("bogus") == .system)
