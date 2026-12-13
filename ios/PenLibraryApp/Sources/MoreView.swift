@@ -475,7 +475,7 @@ public struct DebugDiagnosticsView: View {
 
             Section("Synthetic POSIX Pen (All Safety Invariants Active)") {
                 Button("Mount Synthetic Pen") {
-                    model.mountSyntheticDebugPen()
+                    Task { await model.mountSyntheticDebugPen() }
                 }
                 .accessibilityIdentifier("debug.mountSyntheticPen")
 
@@ -485,7 +485,7 @@ public struct DebugDiagnosticsView: View {
                 .accessibilityIdentifier("debug.unmountSyntheticPen")
             }
 
-            .disabled(model.isCleaningOrphanedStagingFiles)
+            .disabled(model.isScanningPen || model.isCleaningOrphanedStagingFiles)
 
             Section("POSIX Write, F_NOCACHE & Rename Diagnostics") {
                 LabeledContent("Volume FS", value: volumeFS ?? "unavailable")

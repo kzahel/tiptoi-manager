@@ -292,6 +292,7 @@ public final class AppModel {
     private let publisherDetailsQueue = DispatchQueue(label: "io.github.kzahel.tiptoimanager.publisher-details", qos: .utility)
 
     #if DEBUG
+    private nonisolated static let syntheticPenTreeId = "debug-synthetic-pen"
     private var syntheticPenDir: URL?
     var debugUsbConnectorOverride: DebugUsbConnectorOverride = .automatic
     private(set) var debugBatteryStateOverride: ExternalPowerState?
@@ -536,21 +537,34 @@ public final class AppModel {
         let libraryRef = library
 
         bgQueue.async { [weak self] in
-            let didStart = url.startAccessingSecurityScopedResource()
+            let previous = sessionRef.state.value
+            guard registryRef.prepareForFolderPick(at: url) else {
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.isScanningPen = false
+                    self.connectNeedsRetry = true
+                    self.connectErrorMessage = self.l10n.s("app_wait_for_transfer")
+                    self.retryDeferredReconnectIfReady()
+                }
+                return
+            }
+            if let treeId = previous.pen?.treeId, volumeRef.mountToken(for: treeId) == nil {
+                sessionRef.clearConnection(expectedConnectionId: previous.connectionId)
+            }
+
             do {
-                let saved = try bookmarksRef.saveBookmark(for: url)
-                let resolved = try bookmarksRef.resolve(id: saved.id, requireSecurityScopedAccess: false)
-                if didStart {
-                    url.stopAccessingSecurityScopedResource()
+                let saved: SavedBookmark
+                do {
+                    let didStart = url.startAccessingSecurityScopedResource()
+                    defer { if didStart { url.stopAccessingSecurityScopedResource() } }
+                    saved = try bookmarksRef.saveBookmark(for: url)
                 }
                 let treeId = saved.id
-                // Mount under the fresh bookmark ID without touching any previous pen's active mount.
+                let resolved = try bookmarksRef.resolve(id: treeId)
                 volumeRef.mount(treeId: treeId, at: resolved.url)
-                let mountToken = volumeRef.mountToken(for: treeId) ?? UUID().uuidString.lowercased()
+                let mountToken = volumeRef.mountToken(for: treeId)
                 do {
                     let snapshot = try storageRef.scanPen(treeId: treeId, details: true)
-                    // Adopt into active-mount registry: retires previous pen mount only after its
-                    // in-flight transfers complete (or unmounts immediately if idle).
                     registryRef.adoptMounted(treeId: treeId, url: resolved.url, access: resolved.access)
                     _ = try sessionRef.record(snapshot: snapshot, select: true, mountToken: mountToken)
                     statsRef.recordPenConnected(knownPenCount: sessionRef.knownProfiles.count)
@@ -565,8 +579,12 @@ public final class AppModel {
                         self.handleScannedMount(treeId: snapshot.treeId, autoPicks: autoPicks)
                     }
                 } catch {
-                    volumeRef.unmount(treeId: treeId)
-                    resolved.access.end()
+                    if registryRef.currentTreeId == treeId {
+                        registryRef.retire(treeId: treeId)
+                    } else {
+                        volumeRef.unmount(treeId: treeId)
+                        resolved.access.end()
+                    }
                     try? bookmarksRef.removeBookmark(id: saved.id)
                     statsRef.recordPenScanFailed()
                     let isMissingLog = (error as? PenStorageError) == .missingTiptoiLog
@@ -580,9 +598,6 @@ public final class AppModel {
                     }
                 }
             } catch {
-                if didStart {
-                    url.stopAccessingSecurityScopedResource()
-                }
                 statsRef.recordPickerFailed()
                 let msg = error.localizedDescription
                 Task { @MainActor [weak self] in
@@ -711,6 +726,17 @@ public final class AppModel {
                     }
                 }
             } else {
+                let current = sessionRef.state.value
+                #if DEBUG
+                let isSynthetic = current.pen?.treeId == Self.syntheticPenTreeId
+                #else
+                let isSynthetic = false
+                #endif
+                if !deferredDueToBusy, hadConnection, current.connectionId == existingConnId, !isSynthetic {
+                    registryRef.retire()
+                    sessionRef.clearConnection(expectedConnectionId: existingConnId)
+                }
+
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     self.isScanningPen = false
@@ -718,15 +744,6 @@ public final class AppModel {
                         self.deferredReconnectPending = true
                         self.retryDeferredReconnectIfReady()
                         return
-                    }
-                    #if DEBUG
-                    if self.syntheticPenDir != nil {
-                        return
-                    }
-                    #endif
-                    if hadConnection {
-                        self.mountRegistry.retire()
-                        self.session.clearConnection(expectedConnectionId: existingConnId)
                     }
                     self.deferredReconnectPending = false
                 }
@@ -2184,11 +2201,14 @@ public final class AppModel {
     /// Creates a real temporary POSIX folder with a valid 64-byte `.tiptoi.log` and optional valid `.gme` files
     /// so Simulator and physical-device QA can exercise the full `PosixPenVolume` / `PenStorageCore` stack
     /// without bypassing any safety invariant (`.part` staging, `fsync`, `F_NOCACHE` read-back, backup-before-delete).
-    public func mountSyntheticDebugPen(serial: String = "DEBUGPEN0001") {
+    public func mountSyntheticDebugPen(serial: String = "DEBUGPEN0001") async {
+        guard !isScanningPen else { return }
         guard !sessionState.demoMode else {
             showDemoReadOnlyNotice()
             return
         }
+        isScanningPen = true
+        defer { isScanningPen = false }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("pen-debug-\(UUID().uuidString)", isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -2204,10 +2224,25 @@ public final class AppModel {
             try Self.makeValidSyntheticGme(productId: 14999).write(to: dir.appendingPathComponent("WissenManage.gme"))
             try Self.makeValidSyntheticGme(productId: 123).write(to: dir.appendingPathComponent("Debug_Book.gme"))
 
-            let treeId = "debug-synthetic-pen"
-            _ = mountRegistry.activate(treeId: treeId, url: dir, access: nil)
-            let mountToken = posixVolume.mountToken(for: treeId) ?? UUID().uuidString.lowercased()
-            let snapshot = try storage.scanPen(treeId: treeId, details: true)
+            let treeId = Self.syntheticPenTreeId
+            let registry = mountRegistry
+            let storage = storage
+            let prepared: (PenVolumeSnapshot, String?)? = try await withCheckedThrowingContinuation { continuation in
+                bgQueue.async {
+                    continuation.resume(with: Result {
+                        guard registry.activate(treeId: treeId, url: dir, access: nil) != .deferredBusySameTree else {
+                            return nil
+                        }
+                        let snapshot = try storage.scanPen(treeId: treeId, details: true)
+                        return (snapshot, registry.volume.mountToken(for: treeId))
+                    })
+                }
+            }
+            guard let (snapshot, mountToken) = prepared else {
+                try? FileManager.default.removeItem(at: dir)
+                showBanner(l10n.s("app_wait_for_transfer"), isError: true)
+                return
+            }
             _ = try session.record(snapshot: snapshot, select: true, mountToken: mountToken)
             if let old = syntheticPenDir {
                 try? FileManager.default.removeItem(at: old)
@@ -2221,12 +2256,18 @@ public final class AppModel {
     }
 
     public func unmountSyntheticDebugPen() {
-        mountRegistry.retire(treeId: "debug-synthetic-pen")
-        if let dir = syntheticPenDir {
-            try? FileManager.default.removeItem(at: dir)
-            syntheticPenDir = nil
+        guard !isScanningPen else { return }
+        let treeId = Self.syntheticPenTreeId
+        let dir = syntheticPenDir
+        let registry = mountRegistry
+        syntheticPenDir = nil
+        bgQueue.async {
+            registry.retire(treeId: treeId)
+            if let dir { try? FileManager.default.removeItem(at: dir) }
         }
-        session.clearConnection()
+        if sessionState.pen?.treeId == treeId {
+            session.clearConnection(expectedConnectionId: sessionState.connectionId)
+        }
     }
 
     private static func makeValidSyntheticGme(productId: Int) -> Data {

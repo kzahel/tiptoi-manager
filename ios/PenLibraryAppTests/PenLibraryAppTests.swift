@@ -1,4 +1,5 @@
 import Foundation
+import os
 @testable import PenLibraryApp
 import PenLibraryCore
 import XCTest
@@ -32,12 +33,18 @@ final class PenLibraryAppTests: XCTestCase {
     }
 
     struct PathBookmarkBridge: BookmarkPlatformBridge, Sendable {
+        var onEvent: @Sendable (String) -> Void = { _ in }
+
         func createBookmarkData(for url: URL) throws -> Data { Data(url.path.utf8) }
         func resolveBookmarkData(_ data: Data) throws -> (url: URL, isStale: Bool) {
-            (URL(fileURLWithPath: String(decoding: data, as: UTF8.self)), false)
+            onEvent("resolve")
+            return (URL(fileURLWithPath: String(decoding: data, as: UTF8.self)), false)
         }
-        func startAccessing(_: URL) -> Bool { true }
-        func stopAccessing(_: URL) {}
+        func startAccessing(_: URL) -> Bool {
+            onEvent("start")
+            return true
+        }
+        func stopAccessing(_: URL) { onEvent("stop") }
     }
 
     private func makeModel(
@@ -86,10 +93,10 @@ final class PenLibraryAppTests: XCTestCase {
 
     func testTitleDetailTransferHeadingMatchesActionInEveryLocale() {
         let expected: [(AppLanguage, [String])] = [
-            (.en, ["Removing from Pen 1...", "Restoring to Pen 1...", "Downloading...", "Installing on Pen 1…"]),
-            (.de, ["Wird von Pen 1 entfernt...", "Wird auf Pen 1 wiederhergestellt...", "Wird heruntergeladen...", "Wird auf Pen 1 installiert…"]),
-            (.fr, ["Suppression sur Pen 1...", "Restauration sur Pen 1...", "Téléchargement...", "Installation sur Pen 1…"]),
-            (.it, ["Rimozione da Pen 1...", "Ripristino su Pen 1...", "Download in corso...", "Installazione su Pen 1…"]),
+            (.en, ["Removing from Pen 1…", "Restoring to Pen 1…", "Downloading…", "Installing on Pen 1…"]),
+            (.de, ["Wird von Pen 1 entfernt…", "Wird auf Pen 1 wiederhergestellt…", "Wird heruntergeladen…", "Wird auf Pen 1 installiert…"]),
+            (.fr, ["Retrait de Pen 1…", "Restauration sur Pen 1…", "Téléchargement…", "Installation sur Pen 1…"]),
+            (.it, ["Rimozione da Pen 1…", "Ripristino su Pen 1…", "Download in corso…", "Installazione su Pen 1…"]),
         ]
         let actions: [TransferActionKind] = [.remove, .restore, .download, .install]
         for (language, headings) in expected {
@@ -174,9 +181,9 @@ final class PenLibraryAppTests: XCTestCase {
         XCTAssertNotEqual(loaded, "Pen Library for tiptoi — MIT License.")
     }
 
-    func testSyntheticDebugPenPreservesProtectedFileAndSafetyInvariants() {
+    func testSyntheticDebugPenPreservesProtectedFileAndSafetyInvariants() async {
         let model = makeModel(args: ["--language", "en"])
-        model.mountSyntheticDebugPen(serial: "TESTPEN9876")
+        await model.mountSyntheticDebugPen(serial: "TESTPEN9876")
 
         XCTAssertNotNil(model.sessionState.writablePen)
         XCTAssertEqual(model.sessionState.writablePen?.files.count, 2)
@@ -316,7 +323,7 @@ final class PenLibraryAppTests: XCTestCase {
 
     func testForegroundReconnectReusesHealthyMountDuringActiveTransfer() async throws {
         let model = makeModel(args: ["--language", "en"])
-        model.mountSyntheticDebugPen(serial: "RECONNECT01")
+        await model.mountSyntheticDebugPen(serial: "RECONNECT01")
         let treeId = try XCTUnwrap(model.mountRegistry.currentTreeId)
         let originalToken = try XCTUnwrap(model.posixVolume.mountToken(for: treeId))
 
@@ -346,16 +353,16 @@ final class PenLibraryAppTests: XCTestCase {
         model.unmountSyntheticDebugPen()
     }
 
-    func testStaleConfirmationTargetRejectedWhenConnectedPenChanges() throws {
+    func testStaleConfirmationTargetRejectedWhenConnectedPenChanges() async throws {
         let model = makeModel(args: ["--language", "en"])
-        model.mountSyntheticDebugPen(serial: "PEN-ALPHA-1")
+        await model.mountSyntheticDebugPen(serial: "PEN-ALPHA-1")
         let targetA = try XCTUnwrap(model.capturePenTarget())
         let fileA = try XCTUnwrap(model.sessionState.writablePen?.files.first { $0.id == 123 })
         let profileA = try XCTUnwrap(model.sessionState.viewedProfile)
         let planA = model.currentPlan(for: profileA)
 
         // Swap to a different pen -> connectionEpoch and profileId change!
-        model.mountSyntheticDebugPen(serial: "PEN-BETA-2")
+        await model.mountSyntheticDebugPen(serial: "PEN-BETA-2")
         XCTAssertFalse(model.isConfirmationTargetValid(targetA))
 
         let dummyBackup = RemovalBackup(
@@ -474,7 +481,7 @@ final class PenLibraryAppTests: XCTestCase {
         XCTAssertTrue(savedBackup.isCustomImport)
 
         // 4. Pen install transfers exclusive ownership so staged file is cleaned up after install completes.
-        model.mountSyntheticDebugPen(serial: "INSTALL-OWN-1")
+        await model.mountSyntheticDebugPen(serial: "INSTALL-OWN-1")
         let target = try XCTUnwrap(model.capturePenTarget())
         let penSource = tempDir.appendingPathComponent("InstallStory.gme")
         try Self.makeTestGme(productId: 403).write(to: penSource)
@@ -624,6 +631,48 @@ final class PenLibraryAppTests: XCTestCase {
 
     // MARK: - M4 Slice 3.3 Follow-Up Review Regression Tests
 
+    func testSameFolderRepickEndsOldScopeBeforeResolvingAndMountingReplacement() async throws {
+        let volume = OSAllocatedUnfairLock<PosixPenVolume?>(initialState: nil)
+        let events = OSAllocatedUnfairLock(initialState: [String]())
+        let bridge = PathBookmarkBridge { event in
+            let mounted = volume.withLock { $0 }?.mountedTreeIds.isEmpty == false
+            events.withLock { $0.append("\(event):\(mounted ? "mounted" : "unmounted")") }
+        }
+        let model = makeModel(args: ["--language", "en"], bookmarkBridge: bridge)
+        let posixVolume = model.posixVolume
+        volume.withLock { $0 = posixVolume }
+        defer { model.mountRegistry.retire() }
+
+        let penDir = tempDir.appendingPathComponent("picked-pen", isDirectory: true)
+        try FileManager.default.createDirectory(at: penDir, withIntermediateDirectories: true)
+        try Self.makeTestTiptoiLog(serial: "REPICK-PEN-1").write(to: penDir.appendingPathComponent(".tiptoi.log"))
+        model.handlePickedPenFolder(penDir)
+        try await waitUntil { model.sessionState.writablePen != nil && !model.isScanningPen }
+        let oldTree = try XCTUnwrap(model.mountRegistry.currentTreeId)
+        let oldToken = try XCTUnwrap(model.posixVolume.mountToken(for: oldTree))
+        XCTAssertEqual(events.withLock { $0 }, ["resolve:unmounted", "start:unmounted"])
+        events.withLock { $0.removeAll() }
+
+        let sameFolder = penDir.appendingPathComponent(".", isDirectory: true)
+        let lease = model.mountRegistry.acquireLease(for: oldTree)
+        model.handlePickedPenFolder(sameFolder)
+        try await waitUntil { !model.isScanningPen }
+        XCTAssertEqual(model.connectErrorMessage, model.l10n.s("app_wait_for_transfer"))
+        XCTAssertEqual(model.posixVolume.mountToken(for: oldTree), oldToken)
+        XCTAssertTrue(events.withLock { $0.isEmpty })
+        lease.release()
+
+        model.handlePickedPenFolder(sameFolder)
+        try await waitUntil {
+            guard let treeId = model.sessionState.writablePen?.treeId else { return false }
+            return treeId != oldTree && !model.isScanningPen
+        }
+        let newTree = try XCTUnwrap(model.mountRegistry.currentTreeId)
+        XCTAssertEqual(events.withLock { $0 }, ["stop:unmounted", "resolve:unmounted", "start:unmounted"])
+        XCTAssertEqual(model.posixVolume.mountedTreeIds, [newTree])
+        XCTAssertTrue(model.posixVolume.isMountHealthy(treeId: newTree, expectedURL: penDir))
+    }
+
     func testForegroundRevocationClearsConnectionAndAllowsBookmarkReconnect() async throws {
         let model = makeModel(args: ["--language", "en"], bookmarkBridge: PathBookmarkBridge())
         let penDir = tempDir.appendingPathComponent("usb-pen", isDirectory: true)
@@ -730,7 +779,7 @@ final class PenLibraryAppTests: XCTestCase {
 
     func testLocalGmePickerDismissalPreservesCapturedPenTargetAndSamePenRemountInvalidatesIt() async throws {
         let model = makeModel(args: ["--language", "en"])
-        model.mountSyntheticDebugPen(serial: "PICKER-PEN-1")
+        await model.mountSyntheticDebugPen(serial: "PICKER-PEN-1")
         let initialEpoch = model.sessionState.connectionEpoch
 
         let customURL = tempDir.appendingPathComponent("MyCustom.gme")
@@ -752,7 +801,7 @@ final class PenLibraryAppTests: XCTestCase {
 
         // 3. Freshly remount the EXACT SAME pen (same serial, same treeId, same fingerprint) ->
         //    connectionEpoch MUST bump and invalidate the previously captured confirmation target!
-        model.mountSyntheticDebugPen(serial: "PICKER-PEN-1")
+        await model.mountSyntheticDebugPen(serial: "PICKER-PEN-1")
         XCTAssertGreaterThan(model.sessionState.connectionEpoch, initialEpoch)
         XCTAssertFalse(model.isConfirmationTargetValid(capturedTarget))
         XCTAssertEqual(model.verdictForLocalGme(inspected), .penChanged)

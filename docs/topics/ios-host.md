@@ -183,12 +183,20 @@ device:
 A fourth-generation pen unplugged while Pen Library stayed foregrounded could
 leave a stale `lifs` mount that failed with `openat(.): errno 20`. Reopening
 the same bookmark before ending the old security scope could also leave the
-next transfer stuck at Preparing. The app watches the pinned directory for
-Darwin vnode revoke and delete events and checks mount health before admitting
-pen transfers. When no transfer lease is active, reconnect closes the stale
-directory descriptor and ends its scope before resolving the bookmark and
-opening a replacement. A healthy mount keeps its existing scope and token.
-The transfer's inventory scan checks cancellation between GME header reads.
+next transfer stuck at Preparing. The Darwin vnode watcher for revoke and
+delete events is unit-tested with a deleted local directory. Event delivery on
+physical `lifs` unplug still needs confirmation.
+
+The app's backstops are the pre-transfer `isMountHealthy` check and serialized
+teardown before bookmark resolution. Reconnect reuses a healthy mount with its
+existing scope and token. Once leases drain, it closes a stale mount's pinned
+directory descriptor and ends its scope before resolving and mounting a
+replacement. A manual folder pick closes idle mounts at the selected path and
+the idle current mount before acquiring new access. If a transfer lease holds
+the selected folder, the app keeps the mount and asks the user to pick the
+folder again after the transfer. A lease on another folder can keep that mount
+alive until its transfer finishes. The transfer's inventory scan checks
+cancellation between GME header reads.
 
 Capacity queries clear the URL's cached resource values before reading total
 and available bytes and cross-check the result with `statfs`. In the physical

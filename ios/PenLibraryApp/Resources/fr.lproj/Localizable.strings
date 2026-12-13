@@ -181,9 +181,9 @@
 "ios_help_setup_3" = "Parcourez la bibliothèque et touchez Mettre sur le stylet. Chaque fichier est écrit sous un nom temporaire, relu depuis le stylet avec vérification SHA-256, sans jamais écraser un fichier existant.";
 "ios_help_version_1_s" = "Version %1$@";
 "ios_language_system" = "Langue du système";
-"ios_lib_downloading" = "Téléchargement...";
-"ios_lib_removing_from_1_s" = "Suppression sur %1$@...";
-"ios_lib_restoring_to_1_s" = "Restauration sur %1$@...";
+"ios_lib_downloading" = "Téléchargement…";
+"ios_lib_removing_from_1_s" = "Retrait de %1$@…";
+"ios_lib_restoring_to_1_s" = "Restauration sur %1$@…";
 "ios_library_search_placeholder" = "Rechercher un titre, une série ou un ID audio";
 "ios_load_catalog" = "Charger le catalogue";
 "ios_local_gme_choose" = "Choisir un fichier .gme";

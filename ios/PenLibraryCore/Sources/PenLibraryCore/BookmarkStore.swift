@@ -418,6 +418,29 @@ public final class ActivePenMountRegistry: @unchecked Sendable {
         }
     }
 
+    /// Tears down idle mounts that a folder pick replaces before the caller opens the picker scope
+    /// or resolves the new bookmark. The caller serializes folder picks and reconnects on its worker.
+    /// A lease at the picked URL must drain before the new scope can be opened at that URL.
+    public func prepareForFolderPick(at url: URL) -> Bool {
+        let path = url.standardizedFileURL.path
+        return state.withLock { s in
+            let sameURL = s.entries.values.filter { $0.url.path == path }
+            guard sameURL.allSatisfy({ $0.inFlightCount == 0 }),
+                  !s.retiredEntries.values.contains(where: { $0.url.path == path })
+            else { return false }
+
+            var idleTrees = Set(sameURL.map(\.treeId))
+            if let current = s.currentTreeId, s.entries[current]?.inFlightCount == 0 {
+                idleTrees.insert(current)
+            }
+            for treeId in idleTrees {
+                if s.currentTreeId == treeId { s.currentTreeId = nil }
+                retireLocked(treeId: treeId, state: &s)
+            }
+            return true
+        }
+    }
+
     /// Promotes an already-prepared `treeId` to current, preserving leases on the previous mount.
     public func promoteCurrent(treeId: String) {
         state.withLock { s in

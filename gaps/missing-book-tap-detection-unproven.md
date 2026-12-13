@@ -1,4 +1,4 @@
-# Missing-book tap detection on other pen generations
+# Remaining missing-book tap questions
 
 On 2026-12-13, a physical fourth-generation tiptoi pen recorded audio ID
 `274` (*Wir entdecken die Musik*) in `system/download.log` after its start
@@ -10,6 +10,11 @@ including one-tap install for ID `274`, hands-free auto-load for ID `77`
 (*Unsere Jahreszeiten*), and playback after unplugging.
 [Android hardware verification](../docs/acceptance.md) · [Download log research](../docs/topics/research.md#missing-book-requests)
 
-Single-request detection remains unverified on other tiptoi generations.
+Still unverified
+
+- What gets recorded when different missing books are tapped back-to-back
+  before connecting the pen.
+- Whether a recorded request survives a full pen power-off.
+- Whether other tiptoi generations record single missing-book requests.
 
 Found 2026-11-01 while investigating missing-book requests.

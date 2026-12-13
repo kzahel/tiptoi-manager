@@ -2,22 +2,22 @@
   "schemaVersion": 1,
   "strings": {
     "ios_lib_removing_from_1_s": {
-      "en": "Removing from %1$s...",
-      "de": "Wird von %1$s entfernt...",
-      "fr": "Suppression sur %1$s...",
-      "it": "Rimozione da %1$s..."
+      "en": "Removing from %1$s…",
+      "de": "Wird von %1$s entfernt…",
+      "fr": "Retrait de %1$s…",
+      "it": "Rimozione da %1$s…"
     },
     "ios_lib_restoring_to_1_s": {
-      "en": "Restoring to %1$s...",
-      "de": "Wird auf %1$s wiederhergestellt...",
-      "fr": "Restauration sur %1$s...",
-      "it": "Ripristino su %1$s..."
+      "en": "Restoring to %1$s…",
+      "de": "Wird auf %1$s wiederhergestellt…",
+      "fr": "Restauration sur %1$s…",
+      "it": "Ripristino su %1$s…"
     },
     "ios_lib_downloading": {
-      "en": "Downloading...",
-      "de": "Wird heruntergeladen...",
-      "fr": "Téléchargement...",
-      "it": "Download in corso..."
+      "en": "Downloading…",
+      "de": "Wird heruntergeladen…",
+      "fr": "Téléchargement…",
+      "it": "Download in corso…"
     },
     "ios_connect_plug_body": {
       "en": "For Lightning, use an Apple Lightning to USB 3 Camera Adapter with a power source connected. For USB-C, use a direct USB-C data cable or a single-port USB-C to USB-A adapter. Avoid unpowered multi-port hubs.",

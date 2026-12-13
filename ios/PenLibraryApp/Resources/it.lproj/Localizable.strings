@@ -181,9 +181,9 @@
 "ios_help_setup_3" = "Sfoglia la libreria e tocca Metti sulla penna. Ogni file viene scritto con un nome temporaneo e riletto dalla penna per la verifica SHA-256, senza sovrascrivere i file esistenti.";
 "ios_help_version_1_s" = "Versione %1$@";
 "ios_language_system" = "Lingua di sistema";
-"ios_lib_downloading" = "Download in corso...";
-"ios_lib_removing_from_1_s" = "Rimozione da %1$@...";
-"ios_lib_restoring_to_1_s" = "Ripristino su %1$@...";
+"ios_lib_downloading" = "Download in corso…";
+"ios_lib_removing_from_1_s" = "Rimozione da %1$@…";
+"ios_lib_restoring_to_1_s" = "Ripristino su %1$@…";
 "ios_library_search_placeholder" = "Cerca titoli, serie o ID audio";
 "ios_load_catalog" = "Carica catalogo";
 "ios_local_gme_choose" = "Scegli file .gme";
