@@ -2,6 +2,7 @@ package io.github.kzahel.tiptoimanager.ui
 
 import io.github.kzahel.tiptoimanager.R
 import io.github.kzahel.tiptoimanager.p
+import io.github.kzahel.tiptoimanager.penLanguageName
 import io.github.kzahel.tiptoimanager.t
 
 /**
@@ -48,6 +49,8 @@ internal object PenCopy {
     fun moreTitlesFit(count: Int) = p(R.plurals.pen_more_titles_fit, count, count)
     fun installedCount(count: Int) = p(R.plurals.pen_titles_installed, count, count)
     val CAPACITY_UNKNOWN get() = t(R.string.pen_capacity_unknown)
+    /** `Pen language: German`, or `null` when `.tiptoi.log` has no language. */
+    fun penLanguage(raw: String?): String? = penLanguageName(raw)?.let { t(R.string.pen_language_1_s, it) }
     val STORAGE_DETAILS get() = t(R.string.pen_storage_details)
 
     val TAP_HEADLINE get() = t(R.string.pen_tap_headline)

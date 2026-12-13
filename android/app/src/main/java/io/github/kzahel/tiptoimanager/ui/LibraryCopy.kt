@@ -6,6 +6,7 @@ import io.github.kzahel.tiptoimanager.R
 import io.github.kzahel.tiptoimanager.catalogLanguageName
 import io.github.kzahel.tiptoimanager.catalogUnavailableText
 import io.github.kzahel.tiptoimanager.p
+import io.github.kzahel.tiptoimanager.penLanguageName
 import io.github.kzahel.tiptoimanager.t
 
 /**
@@ -13,6 +14,14 @@ import io.github.kzahel.tiptoimanager.t
  * string resource resolved through [t]/[p] in the current app language; see [PenCopy].
  */
 internal object LibraryCopy {
+    /** Title Details: reassurance when adaptation is on, otherwise a warning that the pen may ignore the file. */
+    fun languageNote(note: TitleLanguageNote): String {
+        val audio = catalogLanguageName(note.audioLanguage)
+        val pen = penLanguageName(note.penLanguage) ?: note.penLanguage
+        return if (note.adapted) t(R.string.lib_language_adapted_1_s_2_s, audio, pen)
+        else t(R.string.lib_language_warning_1_s_2_s, audio, pen)
+    }
+
     // Library header and browsing
     val GRID_VIEW get() = t(R.string.lib_grid_view)
     val LIST_VIEW get() = t(R.string.lib_list_view)

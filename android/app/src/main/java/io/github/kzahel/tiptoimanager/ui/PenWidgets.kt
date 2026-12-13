@@ -43,6 +43,8 @@ import java.util.Date
 
 /** Stable semantics tags for the Pen screens' Compose UI tests. */
 object PenScreenTags {
+    const val PEN_LANGUAGE = "pen-language"
+    const val STORAGE_PEN_LANGUAGE = "storage-pen-language"
     const val CONNECT_WIZARD = "connect-wizard"
     const val WIZARD_CONTINUE = "wizard-continue"
     const val WIZARD_OPEN_PICKER = "wizard-open-picker"

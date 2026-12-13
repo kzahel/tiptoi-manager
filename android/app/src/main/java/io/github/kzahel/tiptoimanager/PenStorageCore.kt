@@ -1,7 +1,6 @@
 package io.github.kzahel.tiptoimanager
 
 import java.io.ByteArrayOutputStream
-import java.io.DataInputStream
 import java.io.File
 import java.io.InputStream
 import java.util.UUID
@@ -13,6 +12,8 @@ internal data class PenVolumeFile(
     val id: Int?,
     val problem: String?,
     val modifiedAt: Long?,
+    /** GME header language (`null` when universal, unreadable or too short to carry one). */
+    val language: String? = null,
 )
 
 internal data class PenVolumeSnapshot(
@@ -24,6 +25,14 @@ internal data class PenVolumeSnapshot(
     val total: Long? = null,
     val pendingTapAudioIds: List<Int> = emptyList(),
 )
+
+/**
+ * Install-time `.gme` header language adaptation (D22): a file whose header names a language other
+ * than the connected pen's is installed as a verified, language-neutral copy staged on the phone.
+ */
+internal object LanguageAdaptation {
+    const val PHONE_MARGIN_BYTES = 1_048_576L
+}
 
 internal class PenStorageCore(private val volume: PenVolume, private val localOps: LocalStorageOps) {
     private fun metadata(entries: List<VolumeEntry>): ByteArray {
@@ -49,13 +58,15 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
         val files = entries.filter { it.name.endsWith(".gme", true) }.map { entry ->
             var id: Int? = null
             var problem: String? = null
+            var language: String? = null
             try {
-                val header = ByteArray(24)
-                volume.openRead(entry.id)?.use { DataInputStream(it).readFully(header) }
+                // 0x60 bytes still sit inside the first 512-byte sector, so the language costs no extra I/O.
+                val header = volume.openRead(entry.id)?.use { it.readUpTo(Gme.HEADER_BYTES) }
                     ?: error(t(R.string.error_file_cannot_be_opened))
                 id = Gme.productId(header)
+                if (entry.size >= Gme.MIN_LANGUAGE_FILE_BYTES) language = Gme.headerLanguage(header)
             } catch (_: Exception) { problem = "unreadable_header" }
-            PenVolumeFile(entry.id, entry.name, entry.size, id, problem, entry.modifiedAt)
+            PenVolumeFile(entry.id, entry.name, entry.size, id, problem, entry.modifiedAt, language)
         }.sortedBy { it.name.lowercase() }
         val free = volume.freeBytes(treeId, entries)
         if (!details) return PenVolumeSnapshot(treeId, sha256(raw), files, free, identity)
@@ -68,31 +79,36 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
     fun install(snapshot: PenVolumeSnapshot, entry: CatalogEntry, cached: File, progress: (String, Long) -> Unit) =
         install(snapshot, entry, cached, CancellationCheck.NONE, progress = progress)
 
+    /**
+     * [adaptLanguageIn] enables `.gme` header language adaptation ([LanguageAdaptation]) with
+     * temporary phone staging in that directory; `null` installs the verified bytes unchanged.
+     */
     fun install(snapshot: PenVolumeSnapshot, entry: CatalogEntry, cached: File, cancel: CancellationCheck, requiredReserve: Long? = null,
-                progress: (String, Long) -> Unit) {
+                adaptLanguageIn: File? = null, progress: (String, Long) -> Unit) {
         cancel.checkCancelled()
         progress(t(R.string.msg_checking_cached_file), 0)
         val source = cached.inputStream().buffered().use { Gme.inspect(it, entry.size, entry.id, cancel = cancel) }
         copyVerified(snapshot, entry.filename, cached, source.size, source.sha256, progress, cancel,
-            alternate = entry.legacyFilename?.let { it to entry.id }, requiredReserve = requiredReserve)
+            alternate = entry.legacyFilename?.let { it to entry.id }, requiredReserve = requiredReserve, adaptLanguageIn = adaptLanguageIn)
     }
 
     fun installLocal(snapshot: PenVolumeSnapshot, filename: String, staged: File, source: GmeResult,
                      progress: (String, Long) -> Unit) =
-        installLocal(snapshot, filename, staged, source, CancellationCheck.NONE, progress)
+        installLocal(snapshot, filename, staged, source, CancellationCheck.NONE, progress = progress)
 
     fun installLocal(snapshot: PenVolumeSnapshot, filename: String, staged: File, source: GmeResult,
-                     cancel: CancellationCheck, progress: (String, Long) -> Unit) {
+                     cancel: CancellationCheck, adaptLanguageIn: File? = null, progress: (String, Long) -> Unit) {
         cancel.checkCancelled()
         require(source.id in 0..999) { t(R.string.error_unsupported_custom_product_id) }
-        copyVerified(snapshot, filename, staged, source.size, source.sha256, progress, cancel, uniqueProductId = source.id)
+        copyVerified(snapshot, filename, staged, source.size, source.sha256, progress, cancel, uniqueProductId = source.id,
+            adaptLanguageIn = adaptLanguageIn)
     }
 
     fun restore(snapshot: PenVolumeSnapshot, backup: RemovalBackup, entry: CatalogEntry? = null, progress: (String, Long) -> Unit) =
-        restore(snapshot, backup, entry, CancellationCheck.NONE, progress)
+        restore(snapshot, backup, entry, CancellationCheck.NONE, progress = progress)
 
     fun restore(snapshot: PenVolumeSnapshot, backup: RemovalBackup, entry: CatalogEntry? = null,
-                cancel: CancellationCheck, progress: (String, Long) -> Unit) {
+                cancel: CancellationCheck, adaptLanguageIn: File? = null, progress: (String, Long) -> Unit) {
         cancel.checkCancelled()
         progress(t(R.string.msg_checking_backup), 0)
         val source = backup.file.inputStream().buffered().use { RawIntegrity.inspect(it, backup.size, cancel) }
@@ -100,7 +116,8 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
         val alternate = entry?.legacyFilename?.let { legacy ->
             (if (legacy.equals(backup.filename, true)) entry.filename else legacy) to entry.id
         }
-        copyVerified(snapshot, backup.filename, backup.file, backup.size, backup.sha256, progress, cancel, alternate = alternate)
+        copyVerified(snapshot, backup.filename, backup.file, backup.size, backup.sha256, progress, cancel, alternate = alternate,
+            adaptLanguageIn = adaptLanguageIn)
     }
 
     /** A verified, durably saved phone copy is required before the delete call. */
@@ -184,7 +201,8 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
 
     private fun copyVerified(snapshot: PenVolumeSnapshot, filename: String, cached: File, size: Long,
                              sha256: String, progress: (String, Long) -> Unit, cancel: CancellationCheck,
-                             uniqueProductId: Int? = null, alternate: Pair<String, Int>? = null, requiredReserve: Long? = null) {
+                             uniqueProductId: Int? = null, alternate: Pair<String, Int>? = null, requiredReserve: Long? = null,
+                             adaptLanguageIn: File? = null) {
         cancel.checkCancelled()
         require(Catalog.safeFilename(filename))
         val fresh = scan(snapshot.treeId, details = false)
@@ -199,6 +217,10 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
         }
         if (uniqueProductId != null) checkUnusedProduct(fresh, uniqueProductId)
         check(hasInstallSpace(fresh.free, size, requiredReserve)) { t(R.string.error_the_pen_does_not_have_enough_free_space) }
+        // The fingerprint matched, so this is the language in the pen's current `.tiptoi.log`.
+        val adapted = adaptLanguageIn?.let { adaptedSource(cached, size, sha256, fresh.identity.language, it, cancel, progress) }
+        val source = adapted?.file ?: cached
+        val expectedSha256 = adapted?.sha256 ?: sha256
         val stageName = ".tiptoi-manager-${UUID.randomUUID()}.part"
         var staging: String? = null
         try {
@@ -210,7 +232,7 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
             check(created.supportsRename) { t(R.string.error_this_storage_provider_cannot_safely_finalize_an_install) }
             cancel.checkCancelled()
             volume.writeSynced(target) { output ->
-                cached.inputStream().buffered().use { input ->
+                source.inputStream().buffered().use { input ->
                     RawIntegrity.copy(input, output, size, cancel) { bytes -> progress(t(R.string.msg_copying_to_pen), bytes) }
                 }
             }
@@ -219,7 +241,7 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
             val checked = volume.openRead(target)?.buffered()?.use {
                 RawIntegrity.inspect(it, size, cancel) { bytes -> progress(t(R.string.msg_reading_back_from_pen), bytes) }
             } ?: error(t(R.string.error_could_not_verify_the_transferred_file))
-            check(checked.sha256 == sha256) { t(R.string.error_read_back_hash_differs_from_the_phone_copy) }
+            check(checked.sha256 == expectedSha256) { t(R.string.error_read_back_hash_differs_from_the_phone_copy) }
             if (uniqueProductId != null) checkUnusedProduct(scan(snapshot.treeId, details = false), uniqueProductId)
             val currentDocuments = volume.list(snapshot.treeId)
             check(fingerprint(currentDocuments) == snapshot.fingerprint) { t(R.string.error_the_pen_changed_during_installation) }
@@ -244,6 +266,38 @@ internal class PenStorageCore(private val volume: PenVolume, private val localOp
             check(final.name == filename) { t(R.string.error_the_provider_changed_the_final_filename_inspect_the_pen) }
         } finally {
             staging?.let { runCatching { volume.delete(it) } }
+            // Never mask the outcome; startup clears any leftover in `transfer-audio/` as well.
+            adapted?.file?.delete()
+        }
+    }
+
+    private class AdaptedSource(val file: File, val sha256: String)
+
+    /**
+     * `null` (install [source] unchanged) unless the pen's language is known and the verified
+     * file's header names a different language. Then a language-neutral copy is streamed into
+     * [directory]; [source] itself, such as the phone's `downloads/` cache, is never modified.
+     */
+    private fun adaptedSource(source: File, size: Long, sha256: String, penLanguage: String?, directory: File,
+                              cancel: CancellationCheck, progress: (String, Long) -> Unit): AdaptedSource? {
+        if (GmeLanguage.normalize(penLanguage) == null) return null
+        val language = Gme.readHeaderLanguage(source) ?: return null
+        if (GmeLanguage.isCompatible(language, penLanguage)) return null
+        cancel.checkCancelled()
+        directory.mkdirs()
+        check(size <= Long.MAX_VALUE - LanguageAdaptation.PHONE_MARGIN_BYTES &&
+            localOps.availableBytes(directory) >= size + LanguageAdaptation.PHONE_MARGIN_BYTES) {
+            t(R.string.error_phone_space_for_language_adaptation)
+        }
+        val file = File.createTempFile("language-", ".part", directory)
+        try {
+            progress(t(R.string.msg_adapting_language), 0)
+            val result = Gme.adaptLanguageToUniversal(source, file, sha256, cancel) { progress(t(R.string.msg_adapting_language), it) }
+            check(result.adapted.size == size && result.source.sha256 == sha256) { t(R.string.error_gme_language_adaptation_failed) }
+            return AdaptedSource(file, result.adapted.sha256)
+        } catch (failure: Throwable) {
+            file.delete()
+            throw failure
         }
     }
 
@@ -263,4 +317,16 @@ private fun InputStream.readBytesBounded(limit: Int): ByteArray {
         output.write(buffer, 0, n)
     }
     return output.toByteArray()
+}
+
+/** Reads at most [limit] bytes, stopping early at end of stream. */
+private fun InputStream.readUpTo(limit: Int): ByteArray {
+    val bytes = ByteArray(limit)
+    var offset = 0
+    while (offset < limit) {
+        val count = read(bytes, offset, limit - offset)
+        if (count < 0) break
+        offset += count
+    }
+    return bytes.copyOf(offset)
 }

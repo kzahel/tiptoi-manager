@@ -19,7 +19,7 @@ internal class FakePenVolume : PenVolume {
         fun entry() = VolumeEntry(id, name, bytes.size.toLong(), supportsRename, modifiedAt)
     }
 
-    class Pen(private val penId: Int, serial: String, firmware: String) {
+    class Pen(private val penId: Int, serial: String, firmware: String, language: String = "DE") {
         internal val documents = linkedMapOf<String, Document>()
         private var nextId = 0
         var freeBytes: Long? = 32L * 1024 * 1024
@@ -28,7 +28,7 @@ internal class FakePenVolume : PenVolume {
         val systemFiles = linkedMapOf<String, ByteArray>()
 
         init {
-            put(".tiptoi.log", metadata(serial, firmware))
+            put(".tiptoi.log", metadata(serial, firmware, language))
         }
 
         fun put(name: String, bytes: ByteArray, modifiedAt: Long? = null, supportsRename: Boolean = true): VolumeEntry {
@@ -64,7 +64,7 @@ internal class FakePenVolume : PenVolume {
     var afterWriteChunk: (Int) -> Unit = {}
     var afterWrite: (ByteArray) -> ByteArray = { it }
 
-    fun pen(serial: String, firmware: String = "7GE0026") = Pen(nextPenId++, serial, firmware)
+    fun pen(serial: String, firmware: String = "7GE0026", language: String = "DE") = Pen(nextPenId++, serial, firmware, language)
 
     fun attach(treeId: String, pen: Pen) {
         mounts[treeId] = pen
@@ -139,9 +139,9 @@ internal class FakePenVolume : PenVolume {
     private fun mountedDocument(docId: String) = owner(docId)?.documents?.get(docId)
 
     companion object {
-        fun metadata(serial: String, firmware: String = "7GE0026"): ByteArray {
+        fun metadata(serial: String, firmware: String = "7GE0026", language: String = "DE"): ByteArray {
             val bytes = ByteArray(64)
-            listOf(serial, firmware, "DE", "TEST").forEachIndexed { index, value ->
+            listOf(serial, firmware, language, "TEST").forEachIndexed { index, value ->
                 val field = value.toByteArray(Charsets.US_ASCII)
                 require(field.size <= 16)
                 field.copyInto(bytes, index * 16)

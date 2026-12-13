@@ -1,0 +1,107 @@
+# Pen storage: GME language field and install-time adaptation
+
+Status: **Android implemented** (JVM and virtual-USB tests; no physical-pen playback
+confirmation of adapted files yet). iOS follows the same contract via
+[`shared/test-vectors/gme-language.json`](../../shared/test-vectors/gme-language.json).
+Decision: [D22](../decisions.md).
+
+Every pen write still follows the [hard invariants](../architecture.md#hard-invariants-must-not-regress):
+stage to `.tiptoi-manager-<uuid>.part`, `fsync`, full read-back SHA-256,
+identity/destination recheck, non-overwriting rename. This topic adds one
+optional step before staging.
+
+## Header language field
+
+From [`GME-Format.md`](../../references/tttool/GME-Format.md) (tttool, MIT) and
+2026-12-13 physical testing:
+
+- `0x20`: version string length `vlen`, then `vlen` ASCII bytes from `0x21`.
+- An optional 8-byte ASCII date (`YYYYMMDD`) follows. The app skips it only
+  when all 8 bytes are ASCII digits, as in real headers, so one stray digit
+  never shifts the language field by 8. A digit-led date that would run past
+  `0x60` cannot be checked and leaves the language unknown.
+- The optional language string follows (`langOffset = 0x21 + vlen [+ 8]`),
+  zero-padded up to and including `0x5F`. Real headers: `DE-old` `vlen=48`
+  `GERMAN\0` at `0x59`; `DE-new` `vlen=49` with `0x5A..0x5F` all zero; `FR`
+  `FRENCH`, `NL` `DUTCH\0`, `IT` `ITALIA` (truncated to fit), `RU` `RUSSIA\0`.
+- The pen compares this string with its own firmware language and **silently
+  ignores** a mismatching file (a 4th-gen German pen ignored the official French
+  audio ID 274). An empty field is accepted by every pen. `.tiptoi.log` plays no
+  part in the comparison; the app only reads its language field for display and
+  for deciding when to adapt.
+- The trailing 4 bytes are the little-endian unsigned 32-bit sum of every
+  preceding byte. The pen does not verify it, but the app always does.
+
+`Gme.inspect` (`GmeFormat.kt`) reports the language as `GmeResult.language`
+(`null` when empty, non-printable, out of bounds, or the file is shorter than
+`0x64` bytes). `GmeLanguage` maps spellings to `de`/`fr`/`nl`/`it`/`ru`/`en`
+(`ITALIA` = `ITALIAN`, `RUSSIA` = `RUSSIAN`). A file is compatible when it is
+universal, the pen language is unknown, or both name the same language.
+
+## Install-time adaptation (D22)
+
+**More → Catalog & language → Play books in any language** (persisted
+`adaptForeignLanguageAudio`, default **on**). For catalog installs (online, cached,
+sync selection, auto-load), local custom `.gme` installs and backup restores,
+`PenStorageCore.copyVerified`:
+
+1. Uses the source that was already verified (catalog size, product ID and
+   checksum for downloads; the header and checksum for local files; the
+   manifest SHA-256 for backups).
+2. Rescans the pen. Adaptation runs only when the toggle is on, the matching
+   fingerprint's `.tiptoi.log` language is known, and
+   `!GmeLanguage.isCompatible(fileLanguage, penLanguage)`.
+3. `Gme.adaptLanguageToUniversal` streams the source in 64 KiB chunks into a
+   temporary file under `transfer-audio/`. It re-verifies the source first
+   (size `>= 0x64`, magic, product ID, checksum, language offset, expected
+   SHA-256). Then it zeroes `langOffset ..< 0x60`, recomputes the trailing
+   checksum, `fsync`s the copy, confirms that the source bytes did not change,
+   and re-inspects the copy: same size and product ID, valid checksum, empty
+   language, and a SHA-256 equal to the written bytes.
+4. The adapted copy and its SHA-256 go through the unchanged staged-write path.
+   Read-back must match the **adapted** hash.
+5. The temporary copy in `transfer-audio/` is deleted on every exit path
+   (success, failure, cancel) on a best-effort basis: the delete never masks
+   the transfer outcome. If a delete fails, the leftover is swept when the app
+   next starts (`PhoneStorageStore` clears `transfer-audio/`).
+
+The phone's `downloads/` cache and backups keep the unmodified upstream bytes,
+so another pen gets an install tailored to its own language. `.tiptoi.log`,
+`system/` and firmware are never written. Phone space for the temporary copy
+(file size + 1 MiB) is checked first. Any failure writes nothing to the pen.
+Turning the toggle off installs verified upstream bytes unchanged.
+
+Title Details shows the catalog audio language against a connected pen's known
+language: an info note when adaptation is on, an amber warning when it is off.
+Pen Home and Pen Storage show **Pen language: …** from `.tiptoi.log`.
+
+## Tap requests and pen language
+
+`system/download.log` taps resolve against the **active** catalog languages only
+(`LibraryState.catalog`), never disabled cached locales. When several active
+entries share the tapped audio ID, a known pen language that matches exactly one
+entry's catalog language narrows the request to that entry. Auto-load re-checks
+the same narrowed candidate. A multi-candidate request is dropped once a file
+with that audio ID **that the pen will play** is installed, because the
+read-only `download.log` would otherwise keep a stale review card.
+
+The pen scan reads the first `0x60` bytes of each `.gme` (still inside the first
+512-byte sector, so no extra I/O) and records the header language on
+`PenVolumeFile` / `SavedPenFile.language` (optional in `pens.json`; `null` when
+universal, unreadable or shorter than `0x64` bytes). An installed file settles
+the request when that language is universal (adapted copies included) or
+`GmeLanguage.isCompatible` with the pen. An unadapted foreign file (for example
+a `FRENCH` header on a `GERMAN` pen) does not settle it, so the pen-language
+title is still offered or auto-loaded. A narrowed entry whose own filename is
+already on the pen is never offered, because installing it would collide.
+With an unknown pen language, any file with the ID settles the request.
+
+## Evidence
+
+- JVM: `GmeLanguageVectorsTest` (shared vectors, exact adapted bytes, 200 KB
+  and 6 MiB streaming), `LanguageAdaptationTest` (virtual-USB install, local
+  install, restore, toggle off, read-back against the adapted hash, failure
+  cleanup), `TapLanguageTest`, and the screen-model tests.
+- Physical: the German pen ignoring French `FRENCH`-header audio (2026-12-13).
+  Playback of an **adapted** file on a physical pen is not yet recorded in the
+  [acceptance ledger](../acceptance.md).

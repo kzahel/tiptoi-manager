@@ -1,8 +1,6 @@
 package io.github.kzahel.tiptoimanager
 
 import java.io.File
-import java.io.InputStream
-import java.io.OutputStream
 import java.net.URI
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
@@ -140,64 +138,6 @@ object Catalog {
 
     fun safeFilename(name: String): Boolean = name.isNotBlank() && !name.startsWith('.') &&
         name.length <= 200 && name.none { it == '/' || it == '\\' || it.code < 32 } && name.endsWith(".gme", true)
-}
-
-data class GmeResult(val id: Int, val size: Long, val sha256: String)
-
-object Gme {
-    fun productId(header: ByteArray): Int {
-        require(header.size >= 24) { t(R.string.error_gme_header_is_incomplete) }
-        require(word(header, 8) == 0x238bL) { t(R.string.error_not_a_recognized_gme_file) }
-        val id = word(header, 20)
-        require(id in 0..Int.MAX_VALUE.toLong()) { t(R.string.error_unsupported_product_id) }
-        return id.toInt()
-    }
-
-    private fun word(bytes: ByteArray, offset: Int): Long = (0..3).sumOf {
-        (bytes[offset + it].toLong() and 255) shl (it * 8)
-    }
-
-    fun inspect(input: InputStream, expectedSize: Long? = null, expectedId: Int? = null,
-                copyTo: OutputStream? = null,
-                progress: (Long) -> Unit = {}): GmeResult =
-        inspect(input, expectedSize, expectedId, copyTo, CancellationCheck.NONE, progress)
-
-    fun inspect(input: InputStream, expectedSize: Long? = null, expectedId: Int? = null,
-                copyTo: OutputStream? = null, cancel: CancellationCheck,
-                progress: (Long) -> Unit = {}): GmeResult {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val header = ByteArray(24)
-        val tail = ByteArray(4)
-        val buffer = ByteArray(64 * 1024)
-        var size = 0L
-        var sum = 0L
-        while (true) {
-            cancel.checkCancelled()
-            val count = input.read(buffer)
-            cancel.checkCancelled()
-            if (count < 0) break
-            for (i in 0 until count) {
-                val index = size + i
-                if (index < 24) header[index.toInt()] = buffer[i]
-                tail[(index % 4).toInt()] = buffer[i]
-                sum = (sum + (buffer[i].toLong() and 255)) and 0xffffffffL
-            }
-            size += count
-            digest.update(buffer, 0, count)
-            require(expectedSize == null || size <= expectedSize) { t(R.string.error_file_is_larger_than_advertised) }
-            progress(size)
-            cancel.checkCancelled()
-            copyTo?.write(buffer, 0, count)
-        }
-        require(size >= 28) { t(R.string.error_gme_file_is_incomplete) }
-        val id = productId(header)
-        require(expectedSize == null || expectedSize == size) { t(R.string.error_file_size_does_not_match_the_catalog) }
-        require(expectedId == null || expectedId == id) { t(R.string.error_product_id_does_not_match_the_catalog) }
-        val orderedTail = ByteArray(4) { tail[((size - 4 + it) % 4).toInt()] }
-        val actual = (sum - orderedTail.sumOf { it.toLong() and 255 }) and 0xffffffffL
-        require(word(orderedTail, 0) == actual) { t(R.string.error_gme_checksum_failed_file_may_be_incomplete_or_corrupt) }
-        return GmeResult(id, size, digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) })
-    }
 }
 
 object Downloads {

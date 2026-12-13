@@ -156,4 +156,13 @@ class PenScreenModelTest {
         assertEquals(tapTransfer, model.tapPrompts.single().transfer)
         assertTrue(model.waiting!!.syncing)
     }
+
+    @Test fun penSummaryCarriesTheFirmwareLanguageFromTiptoiLog() {
+        val german = profile("a", "Blue").let { it.copy(identity = it.identity.copy(language = "GERMAN")) }
+        val unknown = profile("b", "Red").let { it.copy(identity = it.identity.copy(language = " ")) }
+        val model = buildPenScreenModel(listOf(german, unknown), "a", german.identity.key, null, emptyList(), emptySet(), lookup)
+        assertEquals("GERMAN", model.viewed?.language)
+        assertEquals(listOf("GERMAN", null), model.pens.map { it.language })
+        assertNull(buildPenScreenModel(listOf(unknown), "b", null, null, emptyList(), emptySet(), lookup).viewed?.language)
+    }
 }

@@ -6,17 +6,21 @@ data class PhoneStorageState(
     val audioRetention: AudioRetention,
     val audioUsage: AudioUsage = AudioUsage(0, 0, 0),
     val backups: List<RemovalBackup> = emptyList(),
+    /** More → Play books in any language: adapt foreign `.gme` header languages on install (D22). */
+    val adaptForeignLanguageAudio: Boolean = true,
 )
 
 class PhoneStorageStore(
     directory: File,
     retention: AudioRetention,
+    adaptForeignLanguageAudio: Boolean = true,
+    private val saveAdaptForeignLanguageAudio: (Boolean) -> Unit = {},
     private val saveRetention: (AudioRetention) -> Unit,
 ) {
     val downloads by lazy { File(directory, "downloads").apply { mkdirs() } }
     val backups = RemovalBackups(File(directory, "pen-backups"))
     val phoneAudio by lazy { PhoneAudio(downloads, File(directory, "transfer-audio"), backups) }
-    val state = ObservableState(PhoneStorageState(retention))
+    val state = ObservableState(PhoneStorageState(retention, adaptForeignLanguageAudio = adaptForeignLanguageAudio))
 
     internal fun load() {
         // Interrupted downloads never become completed cache entries.
@@ -29,6 +33,12 @@ class PhoneStorageStore(
     internal fun setRetention(retention: AudioRetention) {
         saveRetention(retention)
         state.publish(state.value.copy(audioRetention = retention))
+    }
+
+    @Synchronized
+    internal fun setAdaptForeignLanguageAudio(enabled: Boolean) {
+        saveAdaptForeignLanguageAudio(enabled)
+        state.publish(state.value.copy(adaptForeignLanguageAudio = enabled))
     }
 
     @Synchronized

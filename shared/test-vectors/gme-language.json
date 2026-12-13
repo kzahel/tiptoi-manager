@@ -1,0 +1,1238 @@
+{
+  "version": 1,
+  "description": "GME header language field extraction (byte 0x20 version length, optional 8-byte ASCII date skipped only when all 8 bytes are digits, language zero-padded to 0x5F), pen/file language compatibility, exact language-neutral adaptation output (language field zeroed, trailing little-endian unsigned 32-bit byte-sum checksum recomputed, same size), and pen-language tap narrowing. Synthetic bytes only; no publisher audio.",
+  "headerCases": [
+    {
+      "name": "de_old_vlen48_german",
+      "hex": "00020000000400008b2300000000000000000000d100000000000000000000003043484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e30393032303131313032344745524d414e00a1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e23200000",
+      "size": 128,
+      "expectedId": 209,
+      "sha256": "b63c611bffb25c1e64ca39d9d7e42844b0e66f873e6f038b42781b0bbc641d76",
+      "languageOffset": 89,
+      "language": "GERMAN",
+      "canonicalCode": "de",
+      "compatibleWithGermanPen": true
+    },
+    {
+      "name": "de_new_vlen49_universal",
+      "hex": "00020000000400008b2300000000000000000000d100000000000000000000003143484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e303930313230323030363135000000000000a2a9b0b7bec5ccd3dae1e8eff6fd040b121920272e353c434a51585fbc1e0000",
+      "size": 128,
+      "expectedId": 209,
+      "sha256": "f46b1f0fe2ccd8a5b1ba4d4830f7c73add71023e69bae50983daf448b2b4f28f",
+      "languageOffset": 90,
+      "language": null,
+      "canonicalCode": null,
+      "compatibleWithGermanPen": true
+    },
+    {
+      "name": "fr_vlen49_french",
+      "hex": "00020000000400008b23000000000000000000001201000000000000000000003143484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e3039303132303139303331314652454e4348a3aab1b8bfc6cdd4dbe2e9f0f7fe050c131a21282f363d444b525960d11f0000",
+      "size": 128,
+      "expectedId": 274,
+      "sha256": "0b947b3a12e345b5cd77d28f8a9245827f599f276cb4e87542bda62b9bfd0abd",
+      "languageOffset": 90,
+      "language": "FRENCH",
+      "canonicalCode": "fr",
+      "compatibleWithGermanPen": false
+    },
+    {
+      "name": "nl_vlen49_dutch",
+      "hex": "00020000000400008b23000000000000000000001201000000000000000000003143484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e303930313230313930333131445554434800a4abb2b9c0c7ced5dce3eaf1f8ff060d141b222930373e454c535a61af1f0000",
+      "size": 128,
+      "expectedId": 274,
+      "sha256": "5780659eaeea07780b9078be440cca538469c36adac6a69f50e5e8c643427373",
+      "languageOffset": 90,
+      "language": "DUTCH",
+      "canonicalCode": "nl",
+      "compatibleWithGermanPen": false
+    },
+    {
+      "name": "it_vlen49_italia_truncated",
+      "hex": "00020000000400008b23000000000000000000002d01000000000000000000003143484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e3039303132303138303130314954414c4941a5acb3bac1c8cfd6dde4ebf2f900070e151c232a31383f464d545b621e1f0000",
+      "size": 128,
+      "expectedId": 301,
+      "sha256": "b0bacf041cdb34dd24f647f6caab833d8d44b4aaa16217d0a189e95fa579ccc2",
+      "languageOffset": 90,
+      "language": "ITALIA",
+      "canonicalCode": "it",
+      "compatibleWithGermanPen": false
+    },
+    {
+      "name": "ru_vlen48_russia",
+      "hex": "00020000000400008b23000000000000000000005800000000000000000000003043484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e303930323031373035303552555353494100a6adb4bbc2c9d0d7dee5ecf3fa01080f161d242b323940474e555c635c1f0000",
+      "size": 128,
+      "expectedId": 88,
+      "sha256": "73ccd859e5cdca94316c949ab024c83a1dbee50f0eefc4478bdbc8adc59e64c2",
+      "languageOffset": 89,
+      "language": "RUSSIA",
+      "canonicalCode": "ru",
+      "compatibleWithGermanPen": false
+    },
+    {
+      "name": "no_date_vlen48_french",
+      "hex": "00020000000400008b23000000000000000000001201000000000000000000003043484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e3039304652454e4348000000000000000000a7aeb5bcc3cad1d8dfe6edf4fb020910171e252c333a41484f565d647e1d0000",
+      "size": 128,
+      "expectedId": 274,
+      "sha256": "77a859aca4260cdab9e2c17b62f9e15eb9bee12edbaa000a9b8ce31467a6da72",
+      "languageOffset": 81,
+      "language": "FRENCH",
+      "canonicalCode": "fr",
+      "compatibleWithGermanPen": false
+    },
+    {
+      "name": "single_digit_is_not_a_date",
+      "hex": "00020000000400008b23000000000000000000001201000000000000000000003043484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e303930374652454e43480000000000000000a7aeb5bcc3cad1d8dfe6edf4fb020910171e252c333a41484f565d64b51d0000",
+      "size": 128,
+      "expectedId": 274,
+      "sha256": "8555f014c30dd90f530a0ecca19d0735b4b8e59cc01cdb62763ebad3a58ae2ce",
+      "languageOffset": 81,
+      "language": "7FRENCH",
+      "canonicalCode": null,
+      "compatibleWithGermanPen": false
+    },
+    {
+      "name": "version_fills_header_empty_field",
+      "hex": "00020000000400008b23000000000000000000000c00000000000000000000003f43484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e3039303143484f4d50544543482044415441a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e65f21f0000",
+      "size": 128,
+      "expectedId": 12,
+      "sha256": "cbfb6908f5b8dcd88077858d941a581279c4a3af4090181ff29a841b8e2491f2",
+      "languageOffset": 96,
+      "language": null,
+      "canonicalCode": null,
+      "compatibleWithGermanPen": true
+    },
+    {
+      "name": "out_of_bounds_vlen_64",
+      "hex": "00020000000400008b23000000000000000000000c00000000000000000000004043484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e3039303143484f4d5054454348204441544120b0b7bec5ccd3dae1e8eff6fd040b121920272e353c434a51585f66861f0000",
+      "size": 128,
+      "expectedId": 12,
+      "sha256": "075daafeb9400a47b52d6c5e38b527a47ff5947f7db4b62ac326c12d37571e6b",
+      "languageOffset": null,
+      "language": null,
+      "canonicalCode": null,
+      "compatibleWithGermanPen": true
+    },
+    {
+      "name": "date_overflows_header_vlen58",
+      "hex": "00020000000400008b23000000000000000000000c00000000000000000000003a43484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e3039303143484f4d50544543483230313131aab1b8bfc6cdd4dbe2e9f0f7fe050c131a21282f363d444b52596067e01f0000",
+      "size": 128,
+      "expectedId": 12,
+      "sha256": "6196eab016b709dfbfa1987fa30e28c53a8a6cf835c281b869d62ecdfb94abb6",
+      "languageOffset": null,
+      "language": null,
+      "canonicalCode": null,
+      "compatibleWithGermanPen": true
+    },
+    {
+      "name": "non_printable_language",
+      "hex": "00020000000400008b23000000000000000000001201000000000000000000003143484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e3039303132303139303331314652014e4348abb2b9c0c7ced5dce3eaf1f8ff060d141b222930373e454c535a61686d1f0000",
+      "size": 128,
+      "expectedId": 274,
+      "sha256": "f34b2ff399ff10cec4c1629a3d5aba2e6991c55682f8bdd1a13878c5c711d7df",
+      "languageOffset": 90,
+      "language": null,
+      "canonicalCode": null,
+      "compatibleWithGermanPen": true
+    },
+    {
+      "name": "space_padded_german_vlen40",
+      "hex": "00020000000400008b23000000000000000000003700000000000000000000002843484f4d5054454348204441544120464f524d415420436f7079526967687420323030392056657232303131313032344745524d414e202000000000000000acb3bac1c8cfd6dde4ebf2f900070e151c232a31383f464d545b62696d1d0000",
+      "size": 128,
+      "expectedId": 55,
+      "sha256": "0c148a430574ce6b8ab3a11b47f11190730c466898160c2065e08f546c4f9db3",
+      "languageOffset": 81,
+      "language": "GERMAN",
+      "canonicalCode": "de",
+      "compatibleWithGermanPen": true
+    },
+    {
+      "name": "short_file_96_bytes",
+      "hex": "00020000000400008b23000000000000000000001201000000000000000000003143484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e303930313230313930333131465289100000",
+      "size": 96,
+      "expectedId": 274,
+      "sha256": "76346d28e62cc1176dee7423e2f788ebc83df56087bf5494a8c76b224a2ef4b0",
+      "languageOffset": 90,
+      "language": null,
+      "canonicalCode": null,
+      "compatibleWithGermanPen": true
+    }
+  ],
+  "canonicalCases": [
+    {
+      "raw": "GERMAN",
+      "code": "de"
+    },
+    {
+      "raw": "german",
+      "code": "de"
+    },
+    {
+      "raw": "DE",
+      "code": "de"
+    },
+    {
+      "raw": "de_DE",
+      "code": "de"
+    },
+    {
+      "raw": "FRENCH",
+      "code": "fr"
+    },
+    {
+      "raw": "FR",
+      "code": "fr"
+    },
+    {
+      "raw": "fr_FR",
+      "code": "fr"
+    },
+    {
+      "raw": "DUTCH",
+      "code": "nl"
+    },
+    {
+      "raw": "NL",
+      "code": "nl"
+    },
+    {
+      "raw": "ITALIAN",
+      "code": "it"
+    },
+    {
+      "raw": "ITALIA",
+      "code": "it"
+    },
+    {
+      "raw": "IT",
+      "code": "it"
+    },
+    {
+      "raw": "RUSSIAN",
+      "code": "ru"
+    },
+    {
+      "raw": "RUSSIA",
+      "code": "ru"
+    },
+    {
+      "raw": "RU",
+      "code": "ru"
+    },
+    {
+      "raw": "ENGLISH",
+      "code": "en"
+    },
+    {
+      "raw": "EN",
+      "code": "en"
+    },
+    {
+      "raw": " FRENCH ",
+      "code": "fr"
+    },
+    {
+      "raw": "SPANISH",
+      "code": null
+    },
+    {
+      "raw": "",
+      "code": null
+    },
+    {
+      "raw": null,
+      "code": null
+    }
+  ],
+  "compatibilityCases": [
+    {
+      "gmeLanguage": "GERMAN",
+      "penLanguage": "GERMAN",
+      "compatible": true
+    },
+    {
+      "gmeLanguage": "GERMAN",
+      "penLanguage": "DE",
+      "compatible": true
+    },
+    {
+      "gmeLanguage": "FRENCH",
+      "penLanguage": "GERMAN",
+      "compatible": false
+    },
+    {
+      "gmeLanguage": null,
+      "penLanguage": "GERMAN",
+      "compatible": true
+    },
+    {
+      "gmeLanguage": "",
+      "penLanguage": "GERMAN",
+      "compatible": true
+    },
+    {
+      "gmeLanguage": "FRENCH",
+      "penLanguage": null,
+      "compatible": true
+    },
+    {
+      "gmeLanguage": "FRENCH",
+      "penLanguage": "",
+      "compatible": true
+    },
+    {
+      "gmeLanguage": "ITALIA",
+      "penLanguage": "ITALIAN",
+      "compatible": true
+    },
+    {
+      "gmeLanguage": "ITALIAN",
+      "penLanguage": "ITALIA",
+      "compatible": true
+    },
+    {
+      "gmeLanguage": "RUSSIA",
+      "penLanguage": "RUSSIAN",
+      "compatible": true
+    },
+    {
+      "gmeLanguage": "DUTCH",
+      "penLanguage": "NL",
+      "compatible": true
+    },
+    {
+      "gmeLanguage": "ITALIA",
+      "penLanguage": "GERMAN",
+      "compatible": false
+    },
+    {
+      "gmeLanguage": "RUSSIA",
+      "penLanguage": "GERMAN",
+      "compatible": false
+    },
+    {
+      "gmeLanguage": "SPANISH",
+      "penLanguage": "SPANISH",
+      "compatible": true
+    },
+    {
+      "gmeLanguage": "SPANISH",
+      "penLanguage": "GERMAN",
+      "compatible": false
+    },
+    {
+      "gmeLanguage": "german",
+      "penLanguage": "GERMAN",
+      "compatible": true
+    },
+    {
+      "gmeLanguage": " FRENCH ",
+      "penLanguage": "FRENCH",
+      "compatible": true
+    },
+    {
+      "gmeLanguage": "ENGLISH",
+      "penLanguage": "EN",
+      "compatible": true
+    },
+    {
+      "gmeLanguage": "ENGLISH",
+      "penLanguage": "GERMAN",
+      "compatible": false
+    },
+    {
+      "gmeLanguage": null,
+      "penLanguage": null,
+      "compatible": true
+    }
+  ],
+  "catalogLanguageCases": [
+    {
+      "catalogLanguage": "fr_FR",
+      "penLanguage": "GERMAN",
+      "matches": false,
+      "differsFromKnownPen": true
+    },
+    {
+      "catalogLanguage": "de_DE",
+      "penLanguage": "GERMAN",
+      "matches": true,
+      "differsFromKnownPen": false
+    },
+    {
+      "catalogLanguage": "it_IT",
+      "penLanguage": "ITALIA",
+      "matches": true,
+      "differsFromKnownPen": false
+    },
+    {
+      "catalogLanguage": "ru_RU",
+      "penLanguage": "RUSSIA",
+      "matches": true,
+      "differsFromKnownPen": false
+    },
+    {
+      "catalogLanguage": "nl_NL",
+      "penLanguage": "DUTCH",
+      "matches": true,
+      "differsFromKnownPen": false
+    },
+    {
+      "catalogLanguage": "ru_RU",
+      "penLanguage": null,
+      "matches": true,
+      "differsFromKnownPen": false
+    },
+    {
+      "catalogLanguage": "de_DE",
+      "penLanguage": "FRENCH",
+      "matches": false,
+      "differsFromKnownPen": true
+    },
+    {
+      "catalogLanguage": "de_DE",
+      "penLanguage": "SPANISH",
+      "matches": false,
+      "differsFromKnownPen": false
+    }
+  ],
+  "adaptCases": [
+    {
+      "name": "de_old_vlen48_german",
+      "inputHex": "00020000000400008b2300000000000000000000d100000000000000000000003043484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e30393032303131313032344745524d414e00a1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e23200000",
+      "inputSha256": "b63c611bffb25c1e64ca39d9d7e42844b0e66f873e6f038b42781b0bbc641d76",
+      "languageOffset": 89,
+      "expectedId": 209,
+      "outputHex": "00020000000400008b2300000000000000000000d100000000000000000000003043484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e303930323031313130323400000000000000a1a8afb6bdc4cbd2d9e0e7eef5fc030a11181f262d343b424950575e691e0000",
+      "outputSha256": "caec3dce4092a037d56b9be7551e92da7dbde55ea0e21b3a5fbd90249466de01",
+      "outputChecksumHex": "691e0000"
+    },
+    {
+      "name": "fr_vlen49_french",
+      "inputHex": "00020000000400008b23000000000000000000001201000000000000000000003143484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e3039303132303139303331314652454e4348a3aab1b8bfc6cdd4dbe2e9f0f7fe050c131a21282f363d444b525960d11f0000",
+      "inputSha256": "0b947b3a12e345b5cd77d28f8a9245827f599f276cb4e87542bda62b9bfd0abd",
+      "languageOffset": 90,
+      "expectedId": 274,
+      "outputHex": "00020000000400008b23000000000000000000001201000000000000000000003143484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e303930313230313930333131000000000000a3aab1b8bfc6cdd4dbe2e9f0f7fe050c131a21282f363d444b5259601b1e0000",
+      "outputSha256": "d061571d269e7df458c25698bf04d8e6fa063e25fa03f6b51ed5199577cc0e01",
+      "outputChecksumHex": "1b1e0000"
+    },
+    {
+      "name": "nl_vlen49_dutch",
+      "inputHex": "00020000000400008b23000000000000000000001201000000000000000000003143484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e303930313230313930333131445554434800a4abb2b9c0c7ced5dce3eaf1f8ff060d141b222930373e454c535a61af1f0000",
+      "inputSha256": "5780659eaeea07780b9078be440cca538469c36adac6a69f50e5e8c643427373",
+      "languageOffset": 90,
+      "expectedId": 274,
+      "outputHex": "00020000000400008b23000000000000000000001201000000000000000000003143484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e303930313230313930333131000000000000a4abb2b9c0c7ced5dce3eaf1f8ff060d141b222930373e454c535a61371e0000",
+      "outputSha256": "7ac51cac95e8f3b8fc660755be8bdbaeff3d51d1d942e449706e69f974364cc3",
+      "outputChecksumHex": "371e0000"
+    },
+    {
+      "name": "it_vlen49_italia_truncated",
+      "inputHex": "00020000000400008b23000000000000000000002d01000000000000000000003143484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e3039303132303138303130314954414c4941a5acb3bac1c8cfd6dde4ebf2f900070e151c232a31383f464d545b621e1f0000",
+      "inputSha256": "b0bacf041cdb34dd24f647f6caab833d8d44b4aaa16217d0a189e95fa579ccc2",
+      "languageOffset": 90,
+      "expectedId": 301,
+      "outputHex": "00020000000400008b23000000000000000000002d01000000000000000000003143484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e303930313230313830313031000000000000a5acb3bac1c8cfd6dde4ebf2f900070e151c232a31383f464d545b626a1d0000",
+      "outputSha256": "6a984d56e27967f42edb8cc0b329ea7ed76bd9ff4ecc45146742ef3a3a3a0ad1",
+      "outputChecksumHex": "6a1d0000"
+    },
+    {
+      "name": "ru_vlen48_russia",
+      "inputHex": "00020000000400008b23000000000000000000005800000000000000000000003043484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e303930323031373035303552555353494100a6adb4bbc2c9d0d7dee5ecf3fa01080f161d242b323940474e555c635c1f0000",
+      "inputSha256": "73ccd859e5cdca94316c949ab024c83a1dbee50f0eefc4478bdbc8adc59e64c2",
+      "languageOffset": 89,
+      "expectedId": 88,
+      "outputHex": "00020000000400008b23000000000000000000005800000000000000000000003043484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e303930323031373035303500000000000000a6adb4bbc2c9d0d7dee5ecf3fa01080f161d242b323940474e555c63851d0000",
+      "outputSha256": "f89944726064efc1c9944fb4496ee47d1162673ccc534d9ac7901b157371e15a",
+      "outputChecksumHex": "851d0000"
+    },
+    {
+      "name": "no_date_vlen48_french",
+      "inputHex": "00020000000400008b23000000000000000000001201000000000000000000003043484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e3039304652454e4348000000000000000000a7aeb5bcc3cad1d8dfe6edf4fb020910171e252c333a41484f565d647e1d0000",
+      "inputSha256": "77a859aca4260cdab9e2c17b62f9e15eb9bee12edbaa000a9b8ce31467a6da72",
+      "languageOffset": 81,
+      "expectedId": 274,
+      "outputHex": "00020000000400008b23000000000000000000001201000000000000000000003043484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e303930000000000000000000000000000000a7aeb5bcc3cad1d8dfe6edf4fb020910171e252c333a41484f565d64c81b0000",
+      "outputSha256": "9214f3c70510a57fbdcf94fc87f685d4f724c46b47d278010746e4a55bd9e374",
+      "outputChecksumHex": "c81b0000"
+    },
+    {
+      "name": "space_padded_german_vlen40",
+      "inputHex": "00020000000400008b23000000000000000000003700000000000000000000002843484f4d5054454348204441544120464f524d415420436f7079526967687420323030392056657232303131313032344745524d414e202000000000000000acb3bac1c8cfd6dde4ebf2f900070e151c232a31383f464d545b62696d1d0000",
+      "inputSha256": "0c148a430574ce6b8ab3a11b47f11190730c466898160c2065e08f546c4f9db3",
+      "languageOffset": 81,
+      "expectedId": 55,
+      "outputHex": "00020000000400008b23000000000000000000003700000000000000000000002843484f4d5054454348204441544120464f524d415420436f707952696768742032303039205665723230313131303234000000000000000000000000000000acb3bac1c8cfd6dde4ebf2f900070e151c232a31383f464d545b6269731b0000",
+      "outputSha256": "3660c08e410e87db58667312f550e01726e8758696d08b1087fb009c2df7b92b",
+      "outputChecksumHex": "731b0000"
+    }
+  ],
+  "adaptRejectCases": [
+    {
+      "name": "bad_trailing_checksum",
+      "hex": "00020000000400008b23000000000000000000001201000000000000000000003143484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e3039303132303139303331314652454e4348a3aab1b8bfc6cdd4dbe2e9f0f7fe050c131a21282f363d444b525960d11f0001",
+      "reason": "checksum"
+    },
+    {
+      "name": "corrupted_payload",
+      "hex": "00020000000400008b23000000000000000000001201000000000000000000003143484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e3039303132303139303331314652454e4348a3aab1b8bfc6cdd4dbe2e9f0f7fe050c031a21282f363d444b525960d11f0000",
+      "reason": "checksum"
+    },
+    {
+      "name": "too_short_for_language_field",
+      "hex": "00020000000400008b23000000000000000000001201000000000000000000001043484f4d505445434820444154412046000000000000000000000012050000",
+      "reason": "size"
+    },
+    {
+      "name": "wrong_magic",
+      "hex": "00020000000400008c23000000000000000000001201000000000000000000003143484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e3039303132303139303331314652454e4348a3aab1b8bfc6cdd4dbe2e9f0f7fe050c131a21282f363d444b525960d21f0000",
+      "reason": "magic"
+    },
+    {
+      "name": "out_of_bounds_language_offset",
+      "hex": "00020000000400008b23000000000000000000001201000000000000000000004043484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e3039303143484f4d5054454348204441544120b0b7bec5ccd3dae1e8eff6fd040b121920272e353c434a51585f668d1f0000",
+      "reason": "languageOffset"
+    }
+  ],
+  "streamingAdaptCases": [
+    {
+      "name": "fr_200003_bytes_unaligned",
+      "headerHex": "00020000000400008b23000000000000000000001201000000000000000000003143484f4d5054454348204441544120464f524d415420436f70795269676874203230303920566572322e31302e3039303132303139303331314652454e4348",
+      "size": 200003,
+      "payload": "byte[i] = (i * 31 + 7) mod 256 for 0x60 <= i < size - 4; last 4 bytes = little-endian unsigned 32-bit sum of all preceding bytes",
+      "expectedId": 274,
+      "languageOffset": 90,
+      "inputSha256": "ea05580497d75a34b595e5a868e9084246272ffb80b3f7ce7c1e839015d7eb6a",
+      "inputChecksumHex": "8ffa8401",
+      "outputSha256": "c7a0d7e3a9923b8b8b77f39145b6af6afb9a090638a4a1079cbc6105dd70c10c",
+      "outputChecksumHex": "d9f88401"
+    }
+  ],
+  "tapCases": [
+    {
+      "name": "pen_language_narrows_multi_locale_274_to_german",
+      "audioIds": [
+        274
+      ],
+      "catalog": [
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Entdecke_die_Musik.gme",
+          "filename": "Entdecke_die_Musik.gme",
+          "size": 1000,
+          "language": "de_DE"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/A_la_decouverte_de_la_musique.gme",
+          "filename": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "language": "fr_FR"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Ontdek_de_muziek.gme",
+          "filename": "Ontdek_de_muziek.gme",
+          "size": 1000,
+          "language": "nl_NL"
+        }
+      ],
+      "installedFiles": [],
+      "penLanguage": "GERMAN",
+      "expected": [
+        {
+          "kind": "ready",
+          "audioId": 274,
+          "filename": "Entdecke_die_Musik.gme"
+        }
+      ]
+    },
+    {
+      "name": "short_pen_language_code_narrows_too",
+      "audioIds": [
+        274
+      ],
+      "catalog": [
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Entdecke_die_Musik.gme",
+          "filename": "Entdecke_die_Musik.gme",
+          "size": 1000,
+          "language": "de_DE"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/A_la_decouverte_de_la_musique.gme",
+          "filename": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "language": "fr_FR"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Ontdek_de_muziek.gme",
+          "filename": "Ontdek_de_muziek.gme",
+          "size": 1000,
+          "language": "nl_NL"
+        }
+      ],
+      "installedFiles": [],
+      "penLanguage": "DE",
+      "expected": [
+        {
+          "kind": "ready",
+          "audioId": 274,
+          "filename": "Entdecke_die_Musik.gme"
+        }
+      ]
+    },
+    {
+      "name": "french_pen_narrows_to_french",
+      "audioIds": [
+        274
+      ],
+      "catalog": [
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Entdecke_die_Musik.gme",
+          "filename": "Entdecke_die_Musik.gme",
+          "size": 1000,
+          "language": "de_DE"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/A_la_decouverte_de_la_musique.gme",
+          "filename": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "language": "fr_FR"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Ontdek_de_muziek.gme",
+          "filename": "Ontdek_de_muziek.gme",
+          "size": 1000,
+          "language": "nl_NL"
+        }
+      ],
+      "installedFiles": [],
+      "penLanguage": "FRENCH",
+      "expected": [
+        {
+          "kind": "ready",
+          "audioId": 274,
+          "filename": "A_la_decouverte_de_la_musique.gme"
+        }
+      ]
+    },
+    {
+      "name": "unknown_pen_language_stays_ambiguous",
+      "audioIds": [
+        274
+      ],
+      "catalog": [
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Entdecke_die_Musik.gme",
+          "filename": "Entdecke_die_Musik.gme",
+          "size": 1000,
+          "language": "de_DE"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/A_la_decouverte_de_la_musique.gme",
+          "filename": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "language": "fr_FR"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Ontdek_de_muziek.gme",
+          "filename": "Ontdek_de_muziek.gme",
+          "size": 1000,
+          "language": "nl_NL"
+        }
+      ],
+      "installedFiles": [],
+      "penLanguage": null,
+      "expected": [
+        {
+          "kind": "ambiguous",
+          "audioId": 274,
+          "filenames": [
+            "Entdecke_die_Musik.gme",
+            "A_la_decouverte_de_la_musique.gme",
+            "Ontdek_de_muziek.gme"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "pen_language_matching_no_candidate_stays_ambiguous",
+      "audioIds": [
+        274
+      ],
+      "catalog": [
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Entdecke_die_Musik.gme",
+          "filename": "Entdecke_die_Musik.gme",
+          "size": 1000,
+          "language": "de_DE"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/A_la_decouverte_de_la_musique.gme",
+          "filename": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "language": "fr_FR"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Ontdek_de_muziek.gme",
+          "filename": "Ontdek_de_muziek.gme",
+          "size": 1000,
+          "language": "nl_NL"
+        }
+      ],
+      "installedFiles": [],
+      "penLanguage": "ENGLISH",
+      "expected": [
+        {
+          "kind": "ambiguous",
+          "audioId": 274,
+          "filenames": [
+            "Entdecke_die_Musik.gme",
+            "A_la_decouverte_de_la_musique.gme",
+            "Ontdek_de_muziek.gme"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "two_candidates_in_pen_language_stay_ambiguous",
+      "audioIds": [
+        274
+      ],
+      "catalog": [
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Entdecke_die_Musik.gme",
+          "filename": "Entdecke_die_Musik.gme",
+          "size": 1000,
+          "language": "de_DE"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Entdecke_die_Musik_Figur.gme",
+          "filename": "Entdecke_die_Musik_Figur.gme",
+          "size": 1000,
+          "language": "de_DE"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/A_la_decouverte_de_la_musique.gme",
+          "filename": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "language": "fr_FR"
+        }
+      ],
+      "installedFiles": [],
+      "penLanguage": "GERMAN",
+      "expected": [
+        {
+          "kind": "ambiguous",
+          "audioId": 274,
+          "filenames": [
+            "Entdecke_die_Musik.gme",
+            "Entdecke_die_Musik_Figur.gme",
+            "A_la_decouverte_de_la_musique.gme"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "installed_candidate_suppresses_stale_ambiguous_card",
+      "audioIds": [
+        274
+      ],
+      "catalog": [
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Entdecke_die_Musik.gme",
+          "filename": "Entdecke_die_Musik.gme",
+          "size": 1000,
+          "language": "de_DE"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/A_la_decouverte_de_la_musique.gme",
+          "filename": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "language": "fr_FR"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Ontdek_de_muziek.gme",
+          "filename": "Ontdek_de_muziek.gme",
+          "size": 1000,
+          "language": "nl_NL"
+        }
+      ],
+      "installedFiles": [
+        {
+          "name": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "id": 274
+        }
+      ],
+      "penLanguage": "GERMAN",
+      "expected": []
+    },
+    {
+      "name": "installed_candidate_suppresses_without_pen_language",
+      "audioIds": [
+        274
+      ],
+      "catalog": [
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Entdecke_die_Musik.gme",
+          "filename": "Entdecke_die_Musik.gme",
+          "size": 1000,
+          "language": "de_DE"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/A_la_decouverte_de_la_musique.gme",
+          "filename": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "language": "fr_FR"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Ontdek_de_muziek.gme",
+          "filename": "Ontdek_de_muziek.gme",
+          "size": 1000,
+          "language": "nl_NL"
+        }
+      ],
+      "installedFiles": [
+        {
+          "name": "Ontdek_de_muziek.gme",
+          "size": 1000,
+          "id": 274
+        }
+      ],
+      "penLanguage": null,
+      "expected": []
+    },
+    {
+      "name": "adapted_universal_installed_file_suppresses_tap_card",
+      "audioIds": [
+        274
+      ],
+      "catalog": [
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Entdecke_die_Musik.gme",
+          "filename": "Entdecke_die_Musik.gme",
+          "size": 1000,
+          "language": "de_DE"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/A_la_decouverte_de_la_musique.gme",
+          "filename": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "language": "fr_FR"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Ontdek_de_muziek.gme",
+          "filename": "Ontdek_de_muziek.gme",
+          "size": 1000,
+          "language": "nl_NL"
+        }
+      ],
+      "installedFiles": [
+        {
+          "name": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "id": 274,
+          "language": null
+        }
+      ],
+      "penLanguage": "GERMAN",
+      "expected": []
+    },
+    {
+      "name": "compatible_header_installed_file_suppresses_tap_card",
+      "audioIds": [
+        274
+      ],
+      "catalog": [
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Entdecke_die_Musik.gme",
+          "filename": "Entdecke_die_Musik.gme",
+          "size": 1000,
+          "language": "de_DE"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/A_la_decouverte_de_la_musique.gme",
+          "filename": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "language": "fr_FR"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Ontdek_de_muziek.gme",
+          "filename": "Ontdek_de_muziek.gme",
+          "size": 1000,
+          "language": "nl_NL"
+        }
+      ],
+      "installedFiles": [
+        {
+          "name": "Custom274.gme",
+          "size": 1000,
+          "id": 274,
+          "language": "GERMAN"
+        }
+      ],
+      "penLanguage": "GERMAN",
+      "expected": []
+    },
+    {
+      "name": "unadapted_foreign_installed_file_keeps_pen_language_request",
+      "audioIds": [
+        274
+      ],
+      "catalog": [
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Entdecke_die_Musik.gme",
+          "filename": "Entdecke_die_Musik.gme",
+          "size": 1000,
+          "language": "de_DE"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/A_la_decouverte_de_la_musique.gme",
+          "filename": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "language": "fr_FR"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Ontdek_de_muziek.gme",
+          "filename": "Ontdek_de_muziek.gme",
+          "size": 1000,
+          "language": "nl_NL"
+        }
+      ],
+      "installedFiles": [
+        {
+          "name": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "id": 274,
+          "language": "FRENCH"
+        }
+      ],
+      "penLanguage": "GERMAN",
+      "expected": [
+        {
+          "kind": "ready",
+          "audioId": 274,
+          "filename": "Entdecke_die_Musik.gme"
+        }
+      ]
+    },
+    {
+      "name": "unadapted_foreign_installed_file_without_narrowing_stays_ambiguous",
+      "audioIds": [
+        274
+      ],
+      "catalog": [
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Entdecke_die_Musik.gme",
+          "filename": "Entdecke_die_Musik.gme",
+          "size": 1000,
+          "language": "de_DE"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/A_la_decouverte_de_la_musique.gme",
+          "filename": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "language": "fr_FR"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Ontdek_de_muziek.gme",
+          "filename": "Ontdek_de_muziek.gme",
+          "size": 1000,
+          "language": "nl_NL"
+        }
+      ],
+      "installedFiles": [
+        {
+          "name": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "id": 274,
+          "language": "FRENCH"
+        }
+      ],
+      "penLanguage": "ENGLISH",
+      "expected": [
+        {
+          "kind": "ambiguous",
+          "audioId": 274,
+          "filenames": [
+            "Entdecke_die_Musik.gme",
+            "A_la_decouverte_de_la_musique.gme",
+            "Ontdek_de_muziek.gme"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "foreign_installed_file_on_unknown_pen_language_suppresses",
+      "audioIds": [
+        274
+      ],
+      "catalog": [
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Entdecke_die_Musik.gme",
+          "filename": "Entdecke_die_Musik.gme",
+          "size": 1000,
+          "language": "de_DE"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/A_la_decouverte_de_la_musique.gme",
+          "filename": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "language": "fr_FR"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Ontdek_de_muziek.gme",
+          "filename": "Ontdek_de_muziek.gme",
+          "size": 1000,
+          "language": "nl_NL"
+        }
+      ],
+      "installedFiles": [
+        {
+          "name": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "id": 274,
+          "language": "FRENCH"
+        }
+      ],
+      "penLanguage": null,
+      "expected": []
+    },
+    {
+      "name": "narrowed_filename_already_on_pen_is_never_offered",
+      "audioIds": [
+        274
+      ],
+      "catalog": [
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Entdecke_die_Musik.gme",
+          "filename": "Entdecke_die_Musik.gme",
+          "size": 1000,
+          "language": "de_DE"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/A_la_decouverte_de_la_musique.gme",
+          "filename": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "language": "fr_FR"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Ontdek_de_muziek.gme",
+          "filename": "Ontdek_de_muziek.gme",
+          "size": 1000,
+          "language": "nl_NL"
+        }
+      ],
+      "installedFiles": [
+        {
+          "name": "Entdecke_die_Musik.gme",
+          "size": 1000,
+          "id": 274,
+          "language": "FRENCH"
+        }
+      ],
+      "penLanguage": "GERMAN",
+      "expected": []
+    },
+    {
+      "name": "other_installed_file_with_tapped_id_suppresses_ambiguous",
+      "audioIds": [
+        274
+      ],
+      "catalog": [
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Entdecke_die_Musik.gme",
+          "filename": "Entdecke_die_Musik.gme",
+          "size": 1000,
+          "language": "de_DE"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/A_la_decouverte_de_la_musique.gme",
+          "filename": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "language": "fr_FR"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Ontdek_de_muziek.gme",
+          "filename": "Ontdek_de_muziek.gme",
+          "size": 1000,
+          "language": "nl_NL"
+        }
+      ],
+      "installedFiles": [
+        {
+          "name": "Custom274.gme",
+          "size": 1000,
+          "id": 274
+        }
+      ],
+      "penLanguage": null,
+      "expected": []
+    },
+    {
+      "name": "single_foreign_candidate_stays_ready",
+      "audioIds": [
+        274
+      ],
+      "catalog": [
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/A_la_decouverte_de_la_musique.gme",
+          "filename": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "language": "fr_FR"
+        }
+      ],
+      "installedFiles": [],
+      "penLanguage": "GERMAN",
+      "expected": [
+        {
+          "kind": "ready",
+          "audioId": 274,
+          "filename": "A_la_decouverte_de_la_musique.gme"
+        }
+      ]
+    },
+    {
+      "name": "unrelated_installed_id_keeps_ambiguous",
+      "audioIds": [
+        274
+      ],
+      "catalog": [
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Entdecke_die_Musik.gme",
+          "filename": "Entdecke_die_Musik.gme",
+          "size": 1000,
+          "language": "de_DE"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/A_la_decouverte_de_la_musique.gme",
+          "filename": "A_la_decouverte_de_la_musique.gme",
+          "size": 1000,
+          "language": "fr_FR"
+        },
+        {
+          "id": 274,
+          "version": "1",
+          "url": "https://cdn.ravensburger.de/db/applications/Ontdek_de_muziek.gme",
+          "filename": "Ontdek_de_muziek.gme",
+          "size": 1000,
+          "language": "nl_NL"
+        }
+      ],
+      "installedFiles": [
+        {
+          "name": "Other.gme",
+          "size": 1000,
+          "id": 275
+        }
+      ],
+      "penLanguage": null,
+      "expected": [
+        {
+          "kind": "ambiguous",
+          "audioId": 274,
+          "filenames": [
+            "Entdecke_die_Musik.gme",
+            "A_la_decouverte_de_la_musique.gme",
+            "Ontdek_de_muziek.gme"
+          ]
+        }
+      ]
+    }
+  ]
+}

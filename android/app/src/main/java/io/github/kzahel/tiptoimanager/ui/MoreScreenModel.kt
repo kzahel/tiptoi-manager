@@ -48,6 +48,8 @@ data class MoreScreenModel(
     val autoInstallQueued: Boolean = false,
     val autoInstallTapped: Boolean = true,
     val catalogLanguages: Set<CatalogLanguage> = CatalogLanguage.DEFAULT,
+    /** Play books in any language: adapt foreign `.gme` header languages on install (D22). */
+    val adaptForeignLanguageAudio: Boolean = true,
     val appLanguage: AppLanguage = AppLanguage.SYSTEM,
     val theme: ThemePreference = ThemePreference.SYSTEM,
     val retention: AudioRetention = AudioRetention.TRANSFER_ONLY,
@@ -65,6 +67,8 @@ data class MoreScreenModel(
     val canEditSettings: Boolean get() = !busy && !demoMode
     val canClearDownloads: Boolean get() = canEditSettings && usage.downloads + usage.temporary > 0
     val canClearAll: Boolean get() = canEditSettings && usage.total > 0
+    /** A phone-wide preference; it only affects installs that start after the change. */
+    val canChangeLanguageAdaptation: Boolean get() = !demoMode
 }
 
 fun buildMoreScreenModel(
@@ -82,6 +86,7 @@ fun buildMoreScreenModel(
     busy: Boolean,
     canQueueTransfer: Boolean,
     versionName: String,
+    adaptForeignLanguageAudio: Boolean = true,
 ): MoreScreenModel {
     val connected = penConnected && viewed != null
     val canWrite = connected && viewed?.identity?.hasSerial == true && !demoMode && canQueueTransfer
@@ -98,6 +103,7 @@ fun buildMoreScreenModel(
         autoInstallQueued = viewed?.autoInstallQueued == true,
         autoInstallTapped = viewed?.autoInstallTapped == true,
         catalogLanguages = catalogLanguages,
+        adaptForeignLanguageAudio = adaptForeignLanguageAudio,
         appLanguage = AppLanguage.fromTag(appLanguageTag),
         theme = theme,
         retention = retention,

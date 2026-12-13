@@ -42,6 +42,11 @@ data class TransferInfo(
 )
 
 class ManagerApp : Application() {
+    companion object {
+        /** Persisted More → Play books in any language preference (default on, D22). */
+        const val ADAPT_FOREIGN_LANGUAGE_AUDIO = "adaptForeignLanguageAudio"
+    }
+
     private val executor = Executors.newSingleThreadExecutor()
     private val catalogExecutor = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
@@ -64,7 +69,11 @@ class ManagerApp : Application() {
         val retention = resolveInitialAudioRetention(saved, hasExistingState)
         // Persist the first resolution so later local state cannot flip a new install's default.
         if (saved != retention.name) preferences.edit().putString("audioRetention", retention.name).apply()
-        PhoneStorageStore(filesDir, retention) { preferences.edit().putString("audioRetention", it.name).apply() }
+        PhoneStorageStore(
+            filesDir, retention,
+            adaptForeignLanguageAudio = preferences.getBoolean(ADAPT_FOREIGN_LANGUAGE_AUDIO, true),
+            saveAdaptForeignLanguageAudio = { preferences.edit().putBoolean(ADAPT_FOREIGN_LANGUAGE_AUDIO, it).apply() },
+        ) { preferences.edit().putString("audioRetention", it.name).apply() }
     }
 
     /** An updated install can still have the old implicit default without any saved local content. */
@@ -107,14 +116,19 @@ class ManagerApp : Application() {
         if (added.isNotEmpty()) scheduleCatalogCheck(added)
     }
 
-    /** Missing-title taps for the connected pen, matched against the cached catalog without guessing. */
+    /**
+     * Missing-title taps for the connected pen, matched without guessing against the active catalog
+     * languages only (never disabled cached locales), narrowed by the pen's own language.
+     */
     val pendingTapRequests: List<ResolvedTapRequest>
-        get() = pendingTapRequests(if (demoMode) catalog else library.cachedCatalog)
+        get() = pendingTapRequests(catalog, library.entryLanguages)
 
-    internal fun pendingTapRequests(entries: List<CatalogEntry>): List<ResolvedTapRequest> {
+    internal fun pendingTapRequests(entries: List<CatalogEntry>,
+                                    entryLanguages: Map<CatalogEntry, CatalogLanguage>): List<ResolvedTapRequest> {
         val connection = displayConnection ?: return emptyList()
         return resolveTapRequests(connection.pendingTapAudioIds, entries,
-            connection.files.map { SavedPenFile(it.name, it.size, it.id, it.problem, it.modifiedAt) })
+            connection.files.map { SavedPenFile(it.name, it.size, it.id, it.problem, it.modifiedAt, it.language) },
+            connection.identity.language, entryLanguages)
     }
 
     val downloads get() = phoneStorage.downloads
@@ -122,6 +136,7 @@ class ManagerApp : Application() {
     val phoneAudio get() = phoneStorage.phoneAudio
     val audioRetention get() = phoneStorage.state.value.audioRetention
     val audioUsage get() = phoneStorage.state.value.audioUsage
+    val adaptForeignLanguageAudio get() = phoneStorage.state.value.adaptForeignLanguageAudio
     fun cache(entry: CatalogEntry) = phoneStorage.cache(entry)
     fun cached(entry: CatalogEntry) = phoneStorage.cached(entry, demoMode)
     fun backup(filename: String, entry: CatalogEntry? = null) = phoneStorage.backup(filename, entry, viewedProfile, demoMode)
@@ -543,10 +558,13 @@ class ManagerApp : Application() {
         val key = live.connectionId ?: return
         if (!autoInstallGuard.claim(key) || (!profile.autoInstallQueued && !profile.autoInstallTapped)) return
         val targets = targets(profile)
-        val liveFiles = live.files.map { SavedPenFile(it.name, it.size, it.id, it.problem, it.modifiedAt) }
-        val entries = library.cachedCatalog
+        val liveFiles = live.files.map { SavedPenFile(it.name, it.size, it.id, it.problem, it.modifiedAt, it.language) }
+        val entries = library.catalog
+        val entryLanguages = library.entryLanguages
+        val penLanguage = live.identity.language
         val picks = planAutoInstalls(profile, liveFiles, live.free, PenPlan.create(profile, targets), targets,
-            resolveTapRequests(live.pendingTapAudioIds, entries, liveFiles), entries)
+            resolveTapRequests(live.pendingTapAudioIds, entries, liveFiles, penLanguage, entryLanguages), entries,
+            penLanguage = penLanguage, entryLanguages = entryLanguages)
         picks.forEach { putOnPen(it.entry, profile.id, live, AUTO_INSTALL_RESERVE, automatic = true) }
     }
 
@@ -619,6 +637,13 @@ class ManagerApp : Application() {
     fun updateAudioRetention(value: AudioRetention) {
         if (busy || readOnly()) return
         phoneStorage.setRetention(value)
+        notifyChanged()
+    }
+
+    /** Applies to installs queued afterwards; the phone's downloaded files are never modified. */
+    fun setAdaptForeignLanguageAudio(enabled: Boolean) {
+        if (readOnly()) return
+        phoneStorage.setAdaptForeignLanguageAudio(enabled)
         notifyChanged()
     }
 

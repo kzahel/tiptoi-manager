@@ -133,7 +133,7 @@ class RepositoryTest {
 
     @Test fun phoneStorageLoadsVerifiedBackupsAndPublishesUsageAndRetention() {
         val saved = mutableListOf<AudioRetention>()
-        val store = PhoneStorageStore(temporary.newFolder(), AudioRetention.KEEP, saved::add)
+        val store = PhoneStorageStore(temporary.newFolder(), AudioRetention.KEEP, saveRetention = saved::add)
         val bytes = FakePenVolume.gme(53)
         val entry = CatalogEntry(53, "1", "https://cdn.ravensburger.de/db/applications/Book.gme", "Book.gme", bytes.size.toLong())
         store.cache(entry).writeBytes(bytes)

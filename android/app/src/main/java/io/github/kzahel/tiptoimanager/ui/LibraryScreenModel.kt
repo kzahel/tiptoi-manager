@@ -5,6 +5,7 @@ import io.github.kzahel.tiptoimanager.BookActions
 import io.github.kzahel.tiptoimanager.BookInfo
 import io.github.kzahel.tiptoimanager.CatalogEntry
 import io.github.kzahel.tiptoimanager.CatalogLanguage
+import io.github.kzahel.tiptoimanager.GmeLanguage
 import io.github.kzahel.tiptoimanager.MultiPenDisclosure
 import io.github.kzahel.tiptoimanager.PenProfile
 import io.github.kzahel.tiptoimanager.PrimaryTitleAction
@@ -141,6 +142,8 @@ data class LibrarySnapshot(
     val transfers: TransferQueueSnapshot = TransferQueueSnapshot(),
     val catalogLanguages: Set<CatalogLanguage> = CatalogLanguage.DEFAULT,
     val audioRetention: AudioRetention = AudioRetention.TRANSFER_ONLY,
+    /** More → Play books in any language (D22). */
+    val adaptForeignLanguageAudio: Boolean = true,
     val refreshing: Boolean = false,
     val demoMode: Boolean = false,
     val entryLanguages: Map<CatalogEntry, CatalogLanguage> = emptyMap(),
@@ -335,6 +338,12 @@ data class PhoneCopies(
     val any: Boolean get() = downloadBytes != null || backup != null
 }
 
+/**
+ * Catalog audio language versus the connected pen's firmware language. With [adapted] the install
+ * writes a language-neutral copy (D22); otherwise the pen may ignore the file.
+ */
+data class TitleLanguageNote(val audioLanguage: CatalogLanguage, val penLanguage: String, val adapted: Boolean)
+
 data class TitleDetailModel(
     val filename: String,
     val audioId: Int?,
@@ -379,6 +388,8 @@ data class TitleDetailModel(
     val modifiedAt: Long?,
     val problem: String?,
     val demoMode: Boolean = false,
+    /** The connected pen's known language differs from this title's catalog language. */
+    val languageNote: TitleLanguageNote? = null,
 ) {
     val route: AppRoute.TitleDetail get() = AppRoute.TitleDetail(filename, audioId)
     val coverSeed: Int get() = audioId ?: filename.lowercase().hashCode()
@@ -473,6 +484,11 @@ fun buildTitleDetailModel(
     )
     val size = file?.size ?: backup?.size ?: entry?.size ?: 0L
     val cachedBytes = entry?.takeIf(snapshot::cached)?.size
+    val audioLanguage = entry?.let { snapshot.entryLanguages[it] }
+    val penLanguage = viewed?.identity?.language?.takeIf { connected }
+    val languageNote = if (audioLanguage != null && penLanguage != null && GmeLanguage.differsFromPen(audioLanguage, penLanguage)) {
+        TitleLanguageNote(audioLanguage, penLanguage, snapshot.adaptForeignLanguageAudio)
+    } else null
     val penOptions = if (entry != null && MultiPenDisclosure.showMultiPenControls(snapshot.profiles.size)) {
         MultiPenDisclosure.penSelectionOptions(entry, snapshot.profiles, snapshot.family)
     } else emptyList()
@@ -521,5 +537,6 @@ fun buildTitleDetailModel(
         modifiedAt = file?.modifiedAt,
         problem = file?.problem,
         demoMode = snapshot.demoMode,
+        languageNote = languageNote,
     )
 }

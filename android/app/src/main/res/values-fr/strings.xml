@@ -803,4 +803,14 @@
         <item quantity="many">"%1$d copies"</item>
         <item quantity="other">"%1$d copies"</item>
     </plurals>
+    <string name="more_adapt_language">"Lire les livres dans toutes les langues"</string>
+    <string name="more_adapt_language_note">"Les livres enregistrés pour une autre langue de stylet sont adaptés sur ce téléphone lors de l’installation. Les téléchargements du téléphone et le micrologiciel du stylet ne sont pas modifiés."</string>
+    <string name="lib_language_adapted_1_s_2_s">"Audio : %1$s · Adapté si nécessaire lors de l’installation pour que votre stylet (%2$s) puisse le lire."</string>
+    <string name="lib_language_warning_1_s_2_s">"Audio : %1$s · Votre stylet (%2$s) risque d’ignorer ce fichier. Activez « Lire les livres dans toutes les langues » dans Plus pour l’adapter lors de l’installation."</string>
+    <string name="pen_language_1_s">"Langue du stylet : %1$s"</string>
+    <string name="pen_language_en">"Anglais"</string>
+    <string name="msg_adapting_language">"Adaptation à la langue du stylet"</string>
+    <string name="error_phone_space_for_language_adaptation">"Le téléphone a besoin de plus d’espace libre pour adapter ce livre à la langue du stylet. Rien n’a été écrit sur le stylet."</string>
+    <string name="error_the_phone_copy_changed_before_language_adaptation">"La copie sur le téléphone a changé pendant l’adaptation à la langue du stylet. Rien n’a été écrit sur le stylet."</string>
+    <string name="error_gme_language_adaptation_failed">"Impossible d’adapter ce livre à la langue du stylet. Rien n’a été écrit sur le stylet."</string>
 </resources>

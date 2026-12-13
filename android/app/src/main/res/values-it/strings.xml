@@ -802,4 +802,14 @@
         <item quantity="many">"%1$d copie"</item>
         <item quantity="other">"%1$d copie"</item>
     </plurals>
+    <string name="more_adapt_language">"Riproduci libri in qualsiasi lingua"</string>
+    <string name="more_adapt_language_note">"I libri registrati per un’altra lingua della penna vengono adattati su questo telefono durante l’installazione. I download sul telefono e il firmware della penna non vengono modificati."</string>
+    <string name="lib_language_adapted_1_s_2_s">"Audio: %1$s · Adattato se necessario durante l’installazione perché la tua penna (%2$s) possa riprodurlo."</string>
+    <string name="lib_language_warning_1_s_2_s">"Audio: %1$s · La tua penna (%2$s) potrebbe ignorare questo file. Attiva “Riproduci libri in qualsiasi lingua” in Altro per adattarlo durante l’installazione."</string>
+    <string name="pen_language_1_s">"Lingua della penna: %1$s"</string>
+    <string name="pen_language_en">"Inglese"</string>
+    <string name="msg_adapting_language">"Adattamento alla lingua della penna"</string>
+    <string name="error_phone_space_for_language_adaptation">"Il telefono ha bisogno di più spazio libero per adattare questo libro alla lingua della penna. Non è stato scritto nulla sulla penna."</string>
+    <string name="error_the_phone_copy_changed_before_language_adaptation">"La copia sul telefono è cambiata durante l’adattamento alla lingua della penna. Non è stato scritto nulla sulla penna."</string>
+    <string name="error_gme_language_adaptation_failed">"Impossibile adattare questo libro alla lingua della penna. Non è stato scritto nulla sulla penna."</string>
 </resources>

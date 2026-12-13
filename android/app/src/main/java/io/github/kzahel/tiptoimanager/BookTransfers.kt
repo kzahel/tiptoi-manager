@@ -65,7 +65,7 @@ internal class BookTransfers(
                 if (cached || retention == AudioRetention.KEEP) {
                     if (!cached) fetchToCache(entry, report)
                     val cleaned = AudioTransfers.install(phone.cache(entry), retention) {
-                        storage.install(snapshot, entry, it, cancellation, progress = report)
+                        storage.install(snapshot, entry, it, cancellation, adaptLanguageIn = languageStaging(), progress = report)
                     }
                     if (!cleaned) cleanupWarning = true
                 } else installTemporary(snapshot, entry, report = report)
@@ -81,7 +81,9 @@ internal class BookTransfers(
                              retention: AudioRetention = phone.state.value.audioRetention): String {
         val cleaned = try {
             AudioTransfers.install(phone.cache(entry), retention) { source ->
-                storage.install(selected, entry, source, cancellation, requiredReserve) { stage, bytes -> progressBytes(stage, bytes, entry.size) }
+                storage.install(selected, entry, source, cancellation, requiredReserve, languageStaging()) { stage, bytes ->
+                    progressBytes(stage, bytes, entry.size)
+                }
             }
         } finally { rescanAfterWrite(selected) }
         return when {
@@ -116,7 +118,7 @@ internal class BookTransfers(
             check(source.sha256 == inspection.sha256) { t(R.string.error_choose_a_gme_file) }
             nameFile(filename, source.id)
             try {
-                storage.installLocal(selected, filename, staged, source, cancellation) { stage, bytes ->
+                storage.installLocal(selected, filename, staged, source, cancellation, languageStaging()) { stage, bytes ->
                     progressBytes(stage, bytes, source.size)
                 }
             } finally { rescanAfterWrite(selected) }
@@ -160,7 +162,7 @@ internal class BookTransfers(
         val temporary = File(phone.phoneAudio.temporary.apply { mkdirs() }, entry.cacheKey + ".part")
         AudioTransfers.temporary(temporary) { source ->
             Downloads.fetch(entry.url, source, entry.size, cancellation) { report(t(R.string.msg_downloading_temporary_copy), it) }
-            storage.install(snapshot, entry, source, cancellation, requiredReserve, report)
+            storage.install(snapshot, entry, source, cancellation, requiredReserve, languageStaging(), report)
         }
     }
 
@@ -179,10 +181,17 @@ internal class BookTransfers(
             val entry = library.catalog.filter {
                 it.legacyFilename != null && it.occupiesDestination(backup.filename) && (backup.audioId == null || it.id == backup.audioId)
             }.distinctBy { Triple(it.filename.lowercase(), it.legacyFilename?.lowercase(), it.id) }.singleOrNull()
-            storage.restore(selected, backup, entry, cancellation) { stage, bytes -> progressBytes(stage, bytes, backup.size) }
+            storage.restore(selected, backup, entry, cancellation, languageStaging()) { stage, bytes -> progressBytes(stage, bytes, backup.size) }
         } finally { rescanAfterWrite(selected) }
         return t(R.string.msg_restored_and_read_back_verified_phone_backup_retained)
     }
+
+    /**
+     * Temporary phone staging for `.gme` header language adaptation (D22) when More → Play books in
+     * any language is on; `null` installs verified bytes unchanged. Cached downloads stay unmodified.
+     */
+    private fun languageStaging(): File? =
+        if (phone.state.value.adaptForeignLanguageAudio) phone.phoneAudio.temporary.apply { mkdirs() } else null
 
     private fun rescanAfterWrite(selected: PenSnapshot) {
         if (session.state.value.connectionId != selected.connectionId) return

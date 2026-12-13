@@ -33,7 +33,7 @@ class PenProfilesTest {
     @Test fun namesAndSeparateInventoriesSurviveReconnectFirmwareUpdatesAndReload() {
         val root = temporary.newFolder(); val file = File(root, "pens.json")
         val store = PenProfiles(file).apply { load() }
-        val one = observe(store, "AB123456", listOf(SavedPenFile("One.gme", 30, 77, null, 100)))
+        val one = observe(store, "AB123456", listOf(SavedPenFile("One.gme", 30, 77, null, 100, language = "FRENCH")))
         val two = observe(store, "CD654321", listOf(SavedPenFile("Two.gme", 40, 78, null, null)))
         store.rename(one.id, "Bedroom"); store.rename(two.id, "Travel")
         val update = observe(store, "AB123456", one.files, "7GE0027")
@@ -42,6 +42,8 @@ class PenProfilesTest {
         assertEquals(2, reloaded.all.size)
         assertEquals(listOf("One.gme"), reloaded.all.single { it.id == one.id }.files.map { it.name })
         assertEquals(listOf("Two.gme"), reloaded.all.single { it.id == two.id }.files.map { it.name })
+        assertEquals("FRENCH", reloaded.all.single { it.id == one.id }.files.single().language)
+        assertNull(reloaded.all.single { it.id == two.id }.files.single().language)
         assertTrue(reloaded.all.single { it.id == one.id }.fingerprints.contains(one.fingerprint))
         assertFalse(file.readText().contains("AB123456"))
     }
@@ -116,12 +118,13 @@ class PenProfilesTest {
         file.writeText("""{"schema":1,"family":[],"pens":[{"id":"00000000-0000-4000-8000-000000000001",
             "identity":{"key":"$key","serialSuffix":"3456","firmware":null,"language":null,"processor":null},
             "name":"Bedroom","lastSeen":1,"fingerprint":"f","tree":"content://fixture/tree","free":10,
-            "useFamily":true,"additions":[],"files":[]}]}""")
+            "useFamily":true,"additions":[],"files":[{"name":"Old.gme","size":30,"id":77,"problem":null,"modifiedAt":1}]}]}""")
         val profile = PenProfiles(file).apply { load() }.all.single()
         assertNull(profile.totalBytes)
         assertFalse(profile.autoInstallQueued)
         assertTrue(profile.autoInstallTapped)
         assertEquals(setOf("f"), profile.fingerprints)
+        assertNull(profile.files.single().language)
     }
 
     @Test fun autoInstallFlagsAndCapacityPersistAndSurviveReconnect() {

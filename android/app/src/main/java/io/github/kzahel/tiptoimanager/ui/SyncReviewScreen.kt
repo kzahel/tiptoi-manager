@@ -46,6 +46,7 @@ object AppTags {
     const val AUTO_QUEUED = "more-auto-queued"
     const val AUTO_TAPPED = "more-auto-tapped"
     const val CATALOG_LANGUAGES = "more-catalog-languages"
+    const val ADAPT_LANGUAGE = "more-adapt-language"
     const val APP_LANGUAGE = "more-app-language"
     const val APP_LANGUAGE_SHEET = "more-app-language-sheet"
     fun appLanguage(language: AppLanguage) = "more-app-language-${language.name.lowercase()}"

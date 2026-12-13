@@ -138,4 +138,20 @@ class MoreScreenModelTest {
         assertFalse(reviewLocalGme("Moon.gme", 1, 3 * mb, null, files, 100 * mb, true).canInstall)
         assertFalse(reviewLocalGme("Moon.gme", 1000, 3 * mb, null, files, 100 * mb, true).canInstall)
     }
+
+    @Test fun languageAdaptationToggleDefaultsOnAndFollowsThePreference() {
+        val model = build()
+        assertTrue(model.adaptForeignLanguageAudio)
+        assertTrue(model.canChangeLanguageAdaptation)
+        assertTrue(MoreScreenModel().adaptForeignLanguageAudio)
+        val off = buildMoreScreenModel(
+            pen, true, pen.files, setOf(CatalogLanguage.DE), "", ThemePreference.SYSTEM, AudioRetention.KEEP,
+            AudioUsage(0, 0, 0), emptyList(), { it.filename }, false, false, true, "0.3.0", adaptForeignLanguageAudio = false,
+        )
+        assertFalse(off.adaptForeignLanguageAudio)
+        // A phone-wide preference: available without a pen, and while work runs; never in the read-only demo.
+        assertTrue(build(connected = false, viewed = null).canChangeLanguageAdaptation)
+        assertTrue(build(busy = true).canChangeLanguageAdaptation)
+        assertFalse(build(demo = true).canChangeLanguageAdaptation)
+    }
 }

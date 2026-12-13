@@ -95,6 +95,20 @@ fun catalogLanguageName(language: CatalogLanguage): String = when (language) {
     CatalogLanguage.RU -> t(R.string.catalog_language_ru)
 }
 
+/**
+ * Localized name of a pen firmware language from `.tiptoi.log` (`GERMAN` → German); unknown
+ * spellings are shown as-is in title case, blank values are `null`.
+ */
+fun penLanguageName(raw: String?): String? = when (GmeLanguage.canonicalCode(raw)) {
+    "de" -> catalogLanguageName(CatalogLanguage.DE)
+    "fr" -> catalogLanguageName(CatalogLanguage.FR)
+    "it" -> catalogLanguageName(CatalogLanguage.IT)
+    "nl" -> catalogLanguageName(CatalogLanguage.NL)
+    "ru" -> catalogLanguageName(CatalogLanguage.RU)
+    "en" -> t(R.string.pen_language_en)
+    else -> GmeLanguage.normalize(raw)?.lowercase(java.util.Locale.ROOT)?.replaceFirstChar { it.titlecase(java.util.Locale.ROOT) }
+}
+
 /** Localized notice naming the catalogs that failed to refresh. */
 fun catalogUnavailableText(languages: Collection<CatalogLanguage>): String {
     val sorted = languages.distinct().sortedBy { it.ordinal }

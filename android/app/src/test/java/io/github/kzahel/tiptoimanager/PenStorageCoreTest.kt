@@ -163,7 +163,7 @@ class PenStorageCoreTest {
         for (free in listOf(null, entry.size + AUTO_INSTALL_RESERVE - 1)) {
             pen.freeBytes = free
             rejected(R.string.error_the_pen_does_not_have_enough_free_space) {
-                core.install(approved, entry, cached, CancellationCheck.NONE, AUTO_INSTALL_RESERVE, noProgress)
+                core.install(approved, entry, cached, CancellationCheck.NONE, AUTO_INSTALL_RESERVE, progress = noProgress)
             }
         }
         assertNoStageCreated()

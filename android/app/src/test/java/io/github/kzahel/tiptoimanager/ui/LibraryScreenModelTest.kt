@@ -540,4 +540,28 @@ class LibraryScreenModelTest {
         assertFalse(partial.exists())
         assertTrue("unrelated files are never deleted", stray.exists())
     }
+
+    @Test fun titleDetailsExplainsAPenLanguageMismatch() {
+        val french = entry("A_la_decouverte_de_la_musique.gme", 274)
+        val german = entry("Entdecke_die_Musik.gme", 275)
+        val languages = mapOf(french to CatalogLanguage.FR, german to CatalogLanguage.DE)
+        fun pen(language: String?) = profile("a", "Blue").let { it.copy(identity = it.identity.copy(language = language)) }
+        fun note(route: CatalogEntry, language: String?, connected: Boolean = true, adapt: Boolean = true) = detail(
+            AppRoute.TitleDetail(route.filename, route.id),
+            snapshot(catalog = listOf(french, german), profiles = listOf(pen(language)), connected = connected)
+                .copy(entryLanguages = languages, adaptForeignLanguageAudio = adapt),
+        ).languageNote
+
+        assertEquals(TitleLanguageNote(CatalogLanguage.FR, "GERMAN", adapted = true), note(french, "GERMAN"))
+        assertEquals(TitleLanguageNote(CatalogLanguage.FR, "GERMAN", adapted = false), note(french, "GERMAN", adapt = false))
+        assertEquals(TitleLanguageNote(CatalogLanguage.DE, "ITALIAN", adapted = true), note(german, "ITALIAN"))
+        // Same language, unknown pen language, no connected pen, or no catalog language: nothing to say.
+        assertNull(note(german, "GERMAN"))
+        assertNull(note(german, "DE"))
+        assertNull(note(french, null))
+        assertNull(note(french, ""))
+        assertNull(note(french, "GERMAN", connected = false))
+        assertNull(detail(AppRoute.TitleDetail(french.filename, french.id),
+            snapshot(catalog = listOf(french), profiles = listOf(pen("GERMAN")), connected = true)).languageNote)
+    }
 }

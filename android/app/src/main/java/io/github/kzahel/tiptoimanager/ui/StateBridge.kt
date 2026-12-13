@@ -67,6 +67,7 @@ fun ManagerApp.librarySnapshot(refreshing: Boolean = false): LibrarySnapshot {
         cachedCatalog = if (demo) libraryState.catalog else libraryState.cachedCatalog,
         unavailableCatalogs = libraryState.unavailableCatalogs,
         audioRetention = phoneState.audioRetention,
+        adaptForeignLanguageAudio = phoneState.adaptForeignLanguageAudio,
         refreshing = refreshing,
         demoMode = demo,
     )
@@ -85,14 +86,15 @@ fun ManagerApp.titleDetailModel(route: AppRoute.TitleDetail, selectedEdition: In
 fun ManagerApp.penScreenModel(session: PenSessionState, dismissedTapIds: Set<Int>): PenScreenModel {
     val profile = session.viewedProfile
     val libraryState = library.state.collectAsComposeState().value
-    val entries = if (session.demoMode) libraryState.catalog else libraryState.cachedCatalog
+    // Active catalog languages only: a disabled cached locale must not create stale review cards.
+    val entries = libraryState.catalog
     val transfers = transferQueue.collectAsComposeState().value
     return buildPenScreenModel(
         profiles = session.knownProfiles,
         viewedProfileId = session.selectedProfileId,
         connectedIdentityKey = session.displayConnection?.identity?.key,
         plan = profile?.let { PenPlan.create(it, targets(it)) },
-        tapRequests = if (session.viewedPen != null) pendingTapRequests(entries) else emptyList(),
+        tapRequests = if (session.viewedPen != null) pendingTapRequests(entries, libraryState.entryLanguages) else emptyList(),
         dismissedTapIds = dismissedTapIds,
         lookup = observedTitleLookup(),
         transfers = transfers,

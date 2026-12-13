@@ -66,6 +66,8 @@ internal object MoreCopy {
     val AUTO_NO_PEN get() = t(R.string.more_auto_no_pen)
     val SECTION_CATALOG get() = t(R.string.more_section_catalog)
     val CATALOG_LANGUAGES get() = t(R.string.lib_catalog_languages)
+    val ADAPT_LANGUAGE get() = t(R.string.more_adapt_language)
+    val ADAPT_LANGUAGE_NOTE get() = t(R.string.more_adapt_language_note)
     val APPEARANCE get() = t(R.string.more_appearance)
     val THEME_SYSTEM get() = t(R.string.more_theme_system)
     val THEME_LIGHT get() = t(R.string.more_theme_light)
