@@ -210,7 +210,7 @@ async function waitForBuild(api, app, version, build) {
 function command(executable, args, options = {}) {
   try {
     return execFileSync(executable, args, {
-      cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], maxBuffer: 16 * 1024 * 1024, ...options,
+      cwd: ROOT, stdio: [options.input != null ? "pipe" : "ignore", "pipe", "pipe"], maxBuffer: 16 * 1024 * 1024, ...options,
     });
   } catch (error) {
     throw new Error(`${executable} failed${error.status == null ? "" : ` (exit ${error.status})`}`);
