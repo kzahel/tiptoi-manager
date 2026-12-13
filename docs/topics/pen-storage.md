@@ -1,8 +1,9 @@
 # Pen storage: GME language field and install-time adaptation
 
-Status: **Android implemented** (JVM and virtual-USB tests; no physical-pen playback
-confirmation of adapted files yet). iOS follows the same contract via
-[`shared/test-vectors/gme-language.json`](../../shared/test-vectors/gme-language.json).
+Status: **Android and iOS implemented** (Android JVM/virtual-USB tests and
+SwiftPM/simulator tests locked to
+[`shared/test-vectors/gme-language.json`](../../shared/test-vectors/gme-language.json);
+no physical-pen playback confirmation of adapted files yet).
 Decision: [D22](../decisions.md).
 
 Every pen write still follows the [hard invariants](../architecture.md#hard-invariants-must-not-regress):
