@@ -353,6 +353,38 @@
       "nl": "Blader door de Bibliotheek en tik op ‘Op de pen zetten’. De app schrijft elk bestand eerst onder een tijdelijke naam, leest het via USB terug en controleert het met SHA-256. Bestaande bestanden worden nooit overschreven.",
       "ru": "Найдите нужный материал в библиотеке и нажмите «Записать на ручку». Приложение записывает каждый файл под временным именем, затем читает его с ручки по USB и проверяет по SHA-256. Существующие файлы не перезаписываются."
     },
+    "ios_help_links_title": {
+      "en": "Links",
+      "de": "Links",
+      "fr": "Liens",
+      "it": "Link",
+      "nl": "Links",
+      "ru": "Ссылки"
+    },
+    "ios_help_privacy_link": {
+      "en": "Privacy Policy",
+      "de": "Datenschutzerklärung",
+      "fr": "Politique de confidentialité",
+      "it": "Informativa sulla privacy",
+      "nl": "Privacybeleid",
+      "ru": "Политика конфиденциальности"
+    },
+    "ios_help_support_link": {
+      "en": "Support & Setup Guide",
+      "de": "Hilfe & Einrichtung",
+      "fr": "Assistance et guide de configuration",
+      "it": "Assistenza e guida alla configurazione",
+      "nl": "Hulp en installatiegids",
+      "ru": "Поддержка и настройка"
+    },
+    "ios_help_source_link": {
+      "en": "Source Code (GitHub)",
+      "de": "Quellcode (GitHub)",
+      "fr": "Code source (GitHub)",
+      "it": "Codice sorgente (GitHub)",
+      "nl": "Broncode (GitHub)",
+      "ru": "Исходный код (GitHub)"
+    },
     "ios_help_licenses_title": {
       "en": "Open-source licenses & notices",
       "de": "Open-Source-Lizenzen & Hinweise",

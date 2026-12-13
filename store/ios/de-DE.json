@@ -1,0 +1,12 @@
+{
+  "locale": "de-DE",
+  "name": "Pen Library for tiptoi",
+  "subtitle": "Stift per USB verwalten",
+  "promotionalText": "Lade Audiodateien vom iPhone oder iPad auf den Stift, wechsle die Sprache pro Buch und stelle geprüfte Sicherungen offline wieder her. Demo ohne Stift.",
+  "description": "Verwalte deinen tiptoi-Stift per USB direkt vom iPhone oder iPad. Tippe auf „Stift verbinden“ und wähle den Stift in Apples Dateien-App aus. Du brauchst weder einen Computer noch eine Ladestation oder ein Konto.\n\nBei einem iPhone mit Lightning brauchst du den Apple Lightning auf USB 3 Kamera-Adapter mit externer Stromversorgung. Verbinde ein iPhone oder iPad mit USB-C direkt über ein USB-C-Datenkabel. Vermeide Mehrfach-Hubs ohne eigene Stromversorgung.\n\nDurchstöbere Buchkataloge auf Deutsch, Französisch, Niederländisch, Italienisch und Russisch. Die App gibt es auf Englisch, Deutsch, Französisch, Italienisch, Niederländisch und Russisch. Wenn eine andere Sprachausgabe verfügbar ist, kannst du die Audiosprache pro Buch wechseln. Mit der optionalen Sprachanpassung lassen sich kompatible Audiodateien auch auf einem anderssprachig eingestellten Stift abspielen.\n\nPen Library prüft jede Übertragung, indem die App die Datei vom Stift zurückliest. Wenn du ein Buch entfernst, wird zuerst automatisch eine lokale Sicherung erstellt und geprüft. So kannst du das Buch offline wiederherstellen. Lege eigene Profile für mehrere Stifte an und importiere eigene .gme-Dateien.\n\nUnter „Mehr → Demomodus“ kannst du die integrierte Beispielbibliothek ohne Stift ausprobieren. Der Demomodus ist schreibgeschützt.\n\nPen Library kommt ohne Werbung, Konten und Analysedienste aus. Die App liest öffentliche Buchkataloge von tiptoi.graehlarts.com und lädt Audio und Cover direkt von Ravensburger. Deine Stift- und Bibliotheksdaten bleiben auf deinem Gerät.\n\nPen Library ist eine unabhängige Open-Source-App ohne Verbindung zu Ravensburger. tiptoi ist eine Marke von Ravensburger.",
+  "keywords": "USB,Stift,Bücher,Audio,Bibliothek,Sicherung,Offline,Sprache,Dateien,Übertragung",
+  "supportUrl": "https://kzahel.github.io/tiptoi-manager/de/",
+  "marketingUrl": "https://kzahel.github.io/tiptoi-manager/de/",
+  "privacyPolicyUrl": "https://kzahel.github.io/tiptoi-manager/privacy/",
+  "whatsNew": "Version 0.5.0 bringt Pen Library mit geprüften USB-Übertragungen, Audiosprachen pro Buch, Offline-Sicherungen und Demomodus auf iPhone und iPad."
+}

@@ -192,9 +192,13 @@
 "ios_file_sha256" = "Verified SHA-256";
 "ios_forget_pen_confirm_title_1_s" = "Forget %1$@?";
 "ios_help_licenses_title" = "Open-source licenses & notices";
+"ios_help_links_title" = "Links";
+"ios_help_privacy_link" = "Privacy Policy";
 "ios_help_setup_1" = "For Lightning, connect your tiptoi pen with an Apple Lightning to USB 3 Camera Adapter powered by a wall charger, a power bank, or a high-power laptop USB-C port. For USB-C, use a direct data cable or a single-port USB-C to USB-A adapter. Avoid unpowered multi-port hubs.";
 "ios_help_setup_2" = "Tap Open Files picker, select the tiptoi drive under Locations, and tap Open without entering a subfolder.";
 "ios_help_setup_3" = "Browse the Library and tap Put on pen. Every file is written to a temporary name, read back from USB with SHA-256 verification, and never overwrites existing files.";
+"ios_help_source_link" = "Source Code (GitHub)";
+"ios_help_support_link" = "Support & Setup Guide";
 "ios_help_version_1_s" = "Version %1$@";
 "ios_language_system" = "System language";
 "ios_lib_downloading" = "Downloading…";

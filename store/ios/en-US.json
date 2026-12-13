@@ -1,0 +1,12 @@
+{
+  "locale": "en-US",
+  "name": "Pen Library for tiptoi",
+  "subtitle": "Manage your pen over USB",
+  "promotionalText": "Install book audio from your iPhone or iPad, switch languages per book, and keep verified offline backups. Try the read-only demo without a pen.",
+  "description": "Manage your tiptoi pen over USB from your iPhone or iPad. Tap Connect a pen and select the pen in Apple’s Files app. No computer, charging dock, or account is needed.\n\nFor a Lightning iPhone, use Apple’s Lightning to USB 3 Camera Adapter connected to external power. For a USB-C iPhone or iPad, connect with a direct USB-C data cable. Avoid unpowered multi-port hubs.\n\nBrowse book catalogs in German, French, Dutch, Italian, and Russian. The interface is available in English, German, French, Italian, Dutch, and Russian. Switch the audio language of a book when another edition is available. Optional adaptation lets compatible audio play on a pen set to a different language.\n\nPen Library verifies each transfer by reading the file back from the pen. When you confirm removal, the app first saves and verifies a local backup so you can restore the book offline. Keep separate profiles for multiple pens and import your own .gme files.\n\nTry More → Demo mode to explore the built-in read-only sample library without a pen.\n\nPen Library has no ads, accounts, or analytics. It reads public book catalogs from tiptoi.graehlarts.com and fetches audio and covers directly from Ravensburger. Your pen and library data stay on your device.\n\nPen Library is an independent, open-source app unaffiliated with Ravensburger. tiptoi is a trademark of Ravensburger.",
+  "keywords": "USB,books,audio,backup,restore,offline,language,files,transfer",
+  "supportUrl": "https://kzahel.github.io/tiptoi-manager/",
+  "marketingUrl": "https://kzahel.github.io/tiptoi-manager/",
+  "privacyPolicyUrl": "https://kzahel.github.io/tiptoi-manager/privacy/",
+  "whatsNew": "Version 0.5.0 brings Pen Library to iPhone and iPad with verified USB transfers, per-book audio language switching, offline backups, and a read-only demo."
+}

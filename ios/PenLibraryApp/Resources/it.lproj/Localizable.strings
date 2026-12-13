@@ -192,9 +192,13 @@
 "ios_file_sha256" = "SHA-256 verificato";
 "ios_forget_pen_confirm_title_1_s" = "Dimenticare %1$@?";
 "ios_help_licenses_title" = "Licenze open source e avvisi";
+"ios_help_links_title" = "Link";
+"ios_help_privacy_link" = "Informativa sulla privacy";
 "ios_help_setup_1" = "Con Lightning, collega la penna tiptoi con un adattatore Apple da Lightning a USB 3 per fotocamere, alimentato da un alimentatore da parete, un power bank o una porta USB-C ad alta potenza del portatile. Con USB-C, usa un cavo dati diretto o un adattatore da USB-C a USB-A con una sola porta. Evita gli hub multiporta senza alimentazione.";
 "ios_help_setup_2" = "Tocca Apri selettore File, seleziona l’unità tiptoi sotto Posizioni e tocca Apri senza aprire alcuna sottocartella.";
 "ios_help_setup_3" = "Sfoglia la libreria e tocca Metti sulla penna. Ogni file viene scritto con un nome temporaneo e riletto dalla penna per la verifica SHA-256, senza sovrascrivere i file esistenti.";
+"ios_help_source_link" = "Codice sorgente (GitHub)";
+"ios_help_support_link" = "Assistenza e guida alla configurazione";
 "ios_help_version_1_s" = "Versione %1$@";
 "ios_language_system" = "Lingua di sistema";
 "ios_lib_downloading" = "Download in corso…";

@@ -1,0 +1,12 @@
+{
+  "locale": "it",
+  "name": "Pen Library for tiptoi",
+  "subtitle": "Gestisci la penna tramite USB",
+  "promotionalText": "Installa l’audio da iPhone o iPad, cambia lingua per ogni libro e ripristina i backup verificati offline. Prova la demo senza penna.",
+  "description": "Gestisci la penna tiptoi via USB da iPhone o iPad. Tocca «Collega una penna» e selezionala nell’app File di Apple. Non servono un computer, una base di ricarica o un account.\n\nSu iPhone con Lightning usa l’adattatore Apple per fotocamere da Lightning a USB 3, collegato a un’alimentazione esterna. Su iPhone o iPad con USB-C usa un cavo dati USB-C collegato direttamente. Evita gli hub multiporta non alimentati.\n\nSfoglia i cataloghi in tedesco, francese, olandese, italiano e russo. L’interfaccia è disponibile in inglese, tedesco, francese, italiano, olandese e russo. Cambia la lingua dell’audio di un libro se è disponibile un’altra edizione. L’adattamento facoltativo permette di riprodurre l’audio compatibile su una penna impostata in un’altra lingua.\n\nPen Library verifica ogni trasferimento rileggendo il file dalla penna. Quando confermi la rimozione di un libro, l’app crea e verifica prima una copia di sicurezza locale, così puoi ripristinarlo offline. Gestisci più profili di penna e importa i tuoi file .gme.\n\nIn «Altro → Modalità demo» puoi esplorare la libreria di esempio integrata in sola lettura senza collegare una penna.\n\nPen Library non usa pubblicità, account o strumenti di analisi. Consulta i cataloghi pubblici di tiptoi.graehlarts.com e scarica audio e copertine direttamente da Ravensburger. I dati della penna e della libreria restano sul tuo dispositivo.\n\nPen Library è un’app indipendente e open source, senza affiliazione con Ravensburger. tiptoi è un marchio di Ravensburger.",
+  "keywords": "USB,penna,libri,audio,libreria,backup,ripristino,offline,lingua,file",
+  "supportUrl": "https://kzahel.github.io/tiptoi-manager/",
+  "marketingUrl": "https://kzahel.github.io/tiptoi-manager/",
+  "privacyPolicyUrl": "https://kzahel.github.io/tiptoi-manager/privacy/",
+  "whatsNew": "La versione 0.5.0 porta Pen Library su iPhone e iPad con trasferimenti USB verificati, cambio della lingua per libro, backup offline e modalità demo."
+}

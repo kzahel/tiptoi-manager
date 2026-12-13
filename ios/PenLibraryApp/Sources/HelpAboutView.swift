@@ -9,8 +9,16 @@ public struct HelpAboutView: View {
 
     public init() {}
 
+    static let privacyURL = URL(string: "https://kzahel.github.io/tiptoi-manager/privacy/")!
+    static let sourceURL = URL(string: "https://github.com/kzahel/tiptoi-manager")!
+
+    static func supportURL(languageCode: String) -> URL {
+        let base = "https://kzahel.github.io/tiptoi-manager/"
+        return URL(string: languageCode == "de" ? base + "de/" : base)!
+    }
+
     private var appVersion: String {
-        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.4.0"
+        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.5.0"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
         return "\(short) (\(build))"
     }
@@ -62,6 +70,19 @@ public struct HelpAboutView: View {
                         .foregroundStyle(palette.onSurfaceVariant)
                         .padding(.top, 4)
                 }
+                .padding(16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(palette.surfaceContainerLow, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(l10n.s("ios_help_links_title"))
+                        .font(.headline)
+                        .foregroundStyle(palette.onSurface)
+                    Link(l10n.s("ios_help_privacy_link"), destination: Self.privacyURL)
+                    Link(l10n.s("ios_help_support_link"), destination: Self.supportURL(languageCode: l10n.languageCode))
+                    Link(l10n.s("ios_help_source_link"), destination: Self.sourceURL)
+                }
+                .tint(palette.primary)
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(palette.surfaceContainerLow, in: RoundedRectangle(cornerRadius: 16, style: .continuous))

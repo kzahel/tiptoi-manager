@@ -20,6 +20,47 @@ final class PenLibraryAppTests: XCTestCase {
         }
     }
 
+    func testReleasePrivacyManifest() throws {
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
+        let plist = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil)
+        let manifest = try XCTUnwrap(plist as? [String: Any])
+        XCTAssertEqual(manifest["NSPrivacyTracking"] as? Bool, false)
+        XCTAssertEqual(manifest["NSPrivacyTrackingDomains"] as? [String], [])
+        XCTAssertEqual((manifest["NSPrivacyCollectedDataTypes"] as? [Any])?.count, 0)
+        let APIs = try XCTUnwrap(manifest["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
+        let expected: [String: Set<String>] = [
+            "NSPrivacyAccessedAPICategoryUserDefaults": ["CA92.1"],
+            "NSPrivacyAccessedAPICategoryFileTimestamp": ["C617.1", "3B52.1"],
+            "NSPrivacyAccessedAPICategoryDiskSpace": ["E174.1", "85F4.1"],
+        ]
+        XCTAssertEqual(APIs.count, expected.count)
+        for (category, reasons) in expected {
+            let entry = try XCTUnwrap(APIs.first { $0["NSPrivacyAccessedAPIType"] as? String == category })
+            let declared = try XCTUnwrap(entry["NSPrivacyAccessedAPITypeReasons"] as? [String])
+            XCTAssertEqual(Set(declared), reasons)
+        }
+    }
+
+    func testReleaseBundleIdentityVersionAndEncryptionDeclaration() {
+        XCTAssertEqual(Bundle.main.bundleIdentifier, "com.graehlarts.penlibrary")
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String, "0.5.0")
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String, "1")
+        XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "ITSAppUsesNonExemptEncryption") as? Bool, false)
+    }
+
+    func testHelpAboutPublicURLs() {
+        let english = HelpAboutView.supportURL(languageCode: "en")
+        let german = HelpAboutView.supportURL(languageCode: "de")
+        for url in [HelpAboutView.privacyURL, HelpAboutView.sourceURL, english, german] {
+            XCTAssertEqual(url.scheme, "https")
+            XCTAssertNotNil(url.host)
+            XCTAssertNil(url.user)
+            XCTAssertNil(url.password)
+        }
+        XCTAssertEqual(english.absoluteString, "https://kzahel.github.io/tiptoi-manager/")
+        XCTAssertEqual(german.absoluteString, "https://kzahel.github.io/tiptoi-manager/de/")
+    }
+
     private func writeFreshCatalogCSV(_ csv: String) throws {
         let bytes = Data(csv.utf8)
         try bytes.write(to: tempDir.appendingPathComponent("catalog.csv"))

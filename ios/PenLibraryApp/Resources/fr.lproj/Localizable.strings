@@ -192,9 +192,13 @@
 "ios_file_sha256" = "SHA-256 vérifié";
 "ios_forget_pen_confirm_title_1_s" = "Oublier %1$@ ?";
 "ios_help_licenses_title" = "Licences open source et mentions";
+"ios_help_links_title" = "Liens";
+"ios_help_privacy_link" = "Politique de confidentialité";
 "ios_help_setup_1" = "Avec Lightning, branchez votre stylet tiptoi via un adaptateur Apple Lightning vers appareil photo USB 3 alimenté par un chargeur secteur, une batterie externe ou un port USB-C puissant d’un ordinateur portable. Avec USB-C, utilisez un câble de données direct ou un adaptateur USB-C vers USB-A à un seul port. Évitez les hubs multiports sans alimentation.";
 "ios_help_setup_2" = "Touchez Ouvrir le sélecteur Fichiers, sélectionnez le volume tiptoi sous Emplacements, puis touchez Ouvrir sans entrer dans un sous-dossier.";
 "ios_help_setup_3" = "Parcourez la bibliothèque et touchez Mettre sur le stylet. Chaque fichier est écrit sous un nom temporaire, relu depuis le stylet avec vérification SHA-256, sans jamais écraser un fichier existant.";
+"ios_help_source_link" = "Code source (GitHub)";
+"ios_help_support_link" = "Assistance et guide de configuration";
 "ios_help_version_1_s" = "Version %1$@";
 "ios_language_system" = "Langue du système";
 "ios_lib_downloading" = "Téléchargement…";
