@@ -358,6 +358,14 @@ private fun PenHeroCard(
                                 color = colors.onSurfaceVariant,
                             )
                         }
+                        PenCopy.penLanguage(viewed.language)?.let {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                                modifier = Modifier.testTag(PenScreenTags.PEN_LANGUAGE),
+                            )
+                        }
                     }
                 }
                 OutlinedButton(

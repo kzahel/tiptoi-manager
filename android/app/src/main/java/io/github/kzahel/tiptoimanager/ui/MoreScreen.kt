@@ -60,6 +60,7 @@ data class MoreActions(
     val onAutoInstallQueued: (Boolean) -> Unit = {},
     val onAutoInstallTapped: (Boolean) -> Unit = {},
     val onCatalogLanguages: (Set<CatalogLanguage>) -> Unit = {},
+    val onAdaptForeignLanguage: (Boolean) -> Unit = {},
     val onAppLanguage: (AppLanguage) -> Unit = {},
     val onTheme: (ThemePreference) -> Unit = {},
     val onRetention: (AudioRetention) -> Unit = {},
@@ -130,6 +131,10 @@ fun MoreScreen(
                 NavRow(PenIcons.Books, MoreCopy.CATALOG_LANGUAGES, LibraryCopy.catalogLanguagesPill(model.catalogLanguages), AppTags.CATALOG_LANGUAGES) {
                     sheet = MoreSheet.CATALOG
                 }
+                SwitchRow(
+                    MoreCopy.ADAPT_LANGUAGE, model.adaptForeignLanguageAudio, model.canChangeLanguageAdaptation,
+                    actions.onAdaptForeignLanguage, AppTags.ADAPT_LANGUAGE, subtitle = MoreCopy.ADAPT_LANGUAGE_NOTE,
+                )
                 NavRow(PenIcons.Info, stringResource(R.string.ui_language), model.appLanguage.label(), AppTags.APP_LANGUAGE) {
                     sheet = MoreSheet.LANGUAGE
                 }

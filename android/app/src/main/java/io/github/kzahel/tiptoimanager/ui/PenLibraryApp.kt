@@ -659,6 +659,7 @@ private fun MoreRoute(
         busy = status.busy,
         canQueueTransfer = app.canQueueTransfer,
         versionName = BuildConfig.VERSION_NAME,
+        adaptForeignLanguageAudio = phone.adaptForeignLanguageAudio,
     )
     MoreScreen(
         model = model,
@@ -666,6 +667,7 @@ private fun MoreRoute(
             onAutoInstallQueued = { value -> profile?.let { controller.whenIdle { app.setAutoInstallQueued(it.id, value) } } },
             onAutoInstallTapped = { value -> profile?.let { controller.whenIdle { app.setAutoInstallTapped(it.id, value) } } },
             onCatalogLanguages = app::setCatalogLanguages,
+            onAdaptForeignLanguage = app::setAdaptForeignLanguageAudio,
             onAppLanguage = { language -> controller.whenIdle { controller.platform.setAppLanguage(language) } },
             onTheme = app::setThemePreference,
             onRetention = { value -> controller.whenIdle { app.updateAudioRetention(value) } },

@@ -27,23 +27,23 @@ class PenStorage(resolver: ContentResolver) {
         core.install(snapshot.toVolumeSnapshot(), entry, cached, progress)
 
     fun install(snapshot: PenSnapshot, entry: CatalogEntry, cached: File,
-        cancel: CancellationCheck, requiredReserve: Long? = null, progress: (String, Long) -> Unit) =
-        core.install(snapshot.toVolumeSnapshot(), entry, cached, cancel, requiredReserve, progress)
+        cancel: CancellationCheck, requiredReserve: Long? = null, adaptLanguageIn: File? = null, progress: (String, Long) -> Unit) =
+        core.install(snapshot.toVolumeSnapshot(), entry, cached, cancel, requiredReserve, adaptLanguageIn, progress)
 
     fun installLocal(snapshot: PenSnapshot, filename: String, staged: File, source: GmeResult,
                      progress: (String, Long) -> Unit) =
         core.installLocal(snapshot.toVolumeSnapshot(), filename, staged, source, progress)
 
     fun installLocal(snapshot: PenSnapshot, filename: String, staged: File, source: GmeResult,
-        cancel: CancellationCheck, progress: (String, Long) -> Unit) =
-        core.installLocal(snapshot.toVolumeSnapshot(), filename, staged, source, cancel, progress)
+        cancel: CancellationCheck, adaptLanguageIn: File? = null, progress: (String, Long) -> Unit) =
+        core.installLocal(snapshot.toVolumeSnapshot(), filename, staged, source, cancel, adaptLanguageIn, progress)
 
     fun restore(snapshot: PenSnapshot, backup: RemovalBackup, entry: CatalogEntry? = null, progress: (String, Long) -> Unit) =
         core.restore(snapshot.toVolumeSnapshot(), backup, entry, progress)
 
     fun restore(snapshot: PenSnapshot, backup: RemovalBackup, entry: CatalogEntry? = null,
-        cancel: CancellationCheck, progress: (String, Long) -> Unit) =
-        core.restore(snapshot.toVolumeSnapshot(), backup, entry, cancel, progress)
+        cancel: CancellationCheck, adaptLanguageIn: File? = null, progress: (String, Long) -> Unit) =
+        core.restore(snapshot.toVolumeSnapshot(), backup, entry, cancel, adaptLanguageIn, progress)
 
     fun remove(snapshot: PenSnapshot, selected: PenFile, backupRoot: File,
                progress: (String, Long) -> Unit): RemovalBackup =

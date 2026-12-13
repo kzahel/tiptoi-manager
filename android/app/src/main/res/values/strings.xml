@@ -1167,4 +1167,14 @@
         <item quantity="one">"%1$d copy"</item>
         <item quantity="other">"%1$d copies"</item>
     </plurals>
+    <string name="more_adapt_language">"Play books in any language"</string>
+    <string name="more_adapt_language_note">"Books recorded for another pen language are adapted on this phone during install. Phone downloads and the pen’s firmware are not changed."</string>
+    <string name="lib_language_adapted_1_s_2_s">"%1$s audio · Adapted on install if needed so your %2$s pen can play it."</string>
+    <string name="lib_language_warning_1_s_2_s">"%1$s audio may be ignored by your %2$s pen. Turn on “Play books in any language” in More to adapt it on install."</string>
+    <string name="pen_language_1_s">"Pen language: %1$s"</string>
+    <string name="pen_language_en">"English"</string>
+    <string name="msg_adapting_language">"Adapting for the pen’s language"</string>
+    <string name="error_phone_space_for_language_adaptation">"The phone needs more free space to adapt this book for the pen’s language. Nothing was written to the pen."</string>
+    <string name="error_the_phone_copy_changed_before_language_adaptation">"The phone copy changed while it was being adapted for the pen’s language. Nothing was written to the pen."</string>
+    <string name="error_gme_language_adaptation_failed">"This book could not be adapted for the pen’s language. Nothing was written to the pen."</string>
 </resources>

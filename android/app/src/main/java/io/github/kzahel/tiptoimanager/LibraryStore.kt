@@ -45,7 +45,7 @@ class LibraryStore(
     val entryLanguages get() = state.value.entryLanguages
     fun entryLanguage(entry: CatalogEntry): CatalogLanguage? = entryLanguages[entry]
 
-    /** All known files, including inactive languages, for pen matching and ambiguous tap IDs. */
+    /** All known files, including inactive languages, for pen matching. Tap requests use [catalog]. */
     internal val cachedCatalog get() = state.value.cachedCatalog
     internal val hasCachedCatalog get() = cachedCatalog.isNotEmpty()
 

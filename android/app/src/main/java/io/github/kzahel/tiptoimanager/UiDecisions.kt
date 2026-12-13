@@ -180,17 +180,54 @@ sealed interface ResolvedTapRequest {
 /**
  * Never guesses: [ResolvedTapRequest.Ready] needs exactly one non-support catalog entry for the ID.
  * Several filenames (companions, figures) or several versions of one filename are ambiguous.
+ *
+ * [catalog] must be the active catalog languages only. With several candidates (for example
+ * audio ID 274 in the DE, FR and NL catalogs), a known [penLanguage] that matches exactly one
+ * candidate's catalog language in [entryLanguages] narrows the request to that entry. Once any file
+ * with the tapped audio ID is on the pen, a multi-candidate request is settled and yields nothing,
+ * because `system/download.log` is never rewritten and would otherwise keep a stale review card.
  */
-fun resolveTapRequests(audioIds: List<Int>, catalog: List<CatalogEntry>, installedFiles: List<SavedPenFile>): List<ResolvedTapRequest> =
+fun resolveTapRequests(
+    audioIds: List<Int>,
+    catalog: List<CatalogEntry>,
+    installedFiles: List<SavedPenFile>,
+    penLanguage: String? = null,
+    entryLanguages: Map<CatalogEntry, CatalogLanguage> = emptyMap(),
+): List<ResolvedTapRequest> =
     audioIds.distinct().filter(::isTapAudioId).mapNotNull { id ->
         val candidates = catalog.filter { it.id == id && !supportFile(it.filename, it.id) }.distinct()
         val entry = candidates.singleOrNull()
         when {
             entry != null -> if (installedFiles.any(entry::isInstalledOn)) null else ResolvedTapRequest.Ready(id, entry)
-            candidates.isNotEmpty() -> ResolvedTapRequest.Ambiguous(id, candidates)
-            else -> ResolvedTapRequest.Unknown(id)
+            candidates.isEmpty() -> ResolvedTapRequest.Unknown(id)
+            installedFiles.any { it.id == id } -> null
+            else -> narrowByPenLanguage(candidates, penLanguage, entryLanguages)?.let { ResolvedTapRequest.Ready(id, it) }
+                ?: ResolvedTapRequest.Ambiguous(id, candidates)
         }
     }
+
+/** The single candidate whose catalog language matches a known pen language, else `null`. */
+internal fun narrowByPenLanguage(
+    candidates: List<CatalogEntry>,
+    penLanguage: String?,
+    entryLanguages: Map<CatalogEntry, CatalogLanguage>,
+): CatalogEntry? {
+    if (candidates.size < 2 || GmeLanguage.canonicalCode(penLanguage) == null) return null
+    return candidates.filter { candidate ->
+        entryLanguages[candidate]?.let { GmeLanguage.catalogLanguageMatchesPen(it, penLanguage) } == true
+    }.singleOrNull()
+}
+
+/** Every non-support candidate for a tapped ID, or only the pen-language match when that is unambiguous. */
+internal fun tapCandidates(
+    audioId: Int,
+    catalog: List<CatalogEntry>,
+    penLanguage: String?,
+    entryLanguages: Map<CatalogEntry, CatalogLanguage>,
+): List<CatalogEntry> {
+    val all = catalog.filter { it.id == audioId && !supportFile(it.filename, it.id) }.distinct()
+    return narrowByPenLanguage(all, penLanguage, entryLanguages)?.let(::listOf) ?: all
+}
 
 internal const val AUTO_INSTALL_RESERVE = 4L * 1024 * 1024
 
@@ -262,6 +299,8 @@ fun planAutoInstalls(
     tapRequests: List<ResolvedTapRequest>,
     catalog: List<CatalogEntry>,
     safetyMarginBytes: Long = AUTO_INSTALL_RESERVE,
+    penLanguage: String? = null,
+    entryLanguages: Map<CatalogEntry, CatalogLanguage> = emptyMap(),
 ): List<AutoInstallPick> {
     if (!profile.identity.hasSerial || freeBytes == null) return emptyList()
     val picks = mutableListOf<AutoInstallPick>()
@@ -285,7 +324,7 @@ fun planAutoInstalls(
     }
     if (profile.autoInstallTapped) {
         for (request in tapRequests.filterIsInstance<ResolvedTapRequest.Ready>()) {
-            consider(request.entry, catalog.filter { it.id == request.audioId }, true, AutoInstallSource.TAPPED)
+            consider(request.entry, tapCandidates(request.audioId, catalog, penLanguage, entryLanguages), true, AutoInstallSource.TAPPED)
         }
     }
     return picks

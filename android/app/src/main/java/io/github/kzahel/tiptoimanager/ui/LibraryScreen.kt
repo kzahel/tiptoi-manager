@@ -65,6 +65,8 @@ import io.github.kzahel.tiptoimanager.R
 /** Stable semantics tags for the Library and Title Details Compose UI tests. */
 object LibraryTags {
     const val LIBRARY = "library"
+    const val LANGUAGE_NOTE = "title-language-note"
+    const val LANGUAGE_WARNING = "title-language-warning"
     const val LANGUAGE_PILL = "library-language-pill"
     const val REFRESH = "library-refresh"
     const val REFRESH_BUSY = "library-refresh-busy"

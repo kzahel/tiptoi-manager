@@ -771,4 +771,14 @@
         <item quantity="one">"%1$d Kopie"</item>
         <item quantity="other">"%1$d Kopien"</item>
     </plurals>
+    <string name="more_adapt_language">"Bücher in jeder Sprache abspielen"</string>
+    <string name="more_adapt_language_note">"Bücher für eine andere Stiftsprache werden bei der Installation auf diesem Smartphone angepasst. Downloads auf dem Smartphone und die Firmware des Stifts bleiben unverändert."</string>
+    <string name="lib_language_adapted_1_s_2_s">"Audio: %1$s · Wird bei der Installation bei Bedarf angepasst, damit dein Stift (%2$s) es abspielen kann."</string>
+    <string name="lib_language_warning_1_s_2_s">"Audio: %1$s · Dein Stift (%2$s) ignoriert diese Datei möglicherweise. Schalte unter „Mehr“ die Option „Bücher in jeder Sprache abspielen“ ein, um sie bei der Installation anzupassen."</string>
+    <string name="pen_language_1_s">"Stiftsprache: %1$s"</string>
+    <string name="pen_language_en">"Englisch"</string>
+    <string name="msg_adapting_language">"Wird an die Stiftsprache angepasst"</string>
+    <string name="error_phone_space_for_language_adaptation">"Das Smartphone braucht mehr freien Speicher, um dieses Buch an die Stiftsprache anzupassen. Auf den Stift wurde nichts geschrieben."</string>
+    <string name="error_the_phone_copy_changed_before_language_adaptation">"Die Kopie auf dem Smartphone hat sich während der Anpassung an die Stiftsprache geändert. Auf den Stift wurde nichts geschrieben."</string>
+    <string name="error_gme_language_adaptation_failed">"Dieses Buch konnte nicht an die Stiftsprache angepasst werden. Auf den Stift wurde nichts geschrieben."</string>
 </resources>

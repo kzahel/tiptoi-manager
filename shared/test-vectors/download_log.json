@@ -140,13 +140,6 @@
           "id": 209,
           "problem": null,
           "modifiedAt": null
-        },
-        {
-          "name": "Spielfiguren1.gme",
-          "size": 1000,
-          "id": 50,
-          "problem": null,
-          "modifiedAt": null
         }
       ],
       "expected": [

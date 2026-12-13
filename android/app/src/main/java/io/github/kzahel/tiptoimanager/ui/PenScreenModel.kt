@@ -57,6 +57,8 @@ data class PenSummary(
     val lastSeen: Long,
     val freeBytes: Long?,
     val percentFree: Int?,
+    /** Firmware language from the pen's `.tiptoi.log` (for example `GERMAN`), when known. */
+    val language: String? = null,
 )
 
 /** A missing title the child tapped on the connected pen (`system/download.log`, read-only). */
@@ -132,6 +134,7 @@ fun buildPenScreenModel(
     fun summary(profile: PenProfile) = PenSummary(
         profile.id, profile.name, connectedIdentityKey != null && profile.identity.key == connectedIdentityKey,
         profile.lastSeen, profile.free, summarizePenStorage(profile.free, profile.bytes, profile.totalBytes).percentFree,
+        profile.identity.language?.takeIf { it.isNotBlank() },
     )
     val pens = profiles.map(::summary)
     val profile = profiles.find { it.id == viewedProfileId } ?: return PenScreenModel(pens = pens)

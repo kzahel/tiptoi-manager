@@ -73,7 +73,7 @@ fun PenStorageScreen(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             model.storage?.let { storage ->
-                item(key = "summary") { StorageBreakdown(storage, connected, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+                item(key = "summary") { StorageBreakdown(storage, connected, viewed?.language, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
             }
             item(key = "honest-dates") { HonestDatesCard(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
             if (viewed != null && !connected) {
@@ -149,7 +149,7 @@ private val PenTitle.key: String get() = "$filename#${audioId ?: ""}"
 private val PenTitle.isRemovable: Boolean get() = removable && BookActions.removable(filename, audioId)
 
 @Composable
-private fun StorageBreakdown(storage: PenStorageSummary, connected: Boolean, modifier: Modifier = Modifier) {
+private fun StorageBreakdown(storage: PenStorageSummary, connected: Boolean, language: String?, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
@@ -191,6 +191,14 @@ private fun StorageBreakdown(storage: PenStorageSummary, connected: Boolean, mod
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )
+            PenCopy.penLanguage(language)?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                    modifier = Modifier.testTag(PenScreenTags.STORAGE_PEN_LANGUAGE),
+                )
+            }
         }
     }
 }

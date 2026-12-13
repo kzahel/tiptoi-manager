@@ -99,10 +99,17 @@ internal val PenDarkColors: ColorScheme = darkColorScheme(
 
 /** Status colors Material 3 has no role for (verified installs, connected pens). */
 @Immutable
-data class PenStatusColors(val success: Color, val successContainer: Color, val onSuccessContainer: Color)
+data class PenStatusColors(
+    val success: Color,
+    val successContainer: Color,
+    val onSuccessContainer: Color,
+    /** Amber advisory surfaces (not errors), such as a pen-language mismatch. */
+    val warningContainer: Color = Color(0xFFFFE08A),
+    val onWarningContainer: Color = Color(0xFF261A00),
+)
 
-internal val PenLightStatus = PenStatusColors(Color(0xFF146C43), Color(0xFFD3F3E1), Color(0xFF00210F))
-internal val PenDarkStatus = PenStatusColors(Color(0xFF79DDA6), Color(0xFF0C4D2D), Color(0xFFD3F3E1))
+internal val PenLightStatus = PenStatusColors(Color(0xFF146C43), Color(0xFFD3F3E1), Color(0xFF00210F), Color(0xFFFFE08A), Color(0xFF261A00))
+internal val PenDarkStatus = PenStatusColors(Color(0xFF79DDA6), Color(0xFF0C4D2D), Color(0xFFD3F3E1), Color(0xFF5C4300), Color(0xFFFFE08A))
 
 val LocalPenStatusColors = staticCompositionLocalOf { PenLightStatus }
 

@@ -204,7 +204,7 @@ class UiDecisionsTest {
         val installed = entry("Installed.gme", id = 70)
         val catalog = listOf(advent, installed, support) + figures + versions
         val resolved = resolveTapRequests(listOf(209, 50, 60, 70, 14999, 404, 209, 0, -1, 65535, 65536),
-            catalog + advent, listOf(file("Installed.gme", 70), file("Custom.gme", 209), file("Spielfiguren1.gme", 50)))
+            catalog + advent, listOf(file("Installed.gme", 70), file("Custom.gme", 209)))
         assertEquals(listOf(
             ResolvedTapRequest.Ready(209, advent),
             ResolvedTapRequest.Ambiguous(50, figures),
@@ -217,6 +217,9 @@ class UiDecisionsTest {
         assertTrue(resolveTapRequests(listOf(209), catalog, listOf(file(legacy, 209))).isEmpty())
         assertEquals(listOf(ResolvedTapRequest.Ready(209, advent)),
             resolveTapRequests(listOf(209), catalog, listOf(file(advent.filename, 999))))
+        // Once any file with a multi-candidate ID is on the pen, the request is settled: no stale card.
+        assertTrue(resolveTapRequests(listOf(50), catalog, listOf(file("Spielfiguren1.gme", 50))).isEmpty())
+        assertTrue(resolveTapRequests(listOf(60), catalog, listOf(file("Older Book.gme", 60))).isEmpty())
     }
 
     @Test fun autoInstallRequiresOptInMissingDestinationAndSpaceMargin() {

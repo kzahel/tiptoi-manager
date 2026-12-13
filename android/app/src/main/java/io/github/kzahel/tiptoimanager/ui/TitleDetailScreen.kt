@@ -170,6 +170,7 @@ fun TitleDetailScreen(
             }
 
             PrimaryActionArea(model, actions, canWriteToPen, onRemove = { sheet = DetailSheet.REMOVE })
+            model.languageNote?.let { LanguageNoteCard(it) }
             if (model.penConnected && !canWriteToPen && !model.demoMode) {
                 Text(stringResource(R.string.ui_serial_unavailable_identity_unverified), style = MaterialTheme.typography.bodySmall)
             }
@@ -459,6 +460,26 @@ private fun PrimaryActionArea(model: TitleDetailModel, actions: TitleDetailActio
                 ) { Text(LibraryCopy.RESTORE_OFFLINE, style = MaterialTheme.typography.titleSmall) }
                 Text(LibraryCopy.RESTORE_OFFLINE_BODY, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
+        }
+    }
+}
+
+/** Pen-language mismatch: reassuring when adapted on install, amber when the pen may ignore the file. */
+@Composable
+private fun LanguageNoteCard(note: TitleLanguageNote) {
+    val colors = MaterialTheme.colorScheme
+    val status = LocalPenStatusColors.current
+    val (container, content) = if (note.adapted) colors.secondaryContainer to colors.onSecondaryContainer
+        else status.warningContainer to status.onWarningContainer
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = container,
+        contentColor = content,
+        modifier = Modifier.fillMaxWidth().testTag(if (note.adapted) LibraryTags.LANGUAGE_NOTE else LibraryTags.LANGUAGE_WARNING),
+    ) {
+        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(if (note.adapted) PenIcons.Info else PenIcons.Warning, contentDescription = null, modifier = Modifier.size(20.dp))
+            Text(LibraryCopy.languageNote(note), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
