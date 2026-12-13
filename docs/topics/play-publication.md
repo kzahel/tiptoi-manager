@@ -37,6 +37,26 @@ the emulator launcher in color and with themed icons enabled.
 - [Internal upload and release checks](https://github.com/kzahel/tiptoi-manager/actions/runs/45880598065)
 - [Production and icon submission](https://github.com/kzahel/tiptoi-manager/actions/runs/45881855639)
 
+## Multi-language catalogs, Dutch/Russian UI, and language switching — 13 December 2026
+
+Google Play accepted 0.5.0 (111) on the internal track and accepted the
+production submission of the same bundle (status `completed`, 100% rollout,
+edit `12168833552990732817`) together with updated English, German and French
+release notes, store descriptions, and refreshed `02-library` screenshots for
+English and French. The release adds 5 hosted book catalog languages
+(German, French, Dutch, Italian, Russian) via `tiptoi.graehlarts.com`, Dutch
+and Russian app UI localizations (6 UI languages total), per-book audio
+language switching with verified backup before removal, on-device D22 language
+adaptation for cross-language pen playback, and updated direct-cable USB
+guidance. The public website and privacy policy (`site/`) were updated and
+deployed the same day for both Android and iOS. Before submission `play_status.py`
+showed 0.4.1 live (updated 8 December); at submission time (13 December 2026
+19:00 UTC) 0.5.0 (111) was `pending` Google Play review.
+
+- [Signed candidate and emulator evidence](https://github.com/kzahel/tiptoi-manager/releases/tag/v0.5.0-rc111)
+- [Internal upload and release checks](https://github.com/kzahel/tiptoi-manager/actions/runs/49149200036)
+- [Production and listing submission](https://github.com/kzahel/tiptoi-manager/actions/runs/49150301157)
+
 ## Local usage counters — 8 December 2026
 
 Google Play accepted 0.4.1 (110) on the internal track and accepted the
