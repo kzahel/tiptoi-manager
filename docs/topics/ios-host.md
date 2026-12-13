@@ -174,8 +174,7 @@ device:
   rename (`Coordinated fallback used = true`), duplicate-filename refusal,
   verified backup-before-delete, offline restore, and clean teardown back to the
   exact original 68 files.
-- **Remaining physical-pen checks:** Real catalog book install + unplug +
-  physical audio playback on the pen, optional USB-C iPhone/iPad confirmation,
+- **Remaining physical-pen checks:** Optional USB-C iPhone/iPad confirmation,
   second-pen multi-pen flows, and TestFlight / App Store release provenance.
 
 ## Foreground USB recovery (2026-12-13)
@@ -183,9 +182,12 @@ device:
 A fourth-generation pen unplugged while Pen Library stayed foregrounded could
 leave a stale `lifs` mount that failed with `openat(.): errno 20`. Reopening
 the same bookmark before ending the old security scope could also leave the
-next transfer stuck at Preparing. The Darwin vnode watcher for revoke and
-delete events is unit-tested with a deleted local directory. Event delivery on
-physical `lifs` unplug still needs confirmation.
+next transfer stuck at Preparing. On `4bf07ec` (2026-12-13), the Darwin
+`DispatchSource` vnode revoke watcher was physically confirmed to fire live on
+iOS 27.2.1 `lifs` unplug, cleanly retiring the mount, switching `Pen 1` to
+`Disconnected`, and allowing foreground `Reconnect pen` + 54.3 MB removal +
+58.8 MB offline restore with zero app restart, zero `errno 20`, and zero
+`Preparing` hang.
 
 The app's backstops are the pre-transfer `isMountHealthy` check and serialized
 teardown before bookmark resolution. Reconnect reuses a healthy mount with its
@@ -199,14 +201,16 @@ alive until its transfer finishes. The transfer's inventory scan checks
 cancellation between GME header reads.
 
 Capacity queries clear the URL's cached resource values before reading total
-and available bytes and cross-check the result with `statfs`. In the physical
-run, the cached available value stayed at 992.9 MB after removal of a 58.8 MB
-book until a cold relaunch showed 1.05 GB free.
+and available bytes and cross-check the result with `statfs`. Verified live on
+`4bf07ec`: removing a 58.8 MB book immediately updated `Pen 1` from 992.9 MB to
+1.05 GB free without a cold relaunch.
 
-The same run confirmed a fourth-generation pen recorded a tapped missing book
-in `system/download.log` and iOS read the ID live over `lifs`. It also found
-that a German-configured pen silently ignored a French-tagged GME.
-[Tap detection](../../gaps/missing-book-tap-detection-unproven.md) · [GME language mismatch](../../gaps/pen-language-mismatch-and-gme-adaptation.md)
+The same 2026-12-13 run confirmed a fourth-generation pen recorded a tapped
+missing book (`274`) in `system/download.log`, iOS read it live over `lifs`,
+unmodified French-tagged `A_la_decouverte_de_la_musique.gme` was silently
+ignored by the German pen, and on-device D22 language-header adaptation allowed
+the German pen to play the French book cleanly.
+[Tap detection](../../gaps/missing-book-tap-detection-unproven.md) · [Pen storage & D22](pen-storage.md)
 
 ## Hardware invariants carried from Android
 

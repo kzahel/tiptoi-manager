@@ -3,6 +3,25 @@
 Evidence is limited to the operations listed here. Raw screenshots,
 inventories, phone endpoints and pen identity data stay private.
 
+## Physical iPhone SE + 4th-gen pen playback, cross-language adaptation & foreground USB recovery — 2026-12-13
+
+Tested on a physical iPhone SE (3rd generation, iOS 27.2.1) with an Apple
+Lightning to USB 3 Camera Adapter (MacBook USB-C powered, 12 W / 2400 mA) and a
+real fourth-generation `GERMAN`-firmware tiptoi pen (`4bf07ec`, all 3 CI
+workflows green: `Bootstrap checks`, `Android`, and `iOS core & app checks`).
+
+| Check | Evidence |
+| --- | --- |
+| Real German catalog install & physical playback | Removed *Wir entdecken die Musik* (`WWW_Wir_entdecken_die_Musik.gme`, audio ID `274`, `58.8 MB`), unplugged, and confirmed the physical pen announced missing audio and recorded `274` in `system/download.log`. Cleared phone backups, downloaded a fresh `58.8 MB` copy directly from Ravensburger CDN via `tiptoi.graehlarts.com`, completed staged FAT32 write + `F_NOCACHE` read-back SHA-256 verification + coordinated rename, unplugged, and confirmed real German audio played normally on the physical book. |
+| Cross-language `.gme` adaptation (D22) & physical French playback on German pen | Previously confirmed that unmodified `A_la_decouverte_de_la_musique.gme` (`FR`, `54.3 MB`, header `0x5A..0x5F = "FRENCH"`) was silently ignored by the `GERMAN` 4th-gen pen. With **Play books in any language** enabled (`4bf07ec`), Title Details displayed `French audio · Adapted on install if needed so your German pen can play it.` Tapping **Put on pen** streamed the `54.3 MB` file through `Adapting for the pen’s language` (zeroing the 6 header language bytes and recomputing the 4-byte LE checksum while leaving phone caches unmodified), passed full `F_NOCACHE` read-back SHA-256 verification against the adapted hash, and committed to `Pen 1`. Unplugged and tapped the German *Wir entdecken die Musik* book — **confirmed real French audio played on the German 4th-gen pen**. |
+| Foreground USB unplug/replug recovery & live vnode revocation | Left Pen Library open in the foreground during the unplug/tap/replug cycle. The Darwin `DispatchSource` vnode revoke watcher fired live on real iOS 27 `lifs` unmount, retiring the dead mount, switching `Pen 1` to `Disconnected`, and surfacing `Reconnect pen`. After replugging, tapping `Reconnect pen` in the foreground reconnected `Pen 1` with zero app restart, zero `openat(.): errno 20`, and zero `Preparing` hang; immediately removed the `54.3 MB` adapted French file (`Removing from Pen 1…`), verified live free-space refresh (`992.9 MB` → `1.05 GB` immediately without cold relaunch), restored the family's German `58.8 MB` copy offline (`Read-back verified`), and cleared temporary phone backups (`0.0 MB` phone audio, exact original `68` titles on pen). |
+| Pen language display & active-locale tap narrowing | `Pen 1` displayed `Pen language: German` parsed from `.tiptoi.log`. With both `DE + FR` catalogs enabled and German `274` removed, Pen Home narrowed `system/download.log` ID `274` unambiguously to German *Wir entdecken die Musik* instead of surfacing a multi-locale ambiguity card, and settled the card cleanly once either German or the adapted French file was installed. |
+| Automated parity & CI (`4bf07ec`) | Android: 232/232 JVM tests (including `shared/test-vectors/gme-language.json`), debug lint `0` errors, debug APK installed on Pixel 7a. iOS: 112/112 Swift core tests (all 93 shared vector cases), 27/27 iPhone SE simulator app tests, 1/1 toggle UI test, EN/DE/FR/IT localization checks green. |
+
+**Remaining human physical & release gates:**
+1. **Android physical Pixel 7a + 4th-gen pen check:** Connect the pen to Pixel 7a (`4bf07ec` already installed), verify live 5-locale hosted catalog refresh, `Pen language: German`, adapted French playback or German install/backup/restore, and physical book-tap playback.
+2. **Release provenance:** Cut **Android Play `v0.5.0`** signed bundle and prep **iOS TestFlight / App Store** release archive & metadata.
+
 ## Hosted 5-locale catalog & cross-platform verification — 2026-12-12
 
 Scope covers the deployed [D21](decisions.md) catalog service (`tiptoi.graehlarts.com`),

@@ -1,9 +1,10 @@
 # Pen storage: GME language field and install-time adaptation
 
-Status: **Android and iOS implemented** (Android JVM/virtual-USB tests and
-SwiftPM/simulator tests locked to
+Status: **Android and iOS implemented; iOS physical playback confirmed (2026-12-13)**
+(Android JVM/virtual-USB tests and SwiftPM/simulator tests locked to
 [`shared/test-vectors/gme-language.json`](../../shared/test-vectors/gme-language.json);
-no physical-pen playback confirmation of adapted files yet).
+real 4th-gen `GERMAN` pen confirmed playing adapted French
+`A_la_decouverte_de_la_musique.gme` installed from iPhone SE on `4bf07ec`).
 Decision: [D22](../decisions.md).
 
 Every pen write still follows the [hard invariants](../architecture.md#hard-invariants-must-not-regress):
