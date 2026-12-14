@@ -3,51 +3,270 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="tiptoi-Audiodateien ohne PC auf den Stift laden. Mit Android-Handy, iPhone oder iPad und einem USB-Datenkabel. Bücher auf Deutsch, Französisch, Niederländisch, Italienisch und Russisch.">
   <title>tiptoi-Audiodateien ohne PC laden | Pen Library</title>
-  <link rel="stylesheet" href="../styles.css">
-  <link rel="alternate" hreflang="de" href="https://kzahel.github.io/tiptoi-manager/de/">
+  <meta name="description" content="tiptoi-Audiodateien ohne PC auf den Stift laden – per USB direkt vom iPhone, iPad oder Android-Handy. Kostenlos, Open Source, ohne Konto. Bücher auf Deutsch, Französisch, Niederländisch, Italienisch und Russisch.">
+  <meta name="theme-color" content="#f6f8f5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e1513" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://kzahel.github.io/tiptoi-manager/de/">
   <link rel="alternate" hreflang="en" href="https://kzahel.github.io/tiptoi-manager/">
+  <link rel="alternate" hreflang="de" href="https://kzahel.github.io/tiptoi-manager/de/">
+  <link rel="alternate" hreflang="x-default" href="https://kzahel.github.io/tiptoi-manager/">
+  <link rel="icon" type="image/png" sizes="64x64" href="../assets/favicon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="../assets/icon-192.png">
+  <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Pen Library for tiptoi">
+  <meta property="og:title" content="Pen Library – tiptoi-Bücher direkt vom Handy auf den Stift">
+  <meta property="og:description" content="tiptoi-Audiodateien per USB vom iPhone, iPad oder Android-Handy auf den Stift laden. Kostenlos, Open Source, ohne Konto.">
+  <meta property="og:url" content="https://kzahel.github.io/tiptoi-manager/de/">
+  <meta property="og:image" content="https://kzahel.github.io/tiptoi-manager/assets/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="App-Symbol von Pen Library neben einem illustrierten Bücherstapel mit Lesestiften">
+  <meta property="og:locale" content="de_DE">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Pen Library – tiptoi-Bücher direkt vom Handy auf den Stift">
+  <meta name="twitter:description" content="tiptoi-Audiodateien per USB vom iPhone, iPad oder Android-Handy auf den Stift laden. Kostenlos, Open Source, ohne Konto.">
+  <meta name="twitter:image" content="https://kzahel.github.io/tiptoi-manager/assets/og-card.png">
+  <link rel="stylesheet" href="../styles.css">
+  <script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-usb" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17V3m0 0L9.5 6M12 3l2.5 3"/><path d="M12 14.5 7 12V9m5 7.5 5-2.5v-3"/><circle cx="7" cy="7.5" r="1.6"/><path d="M15.5 9.5h3v-3h-3z"/><circle cx="12" cy="19.5" r="2"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-3 8.5-7 10-4-1.5-7-5.4-7-10V6z"/><path d="m8.6 12 2.4 2.4 4.4-4.8"/></symbol>
+      <symbol id="i-family" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3.5 19.5c.6-3.3 2.8-5.2 5.5-5.2s4.9 1.9 5.5 5.2"/><circle cx="17" cy="9.2" r="2.3"/><path d="M15.6 14.4c2.5-.5 4.5 1.2 4.9 4.1"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v11m0 0-4.2-4.2M12 14.5l4.2-4.2"/><path d="M4.5 16v2.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V16"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/><path d="M12 14.5v2"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M10.5 18.5h3"/></symbol>
+      <symbol id="i-tablet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10.5 17h3"/></symbol>
+    </defs>
+  </svg>
+
   <header class="bar">
-    <a class="brand" href="./">Pen Library</a>
-    <a href="../" lang="en">English</a>
+    <div class="wrap">
+      <a class="brand" href="./"><img src="../assets/icon-192.png" width="36" height="36" alt="">Pen Library</a>
+      <nav class="nav" aria-label="Abschnitte">
+        <a href="#features">Funktionen</a>
+        <a href="#screenshots">Screenshots</a>
+        <a href="#setup">Einrichtung</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <a class="lang" href="../" lang="en" hreflang="en"><svg aria-hidden="true"><use href="#i-globe"/></svg>English</a>
+    </div>
   </header>
+
   <main>
     <section class="hero">
-      <h1>tiptoi-Audiodateien<br>ohne PC auf den Stift laden</h1>
-      <p>Finde die Audiodatei für dein Buch und übertrage sie direkt vom Android-Handy. Du brauchst ein USB-Datenkabel und je nach Anschluss einen Adapter. Stöbere in Büchern auf Deutsch, Französisch, Niederländisch, Italienisch und Russisch.</p>
-      <a class="button" href="https://play.google.com/store/apps/details?id=io.github.kzahel.tiptoimanager&amp;hl=de">Bei Google Play ansehen</a>
-      <p>Eine Version für iPhone und iPad wird für den App Store vorbereitet.</p>
+      <div class="wrap">
+        <div>
+          <span class="pill"><b>NEU</b>iOS &amp; Android · Kostenlos &amp; Open Source</span>
+          <h1>Neues <span class="nowrap">tiptoi-Buch?</span> <em>Direkt vom Handy auf den Stift.</em></h1>
+          <p class="lede">Pen Library überträgt Audiodateien per USB vom iPhone, iPad oder Android-Handy auf deinen tiptoi-Stift – ohne Computer, ohne Ladestation. Stöbere in 5 Buchkatalogen: Deutsch, Französisch, Niederländisch, Italienisch und Russisch.</p>
+          <div class="badges">
+            <a href="https://apps.apple.com/de/app/pen-library-for-tiptoi/id6846843193"><img src="../assets/badges/app-store-de.svg" width="156" height="52" alt="Laden im App Store"></a>
+            <a href="https://play.google.com/store/apps/details?id=io.github.kzahel.tiptoimanager&amp;hl=de"><img src="../assets/badges/google-play-de.png" width="175" height="52" alt="Jetzt bei Google Play"></a>
+          </div>
+          <ul class="trust">
+            <li><svg aria-hidden="true"><use href="#i-check"/></svg>Kein Konto</li>
+            <li><svg aria-hidden="true"><use href="#i-check"/></svg>Keine Werbung</li>
+            <li><svg aria-hidden="true"><use href="#i-check"/></svg>Kein Tracking</li>
+            <li><svg aria-hidden="true"><use href="#i-check"/></svg>Demomodus inklusive</li>
+          </ul>
+        </div>
+        <figure class="showcase">
+          <img src="../assets/hero-still-life.jpg" width="1280" height="877" alt="Illustrierter Bücherstapel mit zwei Lesestiften und einem USB-Kabel">
+          <div class="float float-check" aria-hidden="true"><span><svg><use href="#i-check"/></svg></span>Auf dem Stift geprüft</div>
+          <div class="float float-icon" aria-hidden="true"><img src="../assets/icon-192.png" width="54" height="54" alt=""><div>Pen Library<small>for tiptoi</small></div></div>
+        </figure>
+      </div>
     </section>
-    <section aria-labelledby="steps">
-      <h2 id="steps">Vom Handy auf den Stift in drei Schritten</h2>
-      <ol>
-        <li><strong>Stift anschließen.</strong> Verbinde den Stift mit einem USB-Datenkabel direkt mit dem Handy. Tippe in Pen Library auf <em>Stift verbinden</em> und erlaube den Zugriff auf den obersten Ordner des Stifts.</li>
-        <li><strong>Buch finden.</strong> Öffne die <em>Bibliothek</em> und suche im deutschen, französischen, niederländischen, italienischen oder russischen Katalog nach dem Titel. Wähle die passende Ausgabe deines Buchs und lade die Audiodatei herunter.</li>
-        <li><strong>Übertragen und ausprobieren.</strong> Öffne das heruntergeladene Buch und tippe auf <em>Auf Stift installieren</em>. Lass die App geöffnet und den Stift verbunden, bis die Übertragung geprüft ist. Zieh dann das Kabel ab und probiere das Buch mit dem Stift aus.</li>
-      </ol>
+
+    <section class="section screens" id="screenshots" aria-labelledby="screens-title">
+      <div class="wrap">
+        <div class="section-head center">
+          <span class="eyebrow">Einblick in die App</span>
+          <h2 id="screens-title">Übersichtlich, ruhig, für Eltern gemacht</h2>
+          <p>Echte Bildschirme aus der App, gezeigt mit der eingebauten Demo-Bibliothek.</p>
+        </div>
+        <div class="tabs" role="tablist" aria-label="Plattform">
+          <button type="button" role="tab" id="tab-ios" aria-controls="shots-ios" aria-selected="true"><svg aria-hidden="true"><use href="#i-phone"/></svg>iPhone</button>
+          <button type="button" role="tab" id="tab-android" aria-controls="shots-android" aria-selected="false" tabindex="-1"><svg aria-hidden="true"><use href="#i-phone"/></svg>Android</button>
+        </div>
+        <div class="gallery" id="shots-ios" role="tabpanel" aria-labelledby="tab-ios">
+          <h3 class="platform-label">iPhone</h3>
+          <ul class="shots">
+            <li><img src="../assets/screens/de-ios-01-connect.png" width="540" height="1173" loading="lazy" alt="iPhone: Assistent zum Verbinden des Stifts per USB"></li>
+            <li><img src="../assets/screens/de-ios-02-library.png" width="540" height="1173" loading="lazy" alt="iPhone: Bibliothek mit Büchern, die auf dem Stift oder in der Warteschlange sind"></li>
+            <li><img src="../assets/screens/de-ios-03-title.png" width="540" height="1173" loading="lazy" alt="iPhone: Buchdetails mit Installation und Audiosprache"></li>
+            <li><img src="../assets/screens/de-ios-04-pen.png" width="540" height="1173" loading="lazy" alt="iPhone: dein Stift mit freiem Speicher und installierten Büchern"></li>
+            <li><img src="../assets/screens/de-ios-05-dark.png" width="540" height="1173" loading="lazy" alt="iPhone: Bibliothek im dunklen Modus"></li>
+          </ul>
+        </div>
+        <div class="gallery" id="shots-android" role="tabpanel" aria-labelledby="tab-android">
+          <h3 class="platform-label">Android</h3>
+          <ul class="shots">
+            <li><img src="../assets/screens/de-android-01-connect.png" width="540" height="960" loading="lazy" alt="Android: Assistent zum Verbinden des Stifts per USB"></li>
+            <li><img src="../assets/screens/de-android-02-library.png" width="540" height="960" loading="lazy" alt="Android: Bibliothek mit Büchern, die auf dem Stift oder in der Warteschlange sind"></li>
+            <li><img src="../assets/screens/de-android-03-title.png" width="540" height="960" loading="lazy" alt="Android: Buchdetails mit Installation und Audiosprache"></li>
+            <li><img src="../assets/screens/de-android-04-pen.png" width="540" height="960" loading="lazy" alt="Android: dein Stift mit freiem Speicher und installierten Büchern"></li>
+            <li><img src="../assets/screens/de-android-05-dark.png" width="540" height="960" loading="lazy" alt="Android: Bibliothek im dunklen Modus"></li>
+          </ul>
+        </div>
+      </div>
     </section>
-    <section aria-labelledby="compatibility">
-      <h2 id="compatibility">Funktioniert das mit meinem Stift?</h2>
-      <p>Unter Android brauchst du Android 8 oder neuer, USB-Speicherunterstützung (OTG) und einen Stift, der als USB-Laufwerk angezeigt wird. Getestet mit einem tiptoi-Stift der 4. Generation. Verwende ein direktes USB-Datenkabel oder einen einfachen Adapter mit einem Anschluss. Vermeide USB-Hubs mit mehreren Anschlüssen ohne eigene Stromversorgung: Sie liefern oft nicht genug Strom für den Stift.</p>
-      <p>Auf iPhone und iPad (ab iOS 17) nutzt du ein direktes USB-C-Datenkabel oder einen einfachen USB-C-auf-USB-A-Adapter mit einem Anschluss. Bei Lightning brauchst du Apples Lightning auf USB 3 Kamera-Adapter mit angeschlossenem Ladegerät; ohne diese Stromversorgung meldet iOS, dass der Stift zu viel Strom benötigt.</p>
-      <details><summary>Das Handy zeigt den Stift nicht an</summary><p>Prüfe, ob dein Kabel Daten übertragen kann. Verbinde den Stift direkt mit dem Handy, ohne Ladestation und ohne Hub mit mehreren Anschlüssen. Probiere bei Bedarf ein anderes Datenkabel oder einen anderen Adapter. Wenn nach dem Zugriff gefragt wird, wähle den obersten Ordner des Stiftlaufwerks aus.</p></details>
-      <details><summary>Welche Sprachen gibt es?</summary><p>Die App gibt es auf Deutsch, Englisch, Französisch, Italienisch, Niederländisch und Russisch. Buchkataloge gibt es auf Deutsch, Französisch, Niederländisch, Italienisch und Russisch; in der Bibliothek wählst du, welche du durchsuchst. App-Sprache und Audiosprache der Bücher sind unabhängig voneinander.</p></details>
-      <details><summary>Kann ich die Sprache eines Buchs wechseln oder Bücher in anderen Sprachen abspielen?</summary><p>Ja. Wenn ein unterstütztes Einzelbuch passende Katalogausgaben in anderen Sprachen hat, wähle in den Buchdetails eine andere <em>Audiosprache</em> zum Wechseln. Pen Library sichert die bisherige Version vorher geprüft auf dem Handy, damit nie beide auf dem Stift liegen. Manche Stifte ignorieren Audiodateien für eine andere Sprache. Mit <em>Bücher in jeder Sprache abspielen</em> (standardmäßig an, unter <em>Mehr</em>) passt die App die Datei beim Installieren auf dem Handy an, damit dein Stift sie abspielen kann. Deine heruntergeladene Kopie und die Firmware des Stifts bleiben unverändert.</p></details>
-      <details><summary>Geht das auch offline?</summary><p>Für den Download brauchst du Internet. Wenn du die Datei auf dem Handy behältst, kannst du sie später offline installieren. Mit <em>Nur übertragen</em> im <em>Smartphone-Speicher</em> erledigst du beides auf einmal. Die App löscht die temporäre Kopie danach.</p></details>
-      <details><summary>Kann ich mehrere Stifte verwalten?</summary><p>Schließe die Stifte einzeln an und gib jedem einen Namen. Pen Library speichert auf dem Handy, welche Bücher zuletzt auf dem jeweiligen Stift erkannt wurden. Du kannst eine gemeinsame Buchauswahl speichern und für jeden Stift prüfen, was hinzugefügt werden soll.</p></details>
-      <details><summary>Wie mache ich Platz auf dem Stift?</summary><p>Entferne einzelne Bücher in den Buchdetails. Die App prüft zuerst eine Sicherung auf dem Handy. Unter <em>Downloads</em> kannst du diese Kopie offline wiederherstellen. Wenn du die App oder ihre Daten löschst, gehen lokale Downloads und Sicherungen verloren.</p></details>
+
+    <section class="section" id="features" aria-labelledby="features-title">
+      <div class="wrap">
+        <div class="section-head center">
+          <span class="eyebrow">Funktionen</span>
+          <h2 id="features-title">Alles, was eine tiptoi-Familie braucht</h2>
+          <p>Klein, sorgfältig und gemacht für echte Stifte am Küchentisch.</p>
+        </div>
+        <div class="features">
+          <article class="feature t-teal">
+            <div class="icon"><svg aria-hidden="true"><use href="#i-usb"/></svg></div>
+            <h3>Per USB – ohne PC oder Station</h3>
+            <p>Ein Assistent führt dich durchs Verbinden, und Pen Library erkennt jeden Stift beim nächsten Einstecken wieder.</p>
+          </article>
+          <article class="feature t-terra">
+            <div class="icon"><svg aria-hidden="true"><use href="#i-globe"/></svg></div>
+            <h3>5 Kataloge, jede Sprache</h3>
+            <p>Bücher auf Deutsch, Französisch, Niederländisch, Italienisch und Russisch in einer App mit 6 Sprachen. Wechsle die Audiosprache pro Buch – <em>Bücher in jeder Sprache abspielen</em> passt die Datei auf dem Handy an, die Stift-Firmware bleibt unverändert.</p>
+          </article>
+          <article class="feature t-sky">
+            <div class="icon"><svg aria-hidden="true"><use href="#i-shield"/></svg></div>
+            <h3>Geprüft, nie überschrieben</h3>
+            <p>Jede Übertragung wird zwischengespeichert und per SHA-256 zurückgelesen. Vorhandene Dateien werden nie überschrieben, und vor dem Entfernen eines Buchs entsteht zuerst eine geprüfte Sicherung auf dem Handy.</p>
+          </article>
+          <article class="feature t-forest">
+            <div class="icon"><svg aria-hidden="true"><use href="#i-family"/></svg></div>
+            <h3>Ein Regal für die ganze Familie</h3>
+            <p>Gib jedem Stift einen Namen und sieh freien Speicher und Bücher – auch wenn er nicht angeschlossen ist. Teile eine Familienauswahl und ergänze fehlende Bücher auf jedem Stift.</p>
+          </article>
+          <article class="feature t-ochre">
+            <div class="icon"><svg aria-hidden="true"><use href="#i-download"/></svg></div>
+            <h3>Offline, eigene Dateien &amp; Demo</h3>
+            <p>Behalte Downloads für spätere Offline-Installationen oder nutze <em>Nur übertragen</em>. Installiere eigene <code>.gme</code>-Dateien oder probiere den Demomodus ohne Stift aus.</p>
+          </article>
+          <article class="feature t-mint">
+            <div class="icon"><svg aria-hidden="true"><use href="#i-lock"/></svg></div>
+            <h3>Privat &amp; Open Source</h3>
+            <p>Keine Konten, keine Werbung, keine Analyse. Deine Bibliothek bleibt auf deinem Gerät; Audio und Cover kommen direkt von Ravensburger. <a href="https://github.com/kzahel/tiptoi-manager">MIT-Lizenz</a>.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section setup" id="setup" aria-labelledby="setup-title">
+      <div class="wrap">
+        <div class="section-head center">
+          <span class="eyebrow">Einrichtung</span>
+          <h2 id="setup-title">Vom Handy auf den Stift in drei Schritten</h2>
+        </div>
+        <ol class="steps">
+          <li><h3>Stift anschließen</h3><p>Verbinde den Stift mit einem USB-Datenkabel direkt mit dem Handy, tippe auf <em>Stift verbinden</em> und wähle das Laufwerk des Stifts aus.</p></li>
+          <li><h3>Buch finden</h3><p>Suche in der <em>Bibliothek</em> nach Titel oder Audio-ID, wähle die passende Ausgabe deines Buchs und lade die Audiodatei herunter.</p></li>
+          <li><h3>Installieren &amp; lostippen</h3><p>Tippe auf <em>Auf Stift installieren</em> und lass den Stift verbunden, bis die Übertragung geprüft ist. Kabel ab – und los geht’s!</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="section" id="compatibility" aria-labelledby="compat-title">
+      <div class="wrap">
+        <div class="section-head center">
+          <span class="eyebrow">Kompatibilität</span>
+          <h2 id="compat-title">Funktioniert das mit meinem Stift?</h2>
+        </div>
+        <div class="compat">
+          <article>
+            <header><span class="icon"><svg aria-hidden="true"><use href="#i-phone"/></svg></span><h3>Android</h3></header>
+            <ul>
+              <li>Android 8 oder neuer mit USB-Speicherunterstützung (OTG)</li>
+              <li>Ein direktes USB-Datenkabel oder ein einfacher Adapter mit einem Anschluss</li>
+              <li>Keine Mehrfach-Hubs ohne eigene Stromversorgung – sie liefern oft zu wenig Strom</li>
+            </ul>
+          </article>
+          <article>
+            <header><span class="icon"><svg aria-hidden="true"><use href="#i-tablet"/></svg></span><h3>iPhone &amp; iPad</h3></header>
+            <ul>
+              <li>iOS oder iPadOS 17 oder neuer</li>
+              <li>USB-C: ein direktes USB-C-Datenkabel oder ein einfacher USB-C-auf-USB-A-Adapter</li>
+              <li>Lightning: Apples Lightning auf USB 3 Kamera-Adapter mit angeschlossenem Ladegerät</li>
+            </ul>
+          </article>
+        </div>
+        <p class="tested">Dein Stift muss als USB-Laufwerk erscheinen. <strong>Getestet mit einem tiptoi-Stift der 4. Generation.</strong></p>
+
+        <h2 class="faq-title" id="faq">Fragen &amp; Antworten</h2>
+        <div class="faq">
+          <details><summary>Handy oder Tablet zeigt den Stift nicht an</summary><p>Prüfe, ob dein Kabel Daten übertragen kann. Verbinde den Stift direkt, ohne Ladestation und ohne Hub mit mehreren Anschlüssen. Probiere bei Bedarf ein anderes Datenkabel oder einen anderen Adapter. Bei Lightning-Geräten braucht der Kamera-Adapter ein angeschlossenes Ladegerät; sonst meldet iOS, dass der Stift zu viel Strom benötigt. Wenn nach dem Zugriff gefragt wird, wähle den obersten Ordner des Stiftlaufwerks aus.</p></details>
+          <details><summary>Welche Sprachen gibt es?</summary><p>Die App gibt es auf Deutsch, Englisch, Französisch, Italienisch, Niederländisch und Russisch. Buchkataloge gibt es auf Deutsch, Französisch, Niederländisch, Italienisch und Russisch; in der Bibliothek wählst du, welche du durchsuchst. App-Sprache und Audiosprache der Bücher sind unabhängig voneinander.</p></details>
+          <details><summary>Kann ich die Sprache eines Buchs wechseln oder Bücher in anderen Sprachen abspielen?</summary><p>Ja. Wenn ein unterstütztes Einzelbuch passende Katalogausgaben in anderen Sprachen hat, wähle in den Buchdetails eine andere <em>Audiosprache</em> zum Wechseln. Pen Library sichert die bisherige Version vorher geprüft auf dem Handy, damit nie beide auf dem Stift liegen. Manche Stifte ignorieren Audiodateien für eine andere Sprache. Mit <em>Bücher in jeder Sprache abspielen</em> (standardmäßig an, unter <em>Mehr</em>) passt die App die Datei beim Installieren auf dem Handy an, damit dein Stift sie abspielen kann. Deine heruntergeladene Kopie und die Firmware des Stifts bleiben unverändert.</p></details>
+          <details><summary>Geht das auch offline?</summary><p>Für den Download brauchst du Internet. Wenn du die Datei auf dem Handy behältst, kannst du sie später offline installieren. Mit <em>Nur übertragen</em> im <em>Smartphone-Speicher</em> erledigst du beides auf einmal. Die App löscht die temporäre Kopie danach.</p></details>
+          <details><summary>Kann ich mehrere Stifte verwalten?</summary><p>Schließe die Stifte einzeln an und gib jedem einen Namen. Pen Library speichert auf dem Handy, welche Bücher zuletzt auf dem jeweiligen Stift erkannt wurden – so siehst du sie auch ohne angeschlossenen Stift. Du kannst eine gemeinsame Buchauswahl speichern und für jeden Stift prüfen, was hinzugefügt werden soll.</p></details>
+          <details><summary>Wie mache ich Platz auf dem Stift?</summary><p>Entferne einzelne Bücher in den Buchdetails – Pen Library entfernt nie selbstständig Bücher. Die App prüft zuerst eine Sicherung auf dem Handy, die du unter <em>Downloads</em> offline wiederherstellen kannst. Wenn du die App oder ihre Daten löschst, gehen lokale Downloads und Sicherungen verloren.</p></details>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta" aria-labelledby="cta-title">
+      <div class="wrap">
+        <div class="cta-card">
+          <div class="cta-copy">
+            <img src="../assets/icon-192.png" width="64" height="64" alt="">
+            <div><h2 id="cta-title">Bereit für die nächste Geschichte?</h2><p>Kostenlos für iPhone, iPad und Android.</p></div>
+          </div>
+          <div class="badges">
+            <a href="https://apps.apple.com/de/app/pen-library-for-tiptoi/id6846843193"><img src="../assets/badges/app-store-de.svg" width="156" height="52" alt="Laden im App Store"></a>
+            <a href="https://play.google.com/store/apps/details?id=io.github.kzahel.tiptoimanager&amp;hl=de"><img src="../assets/badges/google-play-de.png" width="175" height="52" alt="Jetzt bei Google Play"></a>
+          </div>
+        </div>
+      </div>
     </section>
   </main>
+
   <footer>
-    <nav aria-label="Projektlinks">
-      <a href="https://github.com/kzahel/tiptoi-manager/issues">Hilfe</a>
-      <a href="https://github.com/kzahel/tiptoi-manager">Quellcode</a>
-      <a href="../privacy/">Datenschutz</a>
-    </nav>
-    <p>Pen Library ist unabhängig von Ravensburger. tiptoi ist eine Marke von Ravensburger.</p>
+    <div class="wrap">
+      <nav aria-label="Projektlinks">
+        <a href="https://github.com/kzahel/tiptoi-manager/issues">Hilfe</a>
+        <a href="https://github.com/kzahel/tiptoi-manager">Quellcode</a>
+        <a href="../privacy/">Datenschutz</a>
+        <a href="../" lang="en" hreflang="en">English</a>
+      </nav>
+      <div>
+        <p>Pen Library ist unabhängig von Ravensburger. tiptoi ist eine Marke von Ravensburger.</p>
+        <p class="fine">Apple, das Apple-Logo, iPhone, iPad und App Store sind Marken von Apple Inc. Google Play und das Google Play-Logo sind Marken von Google LLC.</p>
+      </div>
+    </div>
   </footer>
+
+  <script>
+    (function () {
+      var tabs = [].slice.call(document.querySelectorAll('[role="tab"]'));
+      function show(tab) {
+        tabs.forEach(function (t) {
+          var on = t === tab;
+          t.setAttribute('aria-selected', on);
+          t.tabIndex = on ? 0 : -1;
+          document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+        });
+      }
+      tabs.forEach(function (t, i) {
+        t.addEventListener('click', function () { show(t); });
+        t.addEventListener('keydown', function (e) {
+          if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+          var next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+          next.focus();
+          show(next);
+        });
+      });
+      show(tabs[/Android/i.test(navigator.userAgent) ? 1 : 0]);
+    })();
+  </script>
 </body>
 </html>

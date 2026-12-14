@@ -3,51 +3,270 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Load tiptoi book audio onto your pen over USB, directly from an Android phone, iPhone or iPad. Books in German, French, Dutch, Italian and Russian.">
   <title>Pen Library for tiptoi | Install books from your phone</title>
-  <link rel="stylesheet" href="styles.css">
-  <link rel="alternate" hreflang="de" href="https://kzahel.github.io/tiptoi-manager/de/">
+  <meta name="description" content="Load tiptoi book audio onto your pen over USB, straight from an iPhone, iPad or Android phone. Free, open source, no account. Books in German, French, Dutch, Italian and Russian.">
+  <meta name="theme-color" content="#f6f8f5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e1513" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://kzahel.github.io/tiptoi-manager/">
   <link rel="alternate" hreflang="en" href="https://kzahel.github.io/tiptoi-manager/">
+  <link rel="alternate" hreflang="de" href="https://kzahel.github.io/tiptoi-manager/de/">
+  <link rel="alternate" hreflang="x-default" href="https://kzahel.github.io/tiptoi-manager/">
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/favicon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Pen Library for tiptoi">
+  <meta property="og:title" content="Pen Library for tiptoi — install books from your phone">
+  <meta property="og:description" content="Put tiptoi book audio on your pen over USB from iPhone, iPad or Android. Free, open source, no account.">
+  <meta property="og:url" content="https://kzahel.github.io/tiptoi-manager/">
+  <meta property="og:image" content="https://kzahel.github.io/tiptoi-manager/assets/og-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Pen Library for tiptoi app icon beside an illustrated stack of books and reading pens">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:locale:alternate" content="de_DE">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Pen Library for tiptoi — install books from your phone">
+  <meta name="twitter:description" content="Put tiptoi book audio on your pen over USB from iPhone, iPad or Android. Free, open source, no account.">
+  <meta name="twitter:image" content="https://kzahel.github.io/tiptoi-manager/assets/og-card.png">
+  <link rel="stylesheet" href="styles.css">
+  <script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-usb" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17V3m0 0L9.5 6M12 3l2.5 3"/><path d="M12 14.5 7 12V9m5 7.5 5-2.5v-3"/><circle cx="7" cy="7.5" r="1.6"/><path d="M15.5 9.5h3v-3h-3z"/><circle cx="12" cy="19.5" r="2"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.6-3 8.5-7 10-4-1.5-7-5.4-7-10V6z"/><path d="m8.6 12 2.4 2.4 4.4-4.8"/></symbol>
+      <symbol id="i-family" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3.5 19.5c.6-3.3 2.8-5.2 5.5-5.2s4.9 1.9 5.5 5.2"/><circle cx="17" cy="9.2" r="2.3"/><path d="M15.6 14.4c2.5-.5 4.5 1.2 4.9 4.1"/></symbol>
+      <symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v11m0 0-4.2-4.2M12 14.5l4.2-4.2"/><path d="M4.5 16v2.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V16"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/><path d="M12 14.5v2"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M10.5 18.5h3"/></symbol>
+      <symbol id="i-tablet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10.5 17h3"/></symbol>
+    </defs>
+  </svg>
+
   <header class="bar">
-    <a class="brand" href="./">Pen Library</a>
-    <a href="de/" lang="de">Deutsch</a>
+    <div class="wrap">
+      <a class="brand" href="./"><img src="assets/icon-192.png" width="36" height="36" alt="">Pen Library</a>
+      <nav class="nav" aria-label="Sections">
+        <a href="#features">Features</a>
+        <a href="#screenshots">Screenshots</a>
+        <a href="#setup">Setup</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <a class="lang" href="de/" lang="de" hreflang="de"><svg aria-hidden="true"><use href="#i-globe"/></svg>Deutsch</a>
+    </div>
   </header>
+
   <main>
     <section class="hero">
-      <h1>New tiptoi book?<br>Load it from your phone.</h1>
-      <p>Find the audio and send it to your tiptoi pen over USB. Use your Android phone, a USB data cable and an adapter if needed. Browse books in German, French, Dutch, Italian and Russian.</p>
-      <a class="button" href="https://play.google.com/store/apps/details?id=io.github.kzahel.tiptoimanager">Get it on Google Play</a>
-      <p>An iPhone and iPad version is being prepared for the App Store.</p>
+      <div class="wrap">
+        <div>
+          <span class="pill"><b>NEW</b>iOS &amp; Android · Free &amp; open source</span>
+          <h1>New tiptoi book? <em>Load it from your phone.</em></h1>
+          <p class="lede">Pen Library puts book audio straight onto your tiptoi pen over USB from your iPhone, iPad or Android phone — no computer, no dock. Browse 5 book catalogs: German, French, Dutch, Italian and Russian.</p>
+          <div class="badges">
+            <a href="https://apps.apple.com/app/pen-library-for-tiptoi/id6846843193"><img src="assets/badges/app-store-en.svg" width="156" height="52" alt="Download on the App Store"></a>
+            <a href="https://play.google.com/store/apps/details?id=io.github.kzahel.tiptoimanager"><img src="assets/badges/google-play-en.svg" width="176" height="52" alt="Get it on Google Play"></a>
+          </div>
+          <ul class="trust">
+            <li><svg aria-hidden="true"><use href="#i-check"/></svg>No account</li>
+            <li><svg aria-hidden="true"><use href="#i-check"/></svg>No ads</li>
+            <li><svg aria-hidden="true"><use href="#i-check"/></svg>Zero tracking</li>
+            <li><svg aria-hidden="true"><use href="#i-check"/></svg>Built-in demo mode</li>
+          </ul>
+        </div>
+        <figure class="showcase">
+          <img src="assets/hero-still-life.jpg" width="1280" height="877" alt="Illustrated stack of picture books with two reading pens and a USB cable">
+          <div class="float float-check" aria-hidden="true"><span><svg><use href="#i-check"/></svg></span>Verified on pen</div>
+          <div class="float float-icon" aria-hidden="true"><img src="assets/icon-192.png" width="54" height="54" alt=""><div>Pen Library<small>for tiptoi</small></div></div>
+        </figure>
+      </div>
     </section>
-    <section aria-labelledby="steps">
-      <h2 id="steps">From phone to pen in three steps</h2>
-      <ol>
-        <li><strong>Connect the pen.</strong> Plug the pen directly into your phone with a USB data cable. Open Pen Library, tap <em>Connect your pen</em>, and grant access to the pen’s top-level folder.</li>
-        <li><strong>Find your book.</strong> Open the <em>Library</em> and search the German, French, Dutch, Italian or Russian catalog for the title. Pick the edition that matches your book and download its audio.</li>
-        <li><strong>Install and try the book.</strong> Open the downloaded book and tap <em>Install on pen</em>. Keep the app open and the pen connected until the transfer is verified. Unplug it and tap your book with the pen.</li>
-      </ol>
+
+    <section class="section screens" id="screenshots" aria-labelledby="screens-title">
+      <div class="wrap">
+        <div class="section-head center">
+          <span class="eyebrow">See it in action</span>
+          <h2 id="screens-title">Clear, calm and made for parents</h2>
+          <p>Real screens from the app, shown with the built-in demo library.</p>
+        </div>
+        <div class="tabs" role="tablist" aria-label="Platform">
+          <button type="button" role="tab" id="tab-ios" aria-controls="shots-ios" aria-selected="true"><svg aria-hidden="true"><use href="#i-phone"/></svg>iPhone</button>
+          <button type="button" role="tab" id="tab-android" aria-controls="shots-android" aria-selected="false" tabindex="-1"><svg aria-hidden="true"><use href="#i-phone"/></svg>Android</button>
+        </div>
+        <div class="gallery" id="shots-ios" role="tabpanel" aria-labelledby="tab-ios">
+          <h3 class="platform-label">iPhone</h3>
+          <ul class="shots">
+            <li><img src="assets/screens/en-ios-01-connect.png" width="540" height="1173" loading="lazy" alt="iPhone: guided screen to connect your pen over USB"></li>
+            <li><img src="assets/screens/en-ios-02-library.png" width="540" height="1173" loading="lazy" alt="iPhone: library of books with on-pen and queued badges"></li>
+            <li><img src="assets/screens/en-ios-03-title.png" width="540" height="1173" loading="lazy" alt="iPhone: book details with install and audio language options"></li>
+            <li><img src="assets/screens/en-ios-04-pen.png" width="540" height="1173" loading="lazy" alt="iPhone: your pen with free space and installed books"></li>
+            <li><img src="assets/screens/en-ios-05-dark.png" width="540" height="1173" loading="lazy" alt="iPhone: library in dark mode"></li>
+          </ul>
+        </div>
+        <div class="gallery" id="shots-android" role="tabpanel" aria-labelledby="tab-android">
+          <h3 class="platform-label">Android</h3>
+          <ul class="shots">
+            <li><img src="assets/screens/en-android-01-connect.png" width="540" height="960" loading="lazy" alt="Android: guided screen to connect your pen over USB"></li>
+            <li><img src="assets/screens/en-android-02-library.png" width="540" height="960" loading="lazy" alt="Android: library of books with on-pen and queued badges"></li>
+            <li><img src="assets/screens/en-android-03-title.png" width="540" height="960" loading="lazy" alt="Android: book details with install and audio language options"></li>
+            <li><img src="assets/screens/en-android-04-pen.png" width="540" height="960" loading="lazy" alt="Android: your pen with free space and installed books"></li>
+            <li><img src="assets/screens/en-android-05-dark.png" width="540" height="960" loading="lazy" alt="Android: library in dark mode"></li>
+          </ul>
+        </div>
+      </div>
     </section>
-    <section aria-labelledby="compatibility">
-      <h2 id="compatibility">Will my pen work?</h2>
-      <p>On Android you need Android 8 or later, USB storage support (OTG) and a pen that shows up as a USB drive. Pen Library has been tested with a fourth-generation pen. Use a direct USB data cable or a simple single-port adapter. Avoid unpowered multi-port USB hubs: they often can’t supply enough power for the pen.</p>
-      <p>On iPhone and iPad (iOS 17 or later), use a direct USB-C data cable or a single-port USB-C to USB-A adapter. With a Lightning iPhone or iPad, use Apple’s Lightning to USB 3 Camera Adapter with a charger connected to it; without that power, iOS reports that the pen needs too much power.</p>
-      <details><summary>My phone can’t see the pen</summary><p>Check that the cable supports data. Connect the pen directly to the phone, without the charging dock or a multi-port hub. Try another data cable or adapter. When asked for access, select the pen drive’s top-level folder.</p></details>
-      <details><summary>Which languages are supported?</summary><p>The app speaks English, German, French, Italian, Dutch and Russian. Book catalogs are available in German, French, Dutch, Italian and Russian; choose which ones to browse in the Library. The app language and the book audio language are separate.</p></details>
-      <details><summary>Can I switch a book’s language or play books from other languages?</summary><p>Yes. When a supported single-file book has matching catalog editions in other languages, pick another <em>Audio language</em> in its details to switch. Pen Library first saves a verified backup of the old version on your phone, so the pen never holds both. Some pens ignore audio made for another language. With <em>Play books in any language</em> (on by default, in <em>More</em>), the app adapts the file on your phone while installing it, so your pen can play it. Your downloaded copy and the pen’s firmware are not changed.</p></details>
-      <details><summary>Can I use it offline?</summary><p>Use an internet connection to download audio. Keep the download on the phone to install it later offline. Choose <em>Transfer only</em> in <em>Phone storage</em> to download and install in one step with a temporary copy.</p></details>
-      <details><summary>Can I manage more than one pen?</summary><p>Connect each pen and give it a name. Pen Library stores its last-seen inventory on the phone. You can save a selection of books for your family and review which titles to add to each connected pen.</p></details>
-      <details><summary>Can I free up space on the pen?</summary><p>Remove a book from its detail screen. Pen Library verifies a backup on your phone first. Use Downloads to restore that copy offline. Uninstalling the app or clearing its data erases local downloads and backups.</p></details>
+
+    <section class="section" id="features" aria-labelledby="features-title">
+      <div class="wrap">
+        <div class="section-head center">
+          <span class="eyebrow">Features</span>
+          <h2 id="features-title">Everything a tiptoi family needs</h2>
+          <p>Small, careful and built for real pens on the kitchen table.</p>
+        </div>
+        <div class="features">
+          <article class="feature t-teal">
+            <div class="icon"><svg aria-hidden="true"><use href="#i-usb"/></svg></div>
+            <h3>Plug in over USB — no PC or dock</h3>
+            <p>A guided wizard walks you through connecting, and Pen Library recognizes each pen when you plug it in again.</p>
+          </article>
+          <article class="feature t-terra">
+            <div class="icon"><svg aria-hidden="true"><use href="#i-globe"/></svg></div>
+            <h3>5 catalogs, any language</h3>
+            <p>German, French, Dutch, Italian and Russian books in an app that speaks 6 languages. Switch a book’s audio language, and <em>Play books in any language</em> adapts the file on your phone — pen firmware untouched.</p>
+          </article>
+          <article class="feature t-sky">
+            <div class="icon"><svg aria-hidden="true"><use href="#i-shield"/></svg></div>
+            <h3>Verified, never overwritten</h3>
+            <p>Every transfer is staged and read back with SHA-256. Existing files are never overwritten, and a verified phone backup comes first before any book is removed.</p>
+          </article>
+          <article class="feature t-forest">
+            <div class="icon"><svg aria-hidden="true"><use href="#i-family"/></svg></div>
+            <h3>One shelf for the whole family</h3>
+            <p>Name each pen and see its free space and books, even while it’s unplugged. Share a family selection and add the missing books to each pen.</p>
+          </article>
+          <article class="feature t-ochre">
+            <div class="icon"><svg aria-hidden="true"><use href="#i-download"/></svg></div>
+            <h3>Offline-ready, custom &amp; demo</h3>
+            <p>Keep downloads for offline installs or use <em>Transfer only</em>. Install your own standalone <code>.gme</code> files, or explore Demo mode without a pen.</p>
+          </article>
+          <article class="feature t-mint">
+            <div class="icon"><svg aria-hidden="true"><use href="#i-lock"/></svg></div>
+            <h3>Private &amp; open source</h3>
+            <p>No accounts, ads or analytics. Your library stays on your device; audio and covers come straight from Ravensburger. <a href="https://github.com/kzahel/tiptoi-manager">MIT licensed</a>.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section setup" id="setup" aria-labelledby="setup-title">
+      <div class="wrap">
+        <div class="section-head center">
+          <span class="eyebrow">Setup</span>
+          <h2 id="setup-title">From phone to pen in three steps</h2>
+        </div>
+        <ol class="steps">
+          <li><h3>Connect the pen</h3><p>Plug the pen straight into your phone with a USB data cable, tap <em>Connect your pen</em> and choose the pen’s drive when asked.</p></li>
+          <li><h3>Find your book</h3><p>Search the <em>Library</em> by title or audio ID, pick the edition that matches your book and download its audio.</p></li>
+          <li><h3>Install &amp; tap</h3><p>Tap <em>Install on pen</em> and keep the pen connected until the transfer is verified. Unplug — and start tapping!</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="section" id="compatibility" aria-labelledby="compat-title">
+      <div class="wrap">
+        <div class="section-head center">
+          <span class="eyebrow">Compatibility</span>
+          <h2 id="compat-title">Will my pen work?</h2>
+        </div>
+        <div class="compat">
+          <article>
+            <header><span class="icon"><svg aria-hidden="true"><use href="#i-phone"/></svg></span><h3>Android</h3></header>
+            <ul>
+              <li>Android 8 or later with USB storage support (OTG)</li>
+              <li>A direct USB data cable or a simple single-port adapter</li>
+              <li>Avoid unpowered multi-port hubs — they often can’t power the pen</li>
+            </ul>
+          </article>
+          <article>
+            <header><span class="icon"><svg aria-hidden="true"><use href="#i-tablet"/></svg></span><h3>iPhone &amp; iPad</h3></header>
+            <ul>
+              <li>iOS or iPadOS 17 or later</li>
+              <li>USB-C: a direct USB-C data cable or a single-port USB-C to USB-A adapter</li>
+              <li>Lightning: Apple’s Lightning to USB 3 Camera Adapter with a charger connected</li>
+            </ul>
+          </article>
+        </div>
+        <p class="tested">Your pen needs to show up as a USB drive. <strong>Tested with a fourth-generation tiptoi pen.</strong></p>
+
+        <h2 class="faq-title" id="faq">Questions &amp; answers</h2>
+        <div class="faq">
+          <details><summary>My phone or tablet can’t see the pen</summary><p>Check that the cable supports data and connect the pen directly, without the charging dock or a multi-port hub. Try another data cable or adapter. On Lightning devices, the camera adapter needs a charger connected; without it, iOS reports that the pen needs too much power. When asked for access, choose the pen drive’s top-level folder.</p></details>
+          <details><summary>Which languages are supported?</summary><p>The app speaks English, German, French, Italian, Dutch and Russian. Book catalogs are available in German, French, Dutch, Italian and Russian; choose which ones to browse in the Library. The app language and the book audio language are separate.</p></details>
+          <details><summary>Can I switch a book’s language or play books from other languages?</summary><p>Yes. When a supported single-file book has matching catalog editions in other languages, pick another <em>Audio language</em> in its details to switch. Pen Library first saves a verified backup of the old version on your phone, so the pen never holds both. Some pens ignore audio made for another language. With <em>Play books in any language</em> (on by default, in <em>More</em>), the app adapts the file on your phone while installing it, so your pen can play it. Your downloaded copy and the pen’s firmware are not changed.</p></details>
+          <details><summary>Can I use it offline?</summary><p>Use an internet connection to download audio. Keep the download on your phone to install it later offline. Choose <em>Transfer only</em> in <em>Phone storage</em> to download and install in one step with a temporary copy.</p></details>
+          <details><summary>Can I manage more than one pen?</summary><p>Connect each pen and give it a name. Pen Library stores its last-seen inventory on your phone, so you can check it while the pen is unplugged. Save a selection of books for your family and review which titles to add to each connected pen.</p></details>
+          <details><summary>Can I free up space on the pen?</summary><p>Remove a book from its detail screen — Pen Library never removes books on its own. It verifies a backup on your phone first, and you can restore that copy offline from <em>Downloads</em>. Uninstalling the app or clearing its data erases local downloads and backups.</p></details>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta" aria-labelledby="cta-title">
+      <div class="wrap">
+        <div class="cta-card">
+          <div class="cta-copy">
+            <img src="assets/icon-192.png" width="64" height="64" alt="">
+            <div><h2 id="cta-title">Ready for story time?</h2><p>Free on iPhone, iPad and Android.</p></div>
+          </div>
+          <div class="badges">
+            <a href="https://apps.apple.com/app/pen-library-for-tiptoi/id6846843193"><img src="assets/badges/app-store-en.svg" width="156" height="52" alt="Download on the App Store"></a>
+            <a href="https://play.google.com/store/apps/details?id=io.github.kzahel.tiptoimanager"><img src="assets/badges/google-play-en.svg" width="176" height="52" alt="Get it on Google Play"></a>
+          </div>
+        </div>
+      </div>
     </section>
   </main>
+
   <footer>
-    <nav aria-label="Project links">
-      <a href="https://github.com/kzahel/tiptoi-manager/issues">Get help</a>
-      <a href="https://github.com/kzahel/tiptoi-manager">Source code</a>
-      <a href="privacy/">Privacy</a>
-    </nav>
-    <p>Pen Library is independent of Ravensburger. tiptoi is a Ravensburger trademark.</p>
+    <div class="wrap">
+      <nav aria-label="Project links">
+        <a href="https://github.com/kzahel/tiptoi-manager/issues">Get help</a>
+        <a href="https://github.com/kzahel/tiptoi-manager">Source code</a>
+        <a href="privacy/">Privacy</a>
+        <a href="de/" lang="de" hreflang="de">Deutsch</a>
+      </nav>
+      <div>
+        <p>Pen Library is independent of Ravensburger. tiptoi is a Ravensburger trademark.</p>
+        <p class="fine">Apple, the Apple logo, iPhone, iPad and App Store are trademarks of Apple Inc. Google Play and the Google Play logo are trademarks of Google LLC.</p>
+      </div>
+    </div>
   </footer>
+
+  <script>
+    (function () {
+      var tabs = [].slice.call(document.querySelectorAll('[role="tab"]'));
+      function show(tab) {
+        tabs.forEach(function (t) {
+          var on = t === tab;
+          t.setAttribute('aria-selected', on);
+          t.tabIndex = on ? 0 : -1;
+          document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+        });
+      }
+      tabs.forEach(function (t, i) {
+        t.addEventListener('click', function () { show(t); });
+        t.addEventListener('keydown', function (e) {
+          if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+          var next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+          next.focus();
+          show(next);
+        });
+      });
+      show(tabs[/Android/i.test(navigator.userAgent) ? 1 : 0]);
+    })();
+  </script>
 </body>
 </html>
