@@ -258,7 +258,7 @@ the same checks and submission path. Signing and review contact settings are
 read at runtime. See the [release setup](../../store/ios/README.md#app-store-connect)
 for the account prerequisites and commands.
 
-### First public App Store submission — 13 December 2026
+### First public App Store submission — 13–14 December 2026
 
 Version `0.5.0 (1)` (`com.graehlarts.penlibrary`) was archived, cloud-signed,
 uploaded and validated (`processingState: VALID`, `APP_STORE_ELIGIBLE`,
@@ -268,5 +268,24 @@ uploaded and validated (`processingState: VALID`, `APP_STORE_ELIGIBLE`,
 `nl-NL`, `ru`), 60 demo-mode screenshots (6.9-inch iPhone and 13-inch iPad),
 `4+` age rating, `UTILITIES`/`EDUCATION` categories, free pricing, worldwide
 availability excluding China mainland (`CHN`), App Privacy (`Data Not
-Collected`, published), and Demo mode reviewer walkthrough were synced. Public
-App Store availability follows Apple review approval.
+Collected`, published), and Demo mode reviewer walkthrough were synced. Apple
+approved `0.5.0 (1)` for distribution on 14 December 2026 (`id6846843193`).
+
+### Unified multilingual Library and Book details — 14 December 2026
+
+Version `0.5.1 (2)` (`com.graehlarts.penlibrary`, tag `ios-v0.5.1`) was built,
+cloud-signed, uploaded and validated (`buildId: 3823b35f-a3ad-48bd-a270-17583dcf1911`),
+and submitted for Apple App Review via CI on 14 December 2026 at 19:19 UTC
+(`versionId: 34102fb5-14fa-4a5a-aaea-30ae80a414c8`,
+`submissionId: 0d739130-a157-4890-871a-75d520120fa2`, `WAITING_FOR_REVIEW`,
+automatic release `AFTER_APPROVAL`). All six localized listings and `whatsNew`
+notes (`en-US`, `de-DE`, `fr-FR`, `it`, `nl-NL`, `ru`) were synced, with all
+60 demo-mode screenshots confirmed unchanged. The release unifies switched
+1-to-1 book language variants into a single Library entry, adds a swipeable
+per-language cover carousel in Book details, adds accent-folded multilingual
+search, and settles stale `download.log` tap prompts when a playable edition
+is already on the pen. Evidence is SwiftPM `PenLibraryCore` tests and CI
+simulator unit + XCUITest runs (`49362698122`); no new physical-pen run.
+
+- [iOS App Store release workflow run](https://github.com/kzahel/tiptoi-manager/actions/runs/49368171238)
+- [iOS core and app CI run](https://github.com/kzahel/tiptoi-manager/actions/runs/49362698122)

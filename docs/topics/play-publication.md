@@ -37,6 +37,26 @@ the emulator launcher in color and with themed icons enabled.
 - [Internal upload and release checks](https://github.com/kzahel/tiptoi-manager/actions/runs/45880598065)
 - [Production and icon submission](https://github.com/kzahel/tiptoi-manager/actions/runs/45881855639)
 
+## Unified multilingual Library and Book details — 14 December 2026
+
+Google Play accepted 0.5.1 (112) on the internal track and accepted the
+production submission of the same bundle (status `completed`, 100% rollout,
+edit `05937173595951263412`) with updated English, German and French release
+notes (`listingsChanged: []`). The release unifies switched 1-to-1 book
+language variants into a single Library entry badged with the installed
+language (opening that edition directly), adds a swipeable per-language cover
+carousel in Book details, adds accent-folded search across all language
+editions on Library and Pen Home, and settles stale `system/download.log` tap
+prompts when a playable edition is already on the pen. Evidence is JVM unit
+tests plus the CI emulator demo, virtual-USB SAF, and Compose UI
+instrumentation suites; no new physical-pen run. Submitted 14 December 2026 at
+19:01 UTC; `play_status.py` at 19:20 UTC reported `status: "pending"` with
+`liveVersion: "0.5.0"` (`updatedOn: "Dec 13, 2026"`).
+
+- [Signed candidate and emulator evidence](https://github.com/kzahel/tiptoi-manager/releases/tag/v0.5.1-rc112)
+- [Internal upload and release checks](https://github.com/kzahel/tiptoi-manager/actions/runs/49362703817)
+- [Production submission](https://github.com/kzahel/tiptoi-manager/actions/runs/49367348950)
+
 ## Multi-language catalogs, Dutch/Russian UI, and language switching — 13 December 2026
 
 Google Play accepted 0.5.0 (111) on the internal track and accepted the
