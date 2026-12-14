@@ -8,5 +8,5 @@
   "supportUrl": "https://kzahel.github.io/tiptoi-manager/",
   "marketingUrl": "https://kzahel.github.io/tiptoi-manager/",
   "privacyPolicyUrl": "https://kzahel.github.io/tiptoi-manager/privacy/",
-  "whatsNew": "Version 0.5.0 brings Pen Library to iPhone and iPad with verified USB transfers, per-book audio language switching, offline backups, and a read-only demo."
+  "whatsNew": "Version 0.5.1 makes switching book languages cleaner across the app. Switched books now appear as a single Library entry showing the language on your pen and open that edition directly. Book details adds a swipeable cover preview across language editions, search matches titles in every language, and already-satisfied tap prompts no longer reappear."
 }

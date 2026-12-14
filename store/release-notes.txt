@@ -1,9 +1,9 @@
 <en-US>
-Find books in 5 catalogs: German, French, Dutch, Italian and Russian. The app now also speaks Dutch and Russian (6 languages). Switch a book's audio language, and play books from other languages on your pen: Pen Library adapts the file on your phone during install. Clearer USB tips: use a direct data cable or a simple single-port adapter and avoid unpowered multi-port hubs.
+Cleaner multilingual Library: books switched to another audio language now appear as a single entry showing the language on your pen, and tapping opens that edition directly. Swipe through language covers in Book details, search book titles across all languages, and stop seeing stale tap prompts once a playable edition is already on your pen.
 </en-US>
 <de-DE>
-Bücher in 5 Katalogen finden: Deutsch, Französisch, Niederländisch, Italienisch und Russisch. Die App gibt es jetzt auch auf Niederländisch und Russisch (6 Sprachen). Wechsle die Audiosprache eines Buchs und spiele Bücher in anderen Sprachen auf deinem Stift ab: Die App passt die Datei beim Installieren auf dem Handy an. Klarere USB-Tipps: direktes Datenkabel oder einfacher Adapter, keine Hubs ohne Stromversorgung.
+Übersichtlichere Bibliothek nach dem Sprachwechsel: Bücher erscheinen nur noch einmal mit der Sprache auf dem Stift und öffnen direkt diese Ausgabe. Wische in den Buchdetails durch die Cover der Sprachausgaben, suche Titel über alle Sprachen hinweg und erhalte keine veralteten Tipp-Vorschläge mehr, wenn bereits eine abspielbare Ausgabe auf dem Stift ist.
 </de-DE>
 <fr-FR>
-Trouvez vos livres dans 5 catalogues : allemand, français, néerlandais, italien et russe. L’app existe aussi en néerlandais et en russe (6 langues). Changez la langue audio d’un livre et écoutez des livres d’autres langues sur votre stylet : l’app adapte le fichier sur le téléphone à l’installation. Conseils USB plus clairs : câble de données direct ou adaptateur simple, sans hub multiport non alimenté.
+Bibliothèque plus claire après un changement de langue : chaque livre n’apparaît plus qu’une fois avec la langue présente sur le stylet et ouvre directement cette édition. Faites glisser les couvertures par langue dans les détails du livre, recherchez un titre dans toutes les langues et évitez les suggestions obsolètes lorsqu’une édition jouable est déjà sur le stylet.
 </fr-FR>

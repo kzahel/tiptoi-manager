@@ -1,5 +1,3 @@
-Pen Library for tiptoi 0.5.0 (1)
+Pen Library for tiptoi 0.5.1 (2)
 
-First public iPhone and iPad release. Manage a tiptoi pen over USB through Files, browse five catalog languages, switch audio languages per book when another edition is available, and use optional playback adaptation for compatible audio. Transfers are verified by read-back, and removal creates a verified local backup for offline restore. The app includes multiple pen profiles, custom .gme import, and a read-only Demo mode in all six UI languages.
-
-App Store Connect omits What’s New for the first version. The localized whatsNew fields are retained in the listing files for release records.
+Cleaner multilingual Library and Book details. Books switched to another audio language now appear as a single Library entry badged with the language on your pen and open that edition directly. Book details adds a swipeable per-language cover carousel synced with the language chips, Library and Pen Home search match book titles across all language editions (ignoring accents), and stale download.log tap prompts settle once a playable edition of the book is already on the pen.

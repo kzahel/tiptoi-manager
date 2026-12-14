@@ -8,5 +8,5 @@
   "supportUrl": "https://kzahel.github.io/tiptoi-manager/",
   "marketingUrl": "https://kzahel.github.io/tiptoi-manager/",
   "privacyPolicyUrl": "https://kzahel.github.io/tiptoi-manager/privacy/",
-  "whatsNew": "La version 0.5.0 arrive sur iPhone et iPad avec des transferts USB vérifiés, le changement de langue par titre, les sauvegardes hors ligne et un mode démo."
+  "whatsNew": "La version 0.5.1 rend le changement de langue plus clair dans toute l’app. Un livre passé dans une autre langue n’apparaît plus qu’une seule fois dans la bibliothèque avec la langue présente sur le stylet et ouvre directement cette édition. Les détails du livre proposent des couvertures à faire glisser par langue, la recherche fonctionne dans toutes les langues et les suggestions obsolètes ne réapparaissent plus."
 }
