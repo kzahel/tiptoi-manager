@@ -13,10 +13,10 @@ An independent, open-source, offline-first USB manager for tiptoi pens on **Andr
 </div>
 
 <p align="center">
-  <img src="site/assets/screens/en-ios-02-library.png" width="23%" alt="Library with book covers on iPhone">
-  <img src="site/assets/screens/en-ios-04-pen.png" width="23%" alt="Connected pen and storage overview on iPhone">
-  <img src="site/assets/screens/en-android-03-title.png" width="23%" alt="Book details on Android">
-  <img src="site/assets/screens/en-ios-05-dark.png" width="23%" alt="Pen Library in Dark mode on iPhone">
+  <img src="site/assets/screens/en-ios-02-library.png" height="360" alt="Library with book covers on iPhone">
+  <img src="site/assets/screens/en-ios-04-pen.png" height="360" alt="Connected pen and storage overview on iPhone">
+  <img src="site/assets/screens/en-android-03-title.png" height="360" alt="Book details on Android">
+  <img src="site/assets/screens/en-ios-05-dark.png" height="360" alt="Pen Library in Dark mode on iPhone">
 </p>
 
 ## Features
