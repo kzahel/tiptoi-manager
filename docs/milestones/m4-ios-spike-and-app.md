@@ -1,12 +1,9 @@
 # M4: iOS Hardware Spike & App
 
-Status: **Slices 1, 2, and 3.1–3.4 complete (2026-12-11); physical-pen E2E & release provenance remaining** —
-all Slice 1 physical hardware checks passed on iPhone SE (3rd gen, iOS 27.2.1)
-with a powered **Apple Lightning to USB 3 Camera Adapter** and a 4th-gen tiptoi
-pen; core architecture decided as **Option B: native Swift core + shared fixture
-test vectors** ([D20](../decisions.md)); `PenLibraryCore` + SwiftUI MVP
-`PenLibraryApp` implemented and verified on iOS Simulator and physical iPhone SE
-(non-pen synthetic-folder + live-catalog checks).
+Status: **iOS `v0.5.0` approved for distribution on the [Apple App Store](https://apps.apple.com/app/pen-library-for-tiptoi/id6846843193) (2026-12-14).**
+`PenLibraryCore` and the SwiftUI app passed simulator checks and end-to-end
+testing on an iPhone SE (3rd gen) with a powered Apple Lightning to USB 3
+Camera Adapter and a fourth-generation tiptoi pen (2026-12-12–13).
 
 Related: [`../plan.md`](../plan.md), [`../architecture.md`](../architecture.md),
 [`../topics/ios-host.md`](../topics/ios-host.md),
@@ -88,8 +85,14 @@ Chosen: **Option B — Native Swift core + shared fixture test vectors**
   146.9 MB background-transition & cooperative cancellation against a disposable
   synthetic folder, and fixed real-device SE/iOS 27 Liquid Glass UI defects
   ([acceptance](../acceptance.md#m4-slice-34--physical-iphone-se-verification-without-physical-pen--2026-12-11)).
-- **Remaining for M4 sign-off:**
-  - End-to-end `PenLibraryApp` verification with a real physical 4th-gen tiptoi
-    pen attached (external FAT32/`userfsd` rename fallback, USB 2.0 `F_NOCACHE`
-    read-back, unplug + real book audio playback, optional USB-C iPhone/iPad).
-  - TestFlight / App Store release provenance separate from Android credentials.
+- **Physical-pen end-to-end verification (2026-12-12–13):** On iPhone SE,
+  verified staged FAT32 writes, USB read-back SHA-256, bookmark reconnect,
+  verified backup and offline restore, and playback of German and adapted
+  French catalog audio on a fourth-generation German pen.
+  [Acceptance record](../acceptance.md#physical-iphone-se--4th-gen-pen-playback-cross-language-adaptation--foreground-usb-recovery--2026-12-13)
+- **Release provenance (2026-12-14):** Apple approved iOS `v0.5.0 (1)`
+  for distribution on the App Store (app ID `6846843193`).
+  [App Store listing](https://apps.apple.com/app/pen-library-for-tiptoi/id6846843193)
+- **Hardware follow-ups:** USB-C iPhone/iPad confirmation, second-pen
+  multi-pen flows, and broader physical playback coverage across catalog
+  languages.

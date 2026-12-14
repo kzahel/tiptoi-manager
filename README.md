@@ -1,62 +1,63 @@
+<div align="center">
+
+<img src="store/icon.png" width="96" alt="Pen Library for tiptoi app icon">
+
 # Pen Library for tiptoi
 
-An independent, open-source, offline-first Android manager for tiptoi pens:
-inspect what is on a pen over USB, browse and download books without an
-account, manage space safely with verified backups, and keep a family's pens in
-sync.
+An independent, open-source, offline-first USB manager for tiptoi pens on **Android, iPhone, and iPad**.
 
-**[Available on Google Play](https://play.google.com/store/apps/details?id=io.github.kzahel.tiptoimanager).**
-Automated [preview APKs](https://github.com/kzahel/tiptoi-manager/releases) are
-published from `main` using a dedicated signing key and the separate package ID
-`io.github.kzahel.tiptoimanager.debug`.
+<a href="https://apps.apple.com/app/pen-library-for-tiptoi/id6846843193"><img src="site/assets/badges/app-store-en.svg" height="52" alt="Download on the App Store"></a>&nbsp;&nbsp;<a href="https://play.google.com/store/apps/details?id=io.github.kzahel.tiptoimanager"><img src="site/assets/badges/google-play-en.svg" height="52" alt="Get it on Google Play"></a>
 
-The app offers an English, German, French, Italian, Dutch and Russian interface (matching all five live book catalogs plus English).
-The live publisher catalog and its audio are German. Open **More → Demo mode**
-to explore the read-only sample library. See the
-[German setup guide](https://kzahel.github.io/tiptoi-manager/de/) and
-[acceptance record](docs/acceptance.md).
+**[Website](https://kzahel.github.io/tiptoi-manager/)** · **[Deutsch](https://kzahel.github.io/tiptoi-manager/de/)** · **[Android Preview APKs](https://github.com/kzahel/tiptoi-manager/releases)** · **[Privacy](https://kzahel.github.io/tiptoi-manager/privacy/)** · **[MIT License](LICENSE)**
 
-## Motivation
+</div>
 
-Adding a book to a tiptoi pen should be as simple as plugging it into your
-phone and tapping OK—not spending hours fighting charging-station Wi-Fi,
-installing a desktop manager, or manually shuffling files between a mobile
-browser and a file manager.
-
-Fourth-generation tiptoi pens expose standard USB mass storage, and standard
-book files are downloadable from Ravensburger without a personal account. Pen
-Library keeps your data on your phone and has no accounts or analytics.
+<p align="center">
+  <img src="site/assets/screens/en-ios-02-library.png" width="23%" alt="Library with book covers on iPhone">
+  <img src="site/assets/screens/en-ios-04-pen.png" width="23%" alt="Connected pen and storage overview on iPhone">
+  <img src="site/assets/screens/en-android-03-title.png" width="23%" alt="Book details on Android">
+  <img src="site/assets/screens/en-ios-05-dark.png" width="23%" alt="Pen Library in Dark mode on iPhone">
+</p>
 
 ## Features
 
-- **Guided USB connection:** plug-in / folder-access / ready wizard using
-  Android's Storage Access Framework (no root or all-files permission), with
-  remembered folder grants and serial-based pen recognition.
-- **Safe, non-overwriting transfers:** downloads verify GME headers, size, and
-  trailing checksums; USB installs stage temporary `.part` files, check full
-  read-back SHA-256, and never overwrite existing filenames.
-- **Verified removal & offline restore:** removing a book from a pen saves and
-  verifies a local phone backup first so titles can be restored offline later.
-- **Book catalog & covers:** direct Ravensburger CSV + publisher metadata and
-  cached covers, with graceful fallbacks when publisher metadata is absent or
-  ambiguous.
-- **Multi-pen profiles & selections:** local nicknames, saved last-observed
-  inventories when offline, shared family selections, per-pen additions, and
-  reviewed additive synchronization.
-- **Phone storage controls & custom `.gme` installs:** keep downloads for
-  offline reuse or use transfer-only mode, clean up phone audio selectively, or
-  install standalone custom `.gme` files (see [custom books](docs/topics/custom-books.md)
-  and [Moon Base](examples/moon-base/README.md)).
+- **Direct USB on Android, iPhone, and iPad.** Android 8+ uses USB OTG and the
+  Storage Access Framework. iOS and iPadOS 17+ use the Files picker with a USB-C
+  data cable or a powered Apple Lightning to USB 3 Camera Adapter. Tested with
+  fourth-generation pens. Remembered folder grants and bookmarks can reconnect
+  your pen without a tap after setup.
+- **Five live book catalogs and six app languages.** Browse German, French,
+  Dutch, Italian, and Russian books through the read-only public index at
+  `tiptoi.graehlarts.com`. Audio and covers come directly from Ravensburger.
+  The app itself is available in English, German, French, Italian, Dutch, and
+  Russian.
+- **Per-book language switching and Play books in any language.** Switch audio
+  languages on supported single-file books after verifying a local backup.
+  Optional on-device GME header adaptation lets your pen play foreign-language
+  audio without changing its firmware.
+- **Verified transfers and offline backups.** The app checks GME headers and
+  checksums, stages writes as `.part` files, and verifies the full SHA-256
+  read-back before renaming without overwriting. Removing a book from a pen
+  requires a verified local backup that you can restore offline.
+- **A family shelf and offline flexibility.** Name your pens, browse their
+  saved inventories offline, and review which missing books to add from your
+  shared family selection. Keep downloads for offline use or choose
+  **Transfer only**. Install standalone custom `.gme` files, explore the
+  built-in read-only **Demo mode**, or switch between Light and Dark themes.
+- **Private and open source.** No accounts, ads, or analytics. Pen inventories,
+  selections, downloads, and backups stay on your device.
+
+<p align="center">
+  <img src="art/source/library-still-life.png" width="560" alt="Pen Library still-life illustration">
+</p>
 
 ## Documentation & roadmap
 
-- [Product plan and active milestones](docs/plan.md) — roadmap for hardening &
-  virtual-USB testing (M1), interactive UX mocks (M2), Jetpack Compose + dark
-  mode + covers + DE/FR/IT/EN (M3), and iOS (M4)
+- [Product plan and milestones](docs/plan.md) — Android's Compose redesign
+  (M3), the iPhone and iPad launch (M4), and remaining work
 - [Architecture and invariants](docs/architecture.md)
-- [Topic docs index](docs/topics/README.md) — USB connection, navigation,
-  book metadata, cleanup, phone storage, multi-pen, custom books, protocol
-  research, device smoke tests, CI distribution, and Play publication
+- [Topic docs index](docs/topics/README.md) — USB and iOS Files access,
+  catalogs, custom books, pen storage, and store distribution
 - [Decisions log](docs/decisions.md)
 - [Known gaps](gaps/README.md)
 - [Hardware acceptance record](docs/acceptance.md)
@@ -64,15 +65,20 @@ Library keeps your data on your phone and has no accounts or analytics.
 
 ## Build and test
 
-Use JDK 17 and an Android SDK with platform 36. From `android/`:
+For Android, use JDK 17 and an Android SDK with platform 36. Run from `android/`.
 
 ```sh
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 adb -s YOUR_PHONE install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Bootstrap, localization, and store-asset checks from the repository root (using
-[uv](https://docs.astral.sh/uv/) with `pyproject.toml` and `uv.lock`):
+For iOS, run `swift test` in `ios/PenLibraryCore`. From the repository root,
+run `xcodegen generate --spec ios/project.yml`, then open
+`ios/PenLibraryApp.xcodeproj` to build and test the SwiftUI app in Xcode.
+See the [iOS host guide](docs/topics/ios-host.md).
+
+Run the bootstrap, localization, and store-asset checks from the repository
+root with [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv sync --locked
@@ -95,3 +101,6 @@ artwork, firmware, trademarks, or third-party reference code.
 tiptoi is a Ravensburger trademark. This project is independent and is not
 affiliated with or endorsed by Ravensburger. It does not redistribute their
 book files.
+
+Apple, App Store, and the App Store logo are trademarks of Apple Inc.
+Google Play and the Google Play logo are trademarks of Google LLC.
