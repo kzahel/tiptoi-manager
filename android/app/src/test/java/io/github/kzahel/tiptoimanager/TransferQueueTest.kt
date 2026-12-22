@@ -242,6 +242,29 @@ class TransferQueueTest {
         assertEquals(TransferState.FAILED, byId[failed]?.state)
     }
 
+    @Test fun reportsEachOutcomeBeforeStartingTheNextItemOrGoingIdle() {
+        // Draining on the test thread makes the callback order observable without a race.
+        var drain: Runnable? = null
+        val events = mutableListOf<String>()
+        val queue = TransferQueue(
+            executor = { drain = it },
+            onActiveChanged = { _, summary -> events.add(summary?.let { "active ${it.title}" } ?: "idle") },
+            onFinished = { item ->
+                events.add("finished ${item.title}")
+                error("observer failure must not stop draining")
+            },
+        )
+        queue.add("First") { "Done" }
+        queue.add("Second") { error("network boom") }
+        checkNotNull(drain).run()
+
+        assertEquals(
+            listOf("active First", "finished First", "active Second", "finished Second", "idle"),
+            events,
+        )
+        assertFalse(queue.state.value.isBusy)
+    }
+
     @Test fun aCancellationCanReportWhatItLeftBehind() {
         val ready = CountDownLatch(1)
         worker.execute { await(ready) }

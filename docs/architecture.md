@@ -120,7 +120,8 @@ keeping the pure domain logic intact.
    The repositories publish snapshots through dependency-free `ObservableState`.
    The transfer queue serializes book downloads, installs, selection syncs,
    removals and restores. The service tracks the active item and stops after
-   cleanup and queue drain. Final rename and delete each check for cancellation
+   cleanup and queue drain. On Android, each executed item's outcome is reported
+   before the next item starts or the queue goes idle. Final rename and delete each check for cancellation
    before committing. A canceled removal retains any backup that has reached durable
    verification, and a canceled selection sync keeps earlier finalized books.
    Pending work and recent outcomes live in the app process. [Navigation](topics/navigation.md)

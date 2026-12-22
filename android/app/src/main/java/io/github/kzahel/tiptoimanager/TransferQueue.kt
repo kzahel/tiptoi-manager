@@ -130,11 +130,12 @@ class TransferQueue(
         var next = synchronized(lock) { takeNext() }
         while (next != null) {
             val terminal = execute(next)
+            // Report before publishing the next state: going idle lets the foreground service stop.
+            runCatching { onFinished(terminal) }
             next = synchronized(lock) {
                 remember(terminal)
                 takeNext()
             }
-            runCatching { onFinished(terminal) }
         }
     }
 
